@@ -5,10 +5,10 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 
 - **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards or an **ADALM-Pluto**.
 - **DATV RX** DVB-S2 with **RTL-SDR**, **ADALM-Pluto** or **SDRplay RSP** (QO-100 WB spectrum, click to tune).
-- **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, HSmodem
-  (DJ0ABR) pictures on QO-100 NB.
+- **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, an ADALM-Pluto or
+  a **HackRF One**, HSmodem (DJ0ABR) pictures on QO-100 NB.
 
-Version **0.23.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
+Version **0.24.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
 https://github.com/SP8ESA/ESP32-DATV (see *Licence*).
 
 ## Main window
@@ -47,8 +47,10 @@ online monitor when the receiver is narrow (RTL, Pluto) and internet is there, o
 Sound card or WAV; tone and speed found by themselves, follows QSB, soft decision on every word with Q codes
 and callsigns. 20 WPM hand keying: about 5 % character errors at 0 dB and 16 % at -3 dB S/N in 500 Hz.
 
-### CW TX (LMX2595)
-USBDAALBFER interface (Raspberry Pi Pico 2) with an LMX2595: IARU narrow-band centres from 3 cm upwards,
+### CW TX (LMX2595 - Pluto - HackRF)
+*Transmitter*: **ADALM-Pluto** (70-6000 MHz), **HackRF One** (1-6000 MHz) or an IQ file (test, no RF): carrier
+exactly on the dial, keying edges shaped (5 ms raised cosine, no clicks), beacon repeat, level per transmitter,
+bands 10 m .. 6 cm. Or the **LMX2595**: USBDAALBFER interface (Raspberry Pi Pico 2) with an LMX2595: IARU narrow-band centres from 3 cm upwards,
 external multiplier xN, reference and XO correction, power, 5-40 WPM, beacon repeat, macros `{QRZ}` `{LOC}`,
 6 memories. **Mixer**: the LMX as LO of an external mixer (IF, side, range checks, image, other IF/LO pairs).
 RF only with TX CW or TUNE.
@@ -60,7 +62,8 @@ Our USB demodulator (100-3100 Hz) plays on an output device read by oscardata: a
 ## Frequencies
 
 Receivers subtract the **LNB LO** of the Settings (9750 MHz by default). Without an LNB set the LO to **0** and
-enter the direct frequency. Limits: RTL 24-1766 MHz, Pluto 70-6000 MHz; the SDRplay is used on QO-100.
+enter the direct frequency. Limits: RTL 24-1766 MHz, Pluto 70-6000 MHz, HackRF 1-6000 MHz (TX), SDRplay 0.001-2000 MHz (on QO-100 through
+the shared wide stream, elsewhere opened alone for the narrow modes).
 
 ## Install - Windows 10/11
 
@@ -92,14 +95,14 @@ group and adds a menu entry.
 | `firmware_s3/`, `firmware_c5/` | ESP32-S3 and ESP32-C5 firmware for this host (ESP-IDF) |
 | `rx/` | leansdr / leandvb and LDPC decoder for DVB-S2 RX, Windows build script and patches |
 | `tools/` | release, logo, ssdv, HSmodem, Pico firmware helpers, RTL debug tool |
-| `sdr/` | external programs and libraries, not in git (libiio, ssdv, HSmodem, picotool) |
+| `sdr/` | external programs and libraries, not in git (libiio, libhackrf, ssdv, HSmodem, picotool) |
 
 ## Licence
 
 The original ESP32-DATV code is under **PolyForm Noncommercial 1.0.0**
 (Required Notice: Copyright (c) 2026 SP8ESA) - see `LICENSE`; the original documentation is in
 `README_SP8ESA.md`. Third-party parts keep their own licences: leansdr (GPL-3.0), LDPC decoder by Ahmet Inan,
-ssdv (GPL-3.0), HSmodem (GPL-3.0), libiio (LGPL-2.1), FFmpeg, PyQt5 (GPL-3.0).
+ssdv (GPL-3.0), HSmodem (GPL-3.0), libiio (LGPL-2.1), libhackrf (GPL-2.0), FFmpeg, PyQt5 (GPL-3.0).
 
 Amateur radio use only, within the limits of your licence. The program checks hardware limits, not band plans
 or power.

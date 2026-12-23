@@ -88,8 +88,23 @@ def _icon_sim(p, r):
                QtCore.QPointF(r.right() - r.width() * .06, r.bottom() - r.height() * .12))
 
 
+def _icon_hackrf(p, r):
+    """HackRF One: case with the antenna SMA on top, the two clock SMAs and a row of status LEDs."""
+    box = QtCore.QRectF(r.left() + r.width() * .06, r.top() + r.height() * .3, r.width() * .88, r.height() * .5)
+    p.drawRoundedRect(box, 4, 4)
+    ant = QtCore.QRectF(box.left() + box.width() * .14, r.top() + r.height() * .1, r.width() * .14, r.height() * .2)
+    p.drawRect(ant)
+    p.drawLine(QtCore.QPointF(ant.center().x(), r.top()), QtCore.QPointF(ant.center().x(), ant.top()))
+    for fx in (.62, .8):
+        p.drawRect(QtCore.QRectF(box.left() + box.width() * fx - r.width() * .04, r.top() + r.height() * .2,
+                                 r.width() * .08, r.height() * .1))
+    for k in range(5):
+        p.drawEllipse(QtCore.QPointF(box.left() + box.width() * (.16 + k * .14), box.center().y() + box.height() * .12),
+                      1.4, 1.4)
+
+
 ICONS = {"esp32c3": _icon_esp, "esp32s3": _icon_esp, "esp32c5": _icon_esp, "pluto": _icon_pluto, "rtl": _icon_rtl,
-         "sdrplay": _icon_sdrplay, "sim": _icon_sim}
+         "sdrplay": _icon_sdrplay, "sim": _icon_sim, "hackrf": _icon_hackrf}
 
 
 class DeviceTile(W.QAbstractButton):
@@ -209,7 +224,8 @@ class SideLabel(W.QLabel):
 
 # ---- presence of USB receivers without opening them ------------------------------------------------------------
 
-USB_IDS = {"rtl": ("VID_0BDA&PID_2838", "VID_0BDA&PID_2832"), "sdrplay": ("VID_1DF7&PID_",)}
+USB_IDS = {"rtl": ("VID_0BDA&PID_2838", "VID_0BDA&PID_2832"), "sdrplay": ("VID_1DF7&PID_",),
+           "hackrf": ("VID_1D50&PID_6089",)}
 
 
 def present_usb_ids():

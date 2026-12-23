@@ -1,4 +1,4 @@
-"""CW TX with the LMX2595 (USBDAALBFER): a window of Pd4Pdx Desktop, also runnable alone (python cw_window.py).
+"""CW TX with the LMX2595 (USBDAALBFER), the ADALM-Pluto or the HackRF One: a window of Pd4Pdx Desktop, also runnable alone (python cw_window.py).
 
 Bands from 3 cm up (IARU R1 narrow-band centres): 3 cm comes straight from the LMX2595 (10..15 GHz fundamental);
 1.2 cm and up need an external multiplier xN after the LMX (the LMX is tuned to RF / N; the frequency step and the
@@ -27,6 +27,19 @@ BANDS = [
     ("1,2 mm", 248000.200, "248000,800–248000,995", 16),
 ]
 LMX_MAX_HZ = 19_000_000_000
+
+# v0.24.0: CW also from an SDR (carrier on the dial, shaped keying: sdr_cw). (label, CW frequency MHz)
+SDR_BANDS = [
+    ("10 m", 28.050), ("6 m", 50.090), ("4 m", 70.050), ("2 m", 144.050), ("70 cm", 432.050), ("23 cm", 1296.050),
+    ("13 cm", 2320.050), ("QO-100 NB CW", 2400.020), ("9 cm", 3400.050), ("6 cm", 5760.050),
+]
+# transmitter: (label, frequency range MHz, level range dB, level default dB)
+TRANSMITTERS = {
+    "lmx": ("LMX2595 (USBDAALBFER)", None, None, None),
+    "pluto": ("ADALM-Pluto", (70.0, 6000.0), (-89.75, 0.0), -20.0),
+    "hackrf": ("HackRF One", (1.0, 6000.0), (-47.0, 0.0), -20.0),
+    "file": ("IQ file (test, no RF)", (1.0, 6000.0), (-89.75, 0.0), -20.0),
+}
 
 # abbreviation: meaning (shown in the completion list)
 ABBREV = {
@@ -118,7 +131,29 @@ class CwWindow(W.QWidget):
         self.dev = None
         self.keyer = None
         self.qrz, self.locator = qrz, locator
+        self.sender = None                 # v0.24.0: SDR sender (sdr_tx.PlutoSender / hackrf.HackrfSender)
+        self.cw_iq = None
         lay = W.QVBoxLayout(self)
+        top = W.QHBoxLayout()
+        self.tx_kind = W.QComboBox()
+        for key, (label, *_rest) in TRANSMITTERS.items():
+            self.tx_kind.addItem(label, key)
+        self.tx_kind.setToolTip("LMX2595: 3 cm and up · ADALM-Pluto 70-6000 MHz · HackRF One 1-6000 MHz "
+                                "(carrier on the dial, shaped keying 5 ms) · IQ file: test without RF")
+        self.sdr_level = W.QDoubleSpinBox()
+        self.sdr_level.setDecimals(2)
+        self.sdr_level.setSuffix(" dB")
+        self.sdr_level.setToolTip("SDR output level below the maximum (Pluto: attenuation; HackRF: TX VGA 0..47 dB)")
+        self.hackrf_amp = W.QCheckBox("HackRF RF amp (+11 dB)")
+        self.hackrf_amp.setChecked(str(self.setting("cw_hackrf_amp", "false")).lower() == "true")
+        top.addWidget(W.QLabel("Transmitter"))
+        top.addWidget(self.tx_kind)
+        self.sdr_level_label = W.QLabel("Level")
+        top.addWidget(self.sdr_level_label)
+        top.addWidget(self.sdr_level)
+        top.addWidget(self.hackrf_amp)
+        top.addStretch()
+        lay.addLayout(top)
         form = W.QGridLayout()
         lay.addLayout(form)
 
@@ -129,7 +164,7 @@ class CwWindow(W.QWidget):
         self.connect_button.setCheckable(True)
         self.connect_button.toggled.connect(self.toggle_connect)
         self.dev_label = W.QLabel("—")
-        form.addWidget(W.QLabel("USBDAALBFER"), 0, 0)
+        form.addWidget(self.lmx_label("USBDAALBFER"), 0, 0)
         form.addWidget(self.port, 0, 1)
         form.addWidget(self.connect_button, 0, 2)
         form.addWidget(self.dev_label, 0, 3, 1, 3)
@@ -143,9 +178,9 @@ class CwWindow(W.QWidget):
         self.xo.setRange(-8192, 8191)
         self.xo.setSuffix(" Hz")
         self.xo.setValue(int(self.setting("lmx_xo_hz", 0)))
-        form.addWidget(W.QLabel("Ref"), 1, 0)
+        form.addWidget(self.lmx_label("Ref"), 1, 0)
         form.addWidget(self.ref, 1, 1)
-        form.addWidget(W.QLabel("XO corr."), 1, 2)
+        form.addWidget(self.lmx_label("XO corr."), 1, 2)
         form.addWidget(self.xo, 1, 3)
 
         self.band = W.QComboBox()
@@ -166,7 +201,7 @@ class CwWindow(W.QWidget):
         self.xo.valueChanged.connect(self.show_synth)
         form.addWidget(W.QLabel("Band"), 2, 0)
         form.addWidget(self.band, 2, 1)
-        form.addWidget(W.QLabel("Multiplier"), 2, 2)
+        form.addWidget(self.lmx_label("Multiplier"), 2, 2)
         form.addWidget(self.mult, 2, 3)
         form.addWidget(W.QLabel("RF"), 3, 0)
         form.addWidget(self.freq, 3, 1)
@@ -208,7 +243,7 @@ class CwWindow(W.QWidget):
         self.repeat.setSuffix(" s")
         self.repeat.setSpecialValueText("no repeat")
         self.repeat.setValue(int(self.setting("cw_repeat_s", 0)))
-        form.addWidget(W.QLabel("Power 0..31"), 4, 0)
+        form.addWidget(self.lmx_label("Power 0..31"), 4, 0)
         form.addWidget(self.level, 4, 1)
         form.addWidget(W.QLabel("Speed"), 4, 2)
         form.addWidget(self.wpm, 4, 3)
@@ -253,25 +288,82 @@ class CwWindow(W.QWidget):
         lay.addWidget(self.state)
         self.keyer_done.connect(self.finished)
 
-        self.band.setCurrentIndex(int(self.setting("cw_band", 0)))
-        self.band_changed()
-        f = self.setting("cw_freq_mhz", None)
-        if f:
-            self.freq.setValue(float(f))
+        self.kind = None
+        self.tx_kind.setCurrentIndex(max(0, self.tx_kind.findData(self.setting("cw_tx_kind", "lmx"))))
+        self.apply_kind()
+        self.tx_kind.currentIndexChanged.connect(self.apply_kind)
+        self.sdr_level.valueChanged.connect(lambda _v: self.save())
+        self.hackrf_amp.toggled.connect(lambda _v: self.save())
         self.text.setPlainText(self.setting("cw_text", DEFAULT_MEM[0]))
         self.set_rf(False)
         self.enable_tx(False)
+
+    # -- transmitter (v0.24.0)
+    def lmx_label(self, text):
+        lab = W.QLabel(text)
+        self.__dict__.setdefault("lmx_labels", []).append(lab)
+        return lab
+
+    def is_sdr(self):
+        return self.kind in ("pluto", "hackrf", "file")
+
+    def apply_kind(self, *_):
+        """Show the controls of the chosen transmitter; band list, frequency range and level per transmitter."""
+        new = self.tx_kind.currentData()
+        if self.kind is not None:
+            if new == self.kind:
+                return
+            self.stop()
+            self.save()                                      # band/frequency/level of the previous transmitter
+            if self.kind == "lmx" and self.connect_button.isChecked():
+                self.connect_button.setChecked(False)
+        self.kind = new
+        sdr = self.is_sdr()
+        for w in self.lmx_labels + [self.port, self.connect_button, self.dev_label, self.ref, self.xo, self.mult,
+                                    self.mixer, self.if_mhz, self.side, self.level]:
+            w.setVisible(not sdr)
+        for w in (self.sdr_level_label, self.sdr_level):
+            w.setVisible(sdr)
+        self.hackrf_amp.setVisible(self.kind == "hackrf")
+        self.band.blockSignals(True)
+        self.band.clear()
+        if sdr:
+            _label, rng, lvl, lvl_def = TRANSMITTERS[self.kind]
+            for label, f in SDR_BANDS:
+                if rng[0] <= f <= rng[1]:
+                    self.band.addItem(f"{label} · {f:.3f} MHz", (f, 1, ""))
+            self.freq.setRange(*rng)
+            self.sdr_level.setRange(*lvl)
+            self.sdr_level.setValue(float(self.setting(f"cw_{self.kind}_level_db", lvl_def)))
+            band_key, freq_key = f"cw_{self.kind}_band", f"cw_{self.kind}_freq_mhz"
+        else:
+            for label, centre, beacon, mult in BANDS:
+                self.band.addItem(f"{label} · {centre:.3f} MHz", (centre, mult, beacon))
+            self.freq.setRange(1000, 260000)
+            band_key, freq_key = "cw_band", "cw_freq_mhz"
+        self.band.blockSignals(False)
+        self.band.setCurrentIndex(min(self.band.count() - 1, int(self.setting(band_key, 0))))
+        self.band_changed()
+        f = self.setting(freq_key, None)
+        if f:
+            self.freq.setValue(float(f))
+        self.setWindowTitle("CW TX · " + TRANSMITTERS[self.kind][0])
+        self.show_synth()
 
     # -- settings
     def setting(self, key, default):
         return self.store.value(key, default) if self.store is not None else default
 
     def save(self):
-        if self.store is None:
+        if self.store is None or getattr(self, "kind", None) is None:
             return
+        pre = "cw" if self.kind == "lmx" else f"cw_{self.kind}"
+        if self.is_sdr():
+            self.store.setValue(f"{pre}_level_db", self.sdr_level.value())
+            self.store.setValue("cw_hackrf_amp", self.hackrf_amp.isChecked())
         for k, v in (("lmx_ref_mhz", self.ref.value()), ("lmx_xo_hz", self.xo.value()), ("lmx_level", self.level.value()),
-                     ("cw_wpm", self.wpm.value()), ("cw_repeat_s", self.repeat.value()),
-                     ("cw_band", self.band.currentIndex()), ("cw_freq_mhz", self.freq.value()),
+                     ("cw_wpm", self.wpm.value()), ("cw_repeat_s", self.repeat.value()), ("cw_tx_kind", self.kind),
+                     (f"{pre}_band", self.band.currentIndex()), (f"{pre}_freq_mhz", self.freq.value()),
                      ("cw_text", self.text.toPlainText()), ("lmx_port", self.port.currentText()),
                      ("cw_mem", "\n".join(b.property("mem") for b in self.mems)),
                      ("mix_on", self.mixer.isChecked()), ("mix_if_mhz", self.if_mhz.value()),
@@ -307,7 +399,19 @@ class CwWindow(W.QWidget):
         return self.freq.value() * 1e6 / self.mult.value()
 
     def show_synth(self):
-        if not hasattr(self, "mixer"):
+        if not hasattr(self, "mixer") or getattr(self, "kind", None) is None:
+            return
+        if self.is_sdr():
+            f = self.freq.value()
+            rng = TRANSMITTERS[self.kind][1]
+            self.synth_ok = rng[0] <= f <= rng[1]
+            note = {"pluto": "ADALM-Pluto", "hackrf": "HackRF One (no filters: use a band-pass filter after it)",
+                    "file": "IQ file in the temp folder, no RF"}[self.kind]
+            self.synth_label.setText(
+                f"Carrier on {f:.6f} MHz · SDR LO {f - 0.1:.6f} MHz (100 kHz below, leakage out of the channel) · "
+                f"keying edges 5 ms · {note}" if self.synth_ok else
+                f"{f:.3f} MHz outside {rng[0]:g}..{rng[1]:g} MHz")
+            self.enable_tx(True)
             return
         self.mult.setEnabled(not self.mixer.isChecked())
         self.if_mhz.setEnabled(self.mixer.isChecked())
@@ -397,11 +501,66 @@ class CwWindow(W.QWidget):
             self.connect_button.blockSignals(False)
 
     def enable_tx(self, on):
+        sdr = getattr(self, "kind", None) is not None and self.is_sdr()
+        if sdr:
+            on = True
         on = on and getattr(self, "synth_ok", False)
-        busy = self.keyer is not None
+        busy = self.keyer is not None or (self.sender is not None and not self.tune_button.isChecked())
         self.tx_button.setEnabled(on and not busy and not self.tune_button.isChecked())
-        self.tune_button.setEnabled(on and not busy)
-        self.stop_button.setEnabled(self.dev is not None)
+        self.tune_button.setEnabled(on and (not busy or self.tune_button.isChecked()))
+        self.stop_button.setEnabled(self.dev is not None or sdr)
+        self.tx_kind.setEnabled(self.keyer is None and self.sender is None)
+
+    # -- SDR transmitters (v0.24.0)
+    def sdr_start(self, iq):
+        import sdr_tx
+        f = self.freq.value()
+        log = lambda line: QtCore.QMetaObject.invokeMethod(self.info, "setText", QtCore.Qt.QueuedConnection,
+                                                           QtCore.Q_ARG(str, line))
+        if self.kind == "hackrf":
+            import hackrf
+            sender = hackrf.HackrfSender(iq, f, self.sdr_level.value(), self.hackrf_amp.isChecked(), log=log)
+        else:
+            import pluto
+            uri = str(self.setting("pluto_uri", pluto.DEFAULT_URI))
+            if self.kind == "file":
+                import tempfile
+                uri = "file:" + os.path.join(tempfile.gettempdir(), "pd4pdx_cw_tx.cf32")
+            sender = sdr_tx.PlutoSender(iq, f, self.sdr_level.value(), uri, log=log)
+        self.cw_iq, self.sender = iq, sender
+        sender.start()
+        self.sdr_timer = QtCore.QTimer(self)
+        self.sdr_timer.timeout.connect(self.sdr_poll)
+        self.sdr_timer.start(200)
+        self.set_rf(True)
+        self.save()
+        self.enable_tx(True)
+
+    def sdr_poll(self):
+        s = self.sender
+        if s is None:
+            return
+        if s.is_alive():
+            return
+        self.sdr_timer.stop()
+        error = s.error
+        self.sender = self.cw_iq = None
+        if self.tune_button.isChecked():
+            self.tune_button.blockSignals(True)
+            self.tune_button.setChecked(False)
+            self.tune_button.blockSignals(False)
+        self.finished(error)
+
+    def sdr_stop(self, wait_s=1.0):
+        """Ramp the carrier down (5 ms) and let the sender end; force it after wait_s."""
+        if self.cw_iq is not None:
+            self.cw_iq.stop()
+        s = self.sender
+        if s is not None:
+            s.join(timeout=wait_s)
+            if s.is_alive():
+                s.stop()
+        self.sdr_poll()
 
     def program(self):
         """Reference, correction, frequency, power with the output OFF."""
@@ -419,6 +578,17 @@ class CwWindow(W.QWidget):
                                  "padding: 6px;")
 
     def send(self):
+        if self.is_sdr():
+            if self.sender is not None:
+                return
+            try:
+                import sdr_cw
+                self.sdr_start(sdr_cw.CwIq(self.expand(self.text.toPlainText()), self.wpm.value(),
+                                           self.repeat.value()))
+            except Exception as e:
+                self.info.setText(f"error: {e}")
+                self.set_rf(False)
+            return
         if not self.dev:
             return
         try:
@@ -436,6 +606,18 @@ class CwWindow(W.QWidget):
             self.safe_off()
 
     def tune(self, on):
+        if self.is_sdr():
+            try:
+                if on and self.sender is None:
+                    import sdr_cw
+                    self.sdr_start(sdr_cw.CwIq(tune=True))
+                elif not on:
+                    self.sdr_stop()
+            except Exception as e:
+                self.info.setText(f"error: {e}")
+                self.set_rf(False)
+            self.enable_tx(True)
+            return
         if not self.dev:
             return
         try:
@@ -466,6 +648,8 @@ class CwWindow(W.QWidget):
         self.set_rf(False)
 
     def stop(self):
+        if self.sender is not None:
+            self.sdr_stop()
         if self.keyer:
             self.keyer.stop()
             self.keyer = None

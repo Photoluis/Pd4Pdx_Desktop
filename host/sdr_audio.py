@@ -18,6 +18,8 @@ from sdrplay_hub import FastChannel
 FS = sstv.FS
 HW_RATE = 1.2e6                         # RTL and Pluto (Pluto: 2.4 MS/s / 2)
 HW_OFFSET = 150e3                       # hardware tuned this far below the dial
+QO100_DL_MHZ = (10489.0, 10500.0)       # SDRplay: QO-100 through the shared wide stream, elsewhere opened alone
+SDRPLAY_RANGE_MHZ = (0.001, 2000.0)
 MID_RATE = 48e3
 SSB_CENTER = 1650.0                     # centre of the 300..3000 Hz passband
 MODES = ("USB", "LSB", "FM")
@@ -178,6 +180,19 @@ def open_receiver(kind, dial_mhz, store=None):
         gain = setting("pluto_rx_gain", "auto")
         return pluto.PlutoRx(f_if * 1e6, 100e3, None if str(gain) == "auto" else float(gain),
                              str(setting("pluto_uri", pluto.DEFAULT_URI))), centre
+    if kind == "sdrplay" and not (lo > 0 and QO100_DL_MHZ[0] <= dial_mhz <= QO100_DL_MHZ[1]):
+        # v0.24.0: any other band = the RSP opened alone and narrow (1.024 MS/s, IF 600 kHz) on this frequency;
+        # the QO-100 path below (shared 10 MS/s stream with the DATV RX and the spectrum) is unchanged
+        import sdrplay
+        if not SDRPLAY_RANGE_MHZ[0] <= f_if <= SDRPLAY_RANGE_MHZ[1]:
+            raise ValueError(f"SDRplay: {f_if:.3f} MHz outside 0.001..2000 MHz (LNB LO {lo:g})")
+        gain = setting("sdrplay_gain", "auto")
+        try:
+            src = sdrplay.SdrplaySource(f_if * 1e6, 100e3, None if str(gain) == "auto" else float(gain),
+                                        int(setting("sdrplay_lna", 4)), str(setting("sdrplay_ant", "A")))
+        except IOError as e:
+            raise IOError(f"{e} — SDRplay busy? (DATV RX or spectrum on the SDRplay: stop them first)")
+        return src, centre
     if kind == "sdrplay":
         import sdrplay_hub as hub_mod
         gain = setting("sdrplay_gain", "auto")

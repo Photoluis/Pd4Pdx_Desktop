@@ -188,7 +188,7 @@ IT = {
         "Segnale RX finito: torno allo spettro completo (PLAY)",
     "Pluto transmitting above 1500 kS: its RX would change the TX clock, spectrum stopped until the end of the TX":
         "Pluto in TX sopra 1500 kS: il suo RX cambierebbe il clock della TX, spettro fermo fino alla fine della TX",
-    "View": "Visualizza", "Tools": "Strumenti", "CW TX (LMX2595)": "CW TX (LMX2595)", "CW RX (decoder)": "CW RX (decodifica)", "Log": "Log", "TX PROGRAM · RX monitor": "TX PROGRAM · monitor RX",
+    "View": "Visualizza", "Tools": "Strumenti", "CW TX (LMX2595 · Pluto · HackRF)": "CW TX (LMX2595 · Pluto · HackRF)", "CW RX (decoder)": "CW RX (decodifica)", "Log": "Log", "TX PROGRAM · RX monitor": "TX PROGRAM · monitor RX",
     "Information over the RX video": "Informazioni sul video RX", "Sounds": "Suoni", "On": "Attivi", "Volume": "Volume",
     "NONE": "NESSUNO", "DING": "DING", "DOUBLE": "DOPPIO", "THREE TONES": "TRE TONI", "BELL": "CAMPANA",
     "ALARM": "ALLARME", "WHOOSH": "SOFFIO", "LOW": "BASSO", "TIC": "TIC", "FLIPT": "FLIPT",

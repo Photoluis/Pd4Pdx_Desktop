@@ -37,6 +37,8 @@ rx/bin/
 
 # ADALM-Pluto: libiio 1.0.0 DLLs for Windows (GitHub release Windows.zip, VS-2022-x64)
 sdr/libiio/
+# HackRF One: libhackrf + libusb from MSYS2 mingw-w64-ucrt-x86_64-hackrf (GPL-2.0)
+sdr/hackrf/
 host/pd4pdx_logo_full.png
 sdr/picotool/
 sdr/picotool_dl/

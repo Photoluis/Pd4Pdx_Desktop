@@ -46,7 +46,7 @@ ZOOM_CHOICES = (100, 110, 125, 150, 175, 200, 225, 250)
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.23.0"
+EDITION_VERSION = "0.24.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -410,7 +410,7 @@ class MainWindow(W.QMainWindow):
         menu.addAction(T("Credits and license") + "…", self.show_credits)
         self.view_menu = self.menuBar().addMenu(T("View"))
         tools = self.menuBar().addMenu(T("Tools"))
-        tools.addAction(T("CW TX (LMX2595)") + "…", self.open_cw)
+        tools.addAction(T("CW TX (LMX2595 · Pluto · HackRF)") + "…", self.open_cw)
         tools.addAction(T("CW RX (decoder)") + "…", self.open_cw_rx)
         tools.addSeparator()
         tools.addAction(T("SSTV (RX · TX · gallery)") + "…", self.open_sstv)
@@ -443,6 +443,11 @@ class MainWindow(W.QMainWindow):
             self.board_keys.addButton(b)
             heading.addWidget(b)
             b.board = key
+        # v0.24.0: HackRF One = narrow-mode TX (CW now): not a DATV board, a click opens CW TX with the HackRF
+        self.hackrf_tile = DeviceTile("hackrf", "HACKRF", "tx")
+        self.hackrf_tile.setCheckable(False)
+        self.hackrf_tile.clicked.connect(self.open_cw_hackrf)
+        heading.addWidget(self.hackrf_tile)
         heading.addSpacing(16)
         heading.addWidget(SideLabel("RX", RX_COLOR))
         self.rx_keys = W.QButtonGroup(self)
@@ -1465,6 +1470,13 @@ class MainWindow(W.QMainWindow):
         self.cw_win.show()
         self.cw_win.raise_()
 
+    def open_cw_hackrf(self):
+        """HackRF tile: CW TX window with the HackRF as transmitter (nothing is transmitted until TX CW / TUNE)."""
+        self.open_cw()
+        i = self.cw_win.tx_kind.findData("hackrf")
+        if i >= 0 and self.cw_win.tx_kind.isEnabled():
+            self.cw_win.tx_kind.setCurrentIndex(i)
+
     def open_cw_rx(self):
         import cw_rx_window
         if getattr(self, "cw_rx_win", None) is None:
@@ -1764,7 +1776,7 @@ class MainWindow(W.QMainWindow):
         lxo.valueChanged.connect(lambda v: store.setValue("lmx_xo_hz", v))
         P["lmx"].addRow(T("XO correction"), lxo)
         section(P["lmx"], T("Tools"))
-        cw_open = W.QPushButton(T("CW TX (LMX2595)") + "…")
+        cw_open = W.QPushButton(T("CW TX (LMX2595 · Pluto · HackRF)") + "…")
         cw_open.clicked.connect(self.open_cw)
         P["lmx"].addRow("", cw_open)
         buttons = W.QDialogButtonBox()
@@ -1920,7 +1932,7 @@ class MainWindow(W.QMainWindow):
         try:
             rxp = receivers_present()
         except Exception:
-            rxp = {"rtl": True, "sdrplay": True}                         # unknown: never shown as absent
+            rxp = {"rtl": True, "sdrplay": True, "hackrf": True}         # unknown: never shown as absent
         rx_src = self.rx_panel.source.currentData() if hasattr(self, "rx_panel") else ""
         found = getattr(self, "pluto_found", None)
         sig = tuple((p.device, p.key, p.chip) for p in ports) + (bool(found), tuple(sorted(rxp.items())), rx_src,
@@ -1928,6 +1940,14 @@ class MainWindow(W.QMainWindow):
         if not force and sig == getattr(self, "_ports_sig", None):
             return
         self._ports_sig, self.ports = sig, ports
+        if hasattr(self, "hackrf_tile"):
+            import hackrf
+            hk = rxp.get("hackrf")
+            lib = hackrf.library_found()
+            self.hackrf_tile.set_state(("CW" if lib else T("driver?")) if hk else "—", absent=False,
+                                       tip="HackRF One — " + T("CW TX (Tools menu), 1-6000 MHz") + " — " +
+                                       (T("connected") if hk else T("not connected")) +
+                                       ("" if lib else " · libhackrf: sdr/hackrf"))
         for b in self.board_keys.buttons():
             if b.board == "pluto":
                 b.set_state("✓" if found else "—", absent=not found,
