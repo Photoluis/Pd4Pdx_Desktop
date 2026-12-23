@@ -1,0 +1,105 @@
+# Pd4Pdx Desktop by IZ7PDX
+
+Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in the style of Pd4Pdx
+(Portsdown 4 - IZ7PDX Edition).
+
+- **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards or an **ADALM-Pluto**.
+- **DATV RX** DVB-S2 with **RTL-SDR**, **ADALM-Pluto** or **SDRplay RSP** (QO-100 WB spectrum, click to tune).
+- **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, HSmodem
+  (DJ0ABR) pictures on QO-100 NB.
+
+Version **0.23.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
+https://github.com/SP8ESA/ESP32-DATV (see *Licence*).
+
+## Main window
+
+| Area | What it does |
+|---|---|
+| Header | Pd4Pdx logo, callsign, CPU/GPU load, device tiles: TX (C3, S3, C5, Pluto) and RX (RTL, Pluto, SDRplay, SIM) with present / chosen / busy state |
+| Frequency displays | TX (red, ON AIR) and RX (green, LOCK) with SR, modulation, board or receiver |
+| Bar | single **PTT** key, PLAY/STOP of the spectrum, RX START/STOP, views **WB / NB / 13 cm / 6 cm**, TX-RX SYNC, SWAP |
+| Band plan + RX spectrum | same frequency scale; click on a slot = TX frequency, click on a signal = RX tuned and started (SR measured) |
+| TX panel | source (file, test card, camera, IP CAM, TS file/URL, null TS, carrier), 4 video encoders (H.264/H.265 CPU or NVENC), audio meter, level, profiles |
+| Monitor | TX PROGRAM + TX spectrum, RX video + RX spectrum, PSK and IQ squares, audio with volume, external RX window with telemetry |
+
+Spectrum receiver *Automatic*: the SDRplay wide stream (10 MS/s, whole WB transponder), otherwise the BATC
+online monitor when the receiver is narrow (RTL, Pluto) and internet is there, otherwise the RX receiver.
+
+## Tools menu
+
+### SSTV (RX - TX - gallery)
+- **RX** from the sound card, an audio file (WAV, FLAC, MP3, OGG ...) or an SDR (RTL, Pluto, SDRplay) with our
+  SSB/FM demodulator. Martin M1/M2, Scottie S1/S2/DX, Robot 36/72, PD 50..240; VIS down to 0 dB S/N, start also
+  without VIS, sound card clock (slant) corrected, S/N measured on the sync pulses. RF view of the channel:
+  click = signal at 1700 Hz, wheel = fine tuning.
+- Every picture is archived (PNG + WAV of the transmission + JSON telemetry) in the **gallery** (player,
+  decode again, delete).
+- **TX**: picture or test card with two texts, to the sound card, to the **Pluto in SSB** (70-6000 MHz) or to
+  an IQ file (no RF).
+
+### SSDV over RTTY
+- **RX**: RTTY 50-1200 baud with automatic tones, SSDV packets with CRC and Reed-Solomon, JPEG rebuilt while it
+  arrives, map of the missing packets, `$$` telemetry lines.
+- **TX**: format SSDV RTTY 300/600 baud in the TX tab, picture 320x240 or 640x480, callsign, image ID, quality.
+- Uses the reference `ssdv` tool (Philip Heron, GPL-3.0) as a separate program in `sdr/ssdv`.
+
+### CW RX (decoder)
+Sound card or WAV; tone and speed found by themselves, follows QSB, soft decision on every word with Q codes
+and callsigns. 20 WPM hand keying: about 5 % character errors at 0 dB and 16 % at -3 dB S/N in 500 Hz.
+
+### CW TX (LMX2595)
+USBDAALBFER interface (Raspberry Pi Pico 2) with an LMX2595: IARU narrow-band centres from 3 cm upwards,
+external multiplier xN, reference and XO correction, power, 5-40 WPM, beacon repeat, macros `{QRZ}` `{LOC}`,
+6 memories. **Mixer**: the LMX as LO of an external mixer (IF, side, range checks, image, other IF/LO pairs).
+RF only with TX CW or TUNE.
+
+### HSmodem (DJ0ABR)
+Pictures on QO-100 NB with HSmodem/oscardata (separate program, GPL-3.0, downloaded by `tools/get_hsmodem.py`).
+Our USB demodulator (100-3100 Hz) plays on an output device read by oscardata: a virtual audio cable is needed.
+
+## Frequencies
+
+Receivers subtract the **LNB LO** of the Settings (9750 MHz by default). Without an LNB set the LO to **0** and
+enter the direct frequency. Limits: RTL 24-1766 MHz, Pluto 70-6000 MHz; the SDRplay is used on QO-100.
+
+## Install - Windows 10/11
+
+From a release package:
+
+1. Extract the zip, e.g. to `C:\Pd4Pdx_Desktop`.
+2. Right click on `install_windows.ps1` -> *Run with PowerShell*, or in a terminal in that folder:
+   `powershell -ExecutionPolicy Bypass -File .\install_windows.ps1`
+3. Start with the **Pd4Pdx Desktop** shortcut or `Pd4Pdx_Desktop.bat`.
+
+The installer creates `.venv`, installs the Python packages (`host/requirements-gui.txt`), checks FFmpeg and
+creates the shortcuts. Device drivers (RTL-SDR WinUSB, ADALM-Pluto, SDRplay API) and the virtual audio cable
+come from their makers.
+
+## Install - Linux (Debian, Ubuntu, Raspberry Pi OS)
+
+```
+bash install_linux.sh
+```
+Installs `python3-pyqt5 python3-serial python3-numpy ffmpeg` with apt (asks first), offers the `dialout`
+group and adds a menu entry.
+
+## Folders
+
+| Folder | Content |
+|---|---|
+| `host/` | the program (Python, PyQt5) and its tests (`python -m unittest discover -p "test_*.py"`) |
+| `firmware/` | headers of the ESP32-C3 firmware of SP8ESA (the firmware itself is the SP8ESA release binary) |
+| `firmware_s3/`, `firmware_c5/` | ESP32-S3 and ESP32-C5 firmware for this host (ESP-IDF) |
+| `rx/` | leansdr / leandvb and LDPC decoder for DVB-S2 RX, Windows build script and patches |
+| `tools/` | release, logo, ssdv, HSmodem, Pico firmware helpers, RTL debug tool |
+| `sdr/` | external programs and libraries, not in git (libiio, ssdv, HSmodem, picotool) |
+
+## Licence
+
+The original ESP32-DATV code is under **PolyForm Noncommercial 1.0.0**
+(Required Notice: Copyright (c) 2026 SP8ESA) - see `LICENSE`; the original documentation is in
+`README_SP8ESA.md`. Third-party parts keep their own licences: leansdr (GPL-3.0), LDPC decoder by Ahmet Inan,
+ssdv (GPL-3.0), HSmodem (GPL-3.0), libiio (LGPL-2.1), FFmpeg, PyQt5 (GPL-3.0).
+
+Amateur radio use only, within the limits of your licence. The program checks hardware limits, not band plans
+or power.

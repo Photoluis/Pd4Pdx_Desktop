@@ -1,0 +1,249 @@
+"""Header tiles of the TX and RX devices: a one-colour drawn icon, the name and one status line.
+
+States: chosen (filled, red border for the TX, green for the RX), present, absent (dashed, muted),
+busy (used by the other side). The icons are drawn with QPainter paths: no image files.
+"""
+import os
+import sys
+
+from PyQt5 import QtCore, QtGui, QtWidgets as W
+
+TX_COLOR = QtGui.QColor("#e0313b")
+RX_COLOR = QtGui.QColor("#22c55e")
+
+
+def _icon_esp(p, r):
+    """ESP32 module: board with the shielded chip and the printed antenna meander on top, pins on the sides."""
+    board = QtCore.QRectF(r.left() + r.width() * .18, r.top() + r.height() * .04, r.width() * .64, r.height() * .92)
+    p.drawRoundedRect(board, 2, 2)
+    chip = QtCore.QRectF(board.left() + board.width() * .2, board.top() + board.height() * .38,
+                         board.width() * .6, board.height() * .48)
+    p.drawRect(chip)
+    y = board.top() + board.height() * .12
+    path = QtGui.QPainterPath(QtCore.QPointF(board.left() + board.width() * .15, y + board.height() * .14))
+    x = board.left() + board.width() * .15
+    step = board.width() * .14
+    for k in range(5):
+        path.lineTo(x, y)
+        path.lineTo(x + step / 2, y)
+        path.lineTo(x + step / 2, y + board.height() * .14)
+        path.lineTo(x + step, y + board.height() * .14)
+        x += step
+    p.drawPath(path)
+    for k in range(4):
+        yy = chip.top() + chip.height() * (k + .5) / 4
+        p.drawLine(QtCore.QPointF(board.left() - r.width() * .08, yy), QtCore.QPointF(board.left(), yy))
+        p.drawLine(QtCore.QPointF(board.right(), yy), QtCore.QPointF(board.right() + r.width() * .08, yy))
+
+
+def _icon_pluto(p, r):
+    """ADALM-Pluto: flat box with the two SMA connectors (TX, RX) and the USB port."""
+    box = QtCore.QRectF(r.left() + r.width() * .08, r.top() + r.height() * .22, r.width() * .84, r.height() * .62)
+    p.drawRoundedRect(box, 4, 4)
+    for fx in (.32, .68):
+        c = QtCore.QPointF(box.left() + box.width() * fx, box.top())
+        p.drawRect(QtCore.QRectF(c.x() - r.width() * .06, c.y() - r.height() * .2, r.width() * .12, r.height() * .2))
+    p.drawEllipse(QtCore.QPointF(box.left() + box.width() * .2, box.center().y() + box.height() * .1), 1.6, 1.6)
+    p.drawLine(QtCore.QPointF(box.left() + box.width() * .4, box.bottom() - box.height() * .28),
+               QtCore.QPointF(box.right() - box.width() * .12, box.bottom() - box.height() * .28))
+
+
+def _icon_rtl(p, r):
+    """RTL-SDR dongle: a stick with the USB plug on the left and the antenna socket on the right."""
+    cy = r.center().y()
+    body = QtCore.QRectF(r.left() + r.width() * .26, cy - r.height() * .2, r.width() * .54, r.height() * .4)
+    p.drawRoundedRect(body, 5, 5)
+    plug = QtCore.QRectF(r.left() + r.width() * .04, cy - r.height() * .12, r.width() * .22, r.height() * .24)
+    p.drawRect(plug)
+    p.drawRect(QtCore.QRectF(r.left() + r.width() * .08, cy - r.height() * .05, r.width() * .1, r.height() * .1))
+    p.drawRect(QtCore.QRectF(body.right(), cy - r.height() * .09, r.width() * .14, r.height() * .18))
+    p.drawLine(QtCore.QPointF(body.left() + body.width() * .2, cy), QtCore.QPointF(body.left() + body.width() * .55, cy))
+
+
+def _icon_sdrplay(p, r):
+    """SDRplay RSP: wide case with ventilation slots and three antenna sockets on the front."""
+    box = QtCore.QRectF(r.left() + r.width() * .06, r.top() + r.height() * .2, r.width() * .88, r.height() * .6)
+    p.drawRoundedRect(box, 3, 3)
+    for k in range(4):
+        x = box.left() + box.width() * (.12 + k * .08)
+        p.drawLine(QtCore.QPointF(x, box.top() + box.height() * .25), QtCore.QPointF(x, box.bottom() - box.height() * .25))
+    for k in range(3):
+        p.drawEllipse(QtCore.QPointF(box.left() + box.width() * (.6 + k * .14), box.center().y()),
+                      r.width() * .05, r.width() * .05)
+
+
+def _icon_sim(p, r):
+    """Simulation: one period of a sine wave over a baseline."""
+    path = QtGui.QPainterPath()
+    import math
+    for k in range(41):
+        x = r.left() + r.width() * (.08 + .84 * k / 40)
+        y = r.center().y() - r.height() * .28 * math.sin(2 * math.pi * k / 40)
+        if k == 0:
+            path.moveTo(x, y)
+        else:
+            path.lineTo(x, y)
+    p.drawPath(path)
+    p.drawLine(QtCore.QPointF(r.left() + r.width() * .06, r.bottom() - r.height() * .12),
+               QtCore.QPointF(r.right() - r.width() * .06, r.bottom() - r.height() * .12))
+
+
+ICONS = {"esp32c3": _icon_esp, "esp32s3": _icon_esp, "esp32c5": _icon_esp, "pluto": _icon_pluto, "rtl": _icon_rtl,
+         "sdrplay": _icon_sdrplay, "sim": _icon_sim}
+
+
+class DeviceTile(W.QAbstractButton):
+    """Checkable tile: icon + name + status. side = 'tx' or 'rx' (colour of the chosen state)."""
+
+    def __init__(self, key, name, side, parent=None):
+        super().__init__(parent)
+        self.key, self.name, self.side = key, name, side
+        self.status, self.absent, self.busy = "", False, False
+        self.setCheckable(True)
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        self.setSizePolicy(W.QSizePolicy.Preferred, W.QSizePolicy.Fixed)     # shrinks (status elided) on narrow windows
+        self.colors = {"text": QtGui.QColor("#f6edd3"), "muted": QtGui.QColor("#8f98a6"),
+                       "field": QtGui.QColor("#181e28"), "border": QtGui.QColor("#2a3445")}
+
+    def set_colors(self, c):
+        self.colors = {k: QtGui.QColor(c[k]) for k in ("text", "muted", "field", "border")}
+        self.update()
+
+    def set_state(self, status, absent=False, busy=False, tip=None):
+        self.status, self.absent, self.busy = status, absent, busy
+        if tip is not None:
+            self.setToolTip(tip)
+        self.setCursor(QtCore.Qt.ForbiddenCursor if absent else QtCore.Qt.PointingHandCursor)
+        self.updateGeometry()
+        self.update()
+
+    def hitButton(self, pos):
+        """A device that is not connected cannot be chosen with the mouse (10/12)."""
+        return not self.absent and super().hitButton(pos)
+
+    def mousePressEvent(self, event):
+        if self.absent:
+            W.QToolTip.showText(event.globalPos(), self.toolTip(), self)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        if self.absent and event.key() in (QtCore.Qt.Key_Space, QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter):
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def sizeHint(self):
+        f = self.font()
+        f.setBold(True)
+        w = max(QtGui.QFontMetrics(f).horizontalAdvance(self.name),
+                QtGui.QFontMetrics(self.small_font()).horizontalAdvance(self.status or "—"))
+        return QtCore.QSize(46 + w + 10, 46)
+
+    def minimumSizeHint(self):
+        return QtCore.QSize(86, 46)
+
+    def small_font(self):
+        f = QtGui.QFont(self.font())
+        f.setPointSizeF(max(7.0, f.pointSizeF() * .82))
+        return f
+
+    def paintEvent(self, event):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        r = QtCore.QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        accent = TX_COLOR if self.side == "tx" else RX_COLOR
+        dim = self.absent or self.busy
+        if self.isChecked():
+            bg = QtGui.QColor(accent)
+            bg.setAlpha(46)
+            pen = QtGui.QPen(accent, 2)
+        else:
+            bg = QtGui.QColor(self.colors["field"])
+            pen = QtGui.QPen(self.colors["border"] if not self.underMouse() else self.colors["muted"], 1)
+        if dim:
+            pen.setStyle(QtCore.Qt.DashLine)
+        p.setPen(pen)
+        p.setBrush(bg)
+        p.drawRoundedRect(r, 7, 7)
+        fg = self.colors["muted"] if dim else (accent if self.isChecked() else self.colors["text"])
+        ipen = QtGui.QPen(fg, 1.6)
+        ipen.setJoinStyle(QtCore.Qt.RoundJoin)
+        p.setPen(ipen)
+        p.setBrush(QtCore.Qt.NoBrush)
+        icon_r = QtCore.QRectF(r.left() + 7, r.top() + 7, 32, r.height() - 14)
+        ICONS.get(self.key, _icon_sim)(p, icon_r)
+        f = QtGui.QFont(self.font())
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(self.colors["muted"] if dim else self.colors["text"])
+        text_r = QtCore.QRectF(icon_r.right() + 7, r.top() + 4, r.right() - icon_r.right() - 10, r.height() / 2 - 2)
+        p.drawText(text_r, QtCore.Qt.AlignLeft | QtCore.Qt.AlignBottom,
+                   QtGui.QFontMetrics(f).elidedText(self.name, QtCore.Qt.ElideRight, int(text_r.width())))
+        sf = self.small_font()
+        p.setFont(sf)
+        p.setPen(accent if self.isChecked() and not dim else self.colors["muted"])
+        stat_r = QtCore.QRectF(text_r.left(), r.center().y() + 1, text_r.width(), r.height() / 2 - 4)
+        p.drawText(stat_r, QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop,
+                   QtGui.QFontMetrics(sf).elidedText(self.status, QtCore.Qt.ElideRight, int(stat_r.width())))
+
+    def enterEvent(self, e):
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.update()
+        super().leaveEvent(e)
+
+
+class SideLabel(W.QLabel):
+    """Small vertical-looking 'TX' / 'RX' badge in front of a group of tiles."""
+
+    def __init__(self, text, color, parent=None):
+        super().__init__(text, parent)
+        self.setAlignment(QtCore.Qt.AlignCenter)
+        self.setFixedWidth(30)
+        self.setStyleSheet(f"color: {color.name()}; font-weight: 900; font-size: 14px;")
+
+
+# ---- presence of USB receivers without opening them ------------------------------------------------------------
+
+USB_IDS = {"rtl": ("VID_0BDA&PID_2838", "VID_0BDA&PID_2832"), "sdrplay": ("VID_1DF7&PID_",)}
+
+
+def present_usb_ids():
+    """Upper-case device instance ids of the USB devices that are present now (Windows: cfgmgr32; Linux: sysfs)."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        cfg = ctypes.WinDLL("cfgmgr32")
+        flags = 0x1 | 0x100                                              # FILTER_ENUMERATOR | FILTER_PRESENT
+        size = wintypes.ULONG(0)
+        if cfg.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", flags) != 0 or not size.value:
+            return []
+        buf = ctypes.create_unicode_buffer(size.value)
+        if cfg.CM_Get_Device_ID_ListW("USB", buf, size.value, flags) != 0:
+            return []
+        return [s.upper() for s in buf[:size.value].split("\x00") if s]
+    out = []
+    base = "/sys/bus/usb/devices"
+    try:
+        for d in os.listdir(base):
+            try:
+                with open(os.path.join(base, d, "idVendor")) as f:
+                    v = f.read().strip().upper()
+                with open(os.path.join(base, d, "idProduct")) as f:
+                    pid = f.read().strip().upper()
+                out.append(f"USB\\VID_{v}&PID_{pid}")
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return out
+
+
+def receivers_present(ids=None):
+    """{'rtl': bool, 'sdrplay': bool} from the USB ids."""
+    ids = present_usb_ids() if ids is None else ids
+    return {k: any(any(tag in i for tag in tags) for i in ids) for k, tags in USB_IDS.items()}

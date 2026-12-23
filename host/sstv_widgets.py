@@ -1,0 +1,429 @@
+"""Widgets of the SSTV station: audio spectrum + waterfall in the Pd4Pdx style (green RX, red TX) and a small
+audio player (push mode) that feeds a scope while it plays."""
+import numpy as np
+from PyQt5 import QtCore, QtGui
+from PyQt5 import QtWidgets as W
+from PyQt5 import QtMultimedia as M
+
+import sstv
+
+try:
+    from i18n import T
+except Exception:
+    def T(text):
+        return text
+
+
+def _water_lut():
+    """Same colours as the RX monitor waterfall (dark blue -> cyan -> green -> yellow -> red)."""
+    try:
+        import tx_preview
+        return tx_preview.WATER_LUT
+    except Exception:
+        stops = [(0, (0, 0, 40)), (.35, (0, 80, 200)), (.6, (0, 200, 200)), (.8, (220, 230, 40)), (1, (255, 40, 20))]
+        lut = []
+        for i in range(256):
+            x = i / 255
+            for (x0, c0), (x1, c1) in zip(stops, stops[1:]):
+                if x <= x1:
+                    k = (x - x0) / (x1 - x0)
+                    r, g, b = (int(c0[j] + (c1[j] - c0[j]) * k) for j in range(3))
+                    lut.append(QtGui.qRgb(r, g, b))
+                    break
+        return lut
+
+
+MARKERS = [(1200, "SYNC"), (1500, T("black")), (1900, "VIS"), (2300, T("white"))]
+
+
+class AudioScope(W.QWidget):
+    """Audio spectrum (0..fmax) over its waterfall; markers of the SSTV tones. feed(samples at FS)."""
+    NFFT = 1024
+    HOP = 480                       # 40 ms per waterfall row
+    ROWS = 220
+
+    def __init__(self, color="#32ff6e", title="", fs=sstv.FS, fmax=3000, parent=None):
+        super().__init__(parent)
+        self.color = QtGui.QColor(color)
+        self.title = title
+        self.fs, self.fmax = fs, fmax
+        self.bins = int(fmax / (fs / self.NFFT))
+        self.win = np.hanning(self.NFFT).astype(np.float32)
+        self.buf = np.zeros(0, np.float32)
+        self.db = None
+        self.avg = None                                   # linear power, ~1 s average (S/N)
+        self.water = np.zeros((self.ROWS, self.bins), np.uint8)
+        self.lo, self.hi = -90.0, -20.0
+        self.lut = _water_lut()
+        self.message = ""
+        self.setMinimumSize(260, 200)
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+
+    def clear(self, message=""):
+        self.buf = np.zeros(0, np.float32)
+        self.db, self.avg = None, None
+        self.water[:] = 0
+        self.message = message
+        self.update()
+
+    def feed(self, x):
+        self.buf = np.concatenate([self.buf, np.asarray(x, np.float32)])[-(self.NFFT + 20 * self.HOP):]
+        rows = 0
+        while len(self.buf) >= self.NFFT + self.HOP:
+            seg = self.buf[:self.NFFT] * self.win
+            self.buf = self.buf[self.HOP:]
+            p = np.abs(np.fft.rfft(seg)[:self.bins]) ** 2 / self.NFFT + 1e-12
+            self.avg = p if self.avg is None else .96 * self.avg + .04 * p
+            db = 10 * np.log10(p)
+            self.db = db if self.db is None else .5 * self.db + .5 * db
+            lo, hi = float(np.percentile(db, 15)) - 3, float(np.max(db)) + 3
+            self.lo += .1 * (lo - self.lo)
+            self.hi += .1 * (max(hi, self.lo + 30) - self.hi)
+            row = np.clip((db - self.lo) / max(self.hi - self.lo, 1) * 255, 0, 255).astype(np.uint8)
+            self.water = np.roll(self.water, 1, 0)
+            self.water[0] = row
+            rows += 1
+        if rows:
+            self.message = ""
+            self.update()
+
+    def snr_db(self):
+        """S/N of an SSTV signal: power in 1100..2350 Hz over the noise density of 2500..2900 Hz (~1 s)."""
+        if self.avg is None:
+            return None
+        f = np.arange(self.bins) * self.fs / self.NFFT
+        sig, noise = self.avg[(f >= 1100) & (f <= 2350)], self.avg[(f >= 2500) & (f <= 2900)]
+        if not len(noise):
+            return None
+        n = float(np.median(noise))
+        s = float(np.sum(sig)) - n * len(sig)
+        return 10 * np.log10(max(s, 1e-12) / (n * len(sig)))
+
+    def x_of(self, hz, w):
+        return hz / self.fmax * w
+
+    def paintEvent(self, event):
+        p = QtGui.QPainter(self)
+        r = self.rect()
+        p.fillRect(r, QtGui.QColor("#05080c"))
+        w, h = r.width(), r.height()
+        top = int(h * .42)
+        small = QtGui.QFont("Sans Serif")
+        small.setPixelSize(max(10, min(13, w // 60)))
+        p.setFont(small)
+        grid = QtGui.QColor(40, 70, 90)
+        p.setPen(grid)
+        for k in range(1, 4):
+            p.drawLine(0, top * k // 4, w, top * k // 4)
+        for hz in range(500, self.fmax, 500):
+            x = int(self.x_of(hz, w))
+            p.setPen(grid)
+            p.drawLine(x, 14, x, top)
+            p.setPen(QtGui.QColor("#788c96"))
+            p.drawText(x + 2, top - 3, f"{hz}")
+        for hz, name in MARKERS:                       # SSTV tones
+            x = int(self.x_of(hz, w))
+            pen = QtGui.QPen(QtGui.QColor(255, 176, 32, 150), 1, QtCore.Qt.DashLine)
+            p.setPen(pen)
+            p.drawLine(x, 14, x, top)
+            p.setPen(QtGui.QColor("#ffb020"))
+            p.drawText(x + 2, 12, name)
+        if self.title:
+            p.setPen(self.color)
+            p.drawText(QtCore.QRect(0, 0, w - 4, 14), QtCore.Qt.AlignRight, self.title)
+        if self.db is not None:
+            xs = np.linspace(0, w, len(self.db))
+            ys = top - np.clip((self.db - self.lo) / max(self.hi - self.lo, 1), 0, 1) * (top - 16)
+            path = QtGui.QPainterPath(QtCore.QPointF(0, top))
+            for x, y in zip(xs, ys):
+                path.lineTo(float(x), float(y))
+            path.lineTo(w, top)
+            fill = QtGui.QColor(self.color)
+            fill.setAlpha(60)
+            p.fillPath(path, fill)
+            p.setPen(QtGui.QPen(self.color, 1.4))
+            poly = QtGui.QPolygonF([QtCore.QPointF(float(x), float(y)) for x, y in zip(xs, ys)])
+            p.drawPolyline(poly)
+        img = QtGui.QImage(self.water.data, self.bins, self.ROWS, self.bins, QtGui.QImage.Format_Indexed8)
+        img.setColorTable(self.lut)
+        p.drawImage(QtCore.QRect(0, top + 1, w, h - top - 1), img)
+        if self.message:
+            p.setPen(QtGui.QColor("#788c96"))
+            p.drawText(QtCore.QRect(0, top, w, h - top), QtCore.Qt.AlignCenter | QtCore.Qt.TextWordWrap,
+                       self.message)
+
+
+class AudioPlayer(QtCore.QObject):
+    """Plays float samples (at FS) on an audio output; every block written also goes to `tap` (scope, decoder)."""
+    finished = QtCore.pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.out = self.io = None
+        self.x, self.pos = None, 0
+        self.tap = None
+        self.volume = 1.0
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(20)
+        self.timer.timeout.connect(self.pump)
+
+    @staticmethod
+    def devices():
+        return M.QAudioDeviceInfo.availableDevices(M.QAudio.AudioOutput)
+
+    def play(self, x, device=None, tap=None, start=0):
+        self.stop()
+        device = device or M.QAudioDeviceInfo.defaultOutputDevice()
+        fmt = M.QAudioFormat()
+        fmt.setSampleRate(sstv.FS)
+        fmt.setChannelCount(1)
+        fmt.setSampleSize(16)
+        fmt.setCodec("audio/pcm")
+        fmt.setByteOrder(M.QAudioFormat.LittleEndian)
+        fmt.setSampleType(M.QAudioFormat.SignedInt)
+        if not device.isFormatSupported(fmt):
+            fmt = device.nearestFormat(fmt)
+        self.fmt = fmt
+        self.out = M.QAudioOutput(device, fmt, self)
+        self.out.setBufferSize(int(fmt.sampleRate() * fmt.channelCount() * fmt.sampleSize() // 8 * .25))
+        self.out.setVolume(self.volume)
+        self.io = self.out.start()
+        self.x, self.pos, self.tap = np.asarray(x, np.float32), int(start), tap
+        self.timer.start()
+
+    def playing(self):
+        return self.x is not None
+
+    def progress(self):
+        """(seconds heard, total): the samples written minus what still waits in the output buffer."""
+        if self.x is None:
+            return 0.0, 0.0
+        queued = 0.0
+        if self.out is not None:
+            f = self.fmt
+            bps = f.sampleRate() * f.channelCount() * f.sampleSize() // 8
+            queued = max(0, self.out.bufferSize() - self.out.bytesFree()) / max(1, bps)
+        return max(0.0, self.pos / sstv.FS - queued), len(self.x) / sstv.FS
+
+    def set_volume(self, v):
+        self.volume = v
+        if self.out is not None:
+            self.out.setVolume(v)
+
+    def pump(self):
+        if self.out is None or self.x is None:
+            return
+        f = self.fmt
+        bpf = f.channelCount() * f.sampleSize() // 8                # bytes per output frame
+        free = self.out.bytesFree() // bpf                            # output frames
+        n = int(free * sstv.FS / f.sampleRate())
+        if n <= 0:
+            return
+        chunk = self.x[self.pos:self.pos + n]
+        self.pos += len(chunk)
+        if len(chunk):
+            if self.tap is not None:
+                self.tap(chunk)
+            y = sstv.resample(chunk, sstv.FS, f.sampleRate()) if f.sampleRate() != sstv.FS else chunk
+            y = np.repeat(y[:, None], f.channelCount(), 1).ravel()
+            if f.sampleType() == M.QAudioFormat.Float:
+                data = y.astype("<f4").tobytes()
+            elif f.sampleSize() == 16:
+                data = (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
+            elif f.sampleSize() == 32:
+                data = (np.clip(y, -1, 1) * 2 ** 31 * .999).astype("<i4").tobytes()
+            else:
+                data = ((np.clip(y, -1, 1) * 127) + 128).astype(np.uint8).tobytes()
+            self.io.write(data)
+        if self.pos >= len(self.x) and self.out.bytesFree() >= self.out.bufferSize() * .9:
+            self.stop()
+            self.finished.emit()
+
+    def stop(self):
+        self.timer.stop()
+        if self.out is not None:
+            self.out.stop()
+        self.out = self.io = None
+        self.x = None
+
+
+class RfScope(W.QWidget):
+    """RF view of the demodulator channel (complex IQ at `rate`, dial in the middle): spectrum over waterfall,
+    the audio passband shaded, kHz of the downlink. Click on a signal = tune it (SSB: the click lands at 1700 Hz of
+    audio, the middle of an SSTV signal); wheel = +-10 Hz (Ctrl 1 Hz, Shift 100 Hz)."""
+    tune = QtCore.pyqtSignal(float)               # new dial in MHz
+    NFFT = 2048
+    ROWS = 120
+    SPAN = 30e3
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.rate = 48e3
+        self.dial = 0.0
+        self.mode = "USB"
+        self.buf = np.zeros(0, np.complex64)
+        self.db = None
+        self.water = None
+        self.lo, self.hi = -100.0, -40.0
+        self.lut = _water_lut()
+        self.win = np.hanning(self.NFFT).astype(np.float32)
+        self.message = ""
+        self.setMinimumSize(260, 150)
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+        self.setToolTip(T("Click on a signal to tune it · wheel ±10 Hz (Ctrl 1 Hz, Shift 100 Hz)"))
+
+    def setup(self, rate, dial_mhz, mode):
+        if rate != self.rate:
+            self.buf, self.db, self.water = np.zeros(0, np.complex64), None, None
+        self.rate, self.dial, self.mode = rate, dial_mhz, mode
+        self.update()
+
+    def bins(self):
+        n = int(self.SPAN / (self.rate / self.NFFT))
+        return n - n % 2
+
+    def feed(self, x):
+        if len(x) == 0:
+            return
+        self.buf = np.concatenate([self.buf, x])[-self.NFFT * 6:]
+        nb = self.bins()
+        if self.water is None or self.water.shape[1] != nb:
+            self.water = np.zeros((self.ROWS, nb), np.uint8)
+        hop = self.NFFT
+        while len(self.buf) >= self.NFFT:
+            seg = self.buf[:self.NFFT] * self.win
+            self.buf = self.buf[hop:]
+            p = np.fft.fftshift(np.abs(np.fft.fft(seg)) ** 2) / self.NFFT + 1e-14
+            c = self.NFFT // 2
+            db = 10 * np.log10(p[c - nb // 2:c + nb // 2])
+            self.db = db if self.db is None else .6 * self.db + .4 * db
+            lo, hi = float(np.percentile(db, 20)) - 3, float(np.max(db)) + 3
+            self.lo += .1 * (lo - self.lo)
+            self.hi += .1 * (max(hi, self.lo + 30) - self.hi)
+            self.water = np.roll(self.water, 1, 0)
+            self.water[0] = np.clip((db - self.lo) / max(self.hi - self.lo, 1) * 255, 0, 255).astype(np.uint8)
+        self.message = ""
+        self.update()
+
+    def hz_at(self, x):
+        return (x / max(1, self.width()) - .5) * self.SPAN
+
+    def x_of(self, hz):
+        return (hz / self.SPAN + .5) * self.width()
+
+    def passband(self):
+        return {"USB": (300, 3000), "LSB": (-3000, -300)}.get(self.mode, (-6000, 6000))
+
+    def mousePressEvent(self, e):
+        if e.button() != QtCore.Qt.LeftButton or not self.dial:
+            return
+        hz = self.hz_at(e.pos().x())
+        audio = {"USB": 1700.0, "LSB": -1700.0}.get(self.mode, 0.0)
+        self.tune.emit(round((self.dial * 1e6 + hz - audio) / 10) * 10 / 1e6)
+
+    def wheelEvent(self, e):
+        if not self.dial:
+            return
+        mods = e.modifiers()
+        step = 1 if mods & QtCore.Qt.ControlModifier else 100 if mods & QtCore.Qt.ShiftModifier else 10
+        k = 1 if e.angleDelta().y() > 0 else -1
+        self.tune.emit(round(self.dial * 1e6 + k * step) / 1e6)
+
+    def paintEvent(self, event):
+        p = QtGui.QPainter(self)
+        w, h = self.width(), self.height()
+        p.fillRect(self.rect(), QtGui.QColor("#05080c"))
+        top = int(h * .45)
+        small = QtGui.QFont("Sans Serif")
+        small.setPixelSize(max(10, min(12, w // 70)))
+        p.setFont(small)
+        a, b = self.passband()
+        band = QtGui.QColor(50, 255, 110, 40)
+        p.fillRect(QtCore.QRectF(self.x_of(a), 14, self.x_of(b) - self.x_of(a), h - 14), band)
+        grid = QtGui.QColor(40, 70, 90)
+        for k in range(-3, 4):                             # every 5 kHz, absolute downlink
+            hz = k * 5000
+            x = int(self.x_of(hz))
+            p.setPen(grid)
+            p.drawLine(x, 14, x, top)
+            if self.dial and k != 0:
+                p.setPen(QtGui.QColor("#788c96"))
+                p.drawText(x + 2, top - 3, f"{self.dial + hz / 1e6:.3f}")
+        x = int(self.x_of(0))
+        p.setPen(QtGui.QPen(QtGui.QColor("#ff3426"), 1))
+        p.drawLine(x, 14, x, h)
+        p.setPen(QtGui.QColor("#32ff6e"))
+        if self.dial:
+            p.drawText(QtCore.QRect(4, 0, w - 8, 14), QtCore.Qt.AlignLeft,
+                       f"{self.dial:.6f} MHz  {self.mode}")
+        p.drawText(QtCore.QRect(0, 0, w - 4, 14), QtCore.Qt.AlignRight, "SDR")
+        if self.db is not None:
+            xs = np.linspace(0, w, len(self.db))
+            ys = top - np.clip((self.db - self.lo) / max(self.hi - self.lo, 1), 0, 1) * (top - 16)
+            poly = QtGui.QPolygonF([QtCore.QPointF(float(u), float(v)) for u, v in zip(xs, ys)])
+            p.setPen(QtGui.QPen(QtGui.QColor("#32ff6e"), 1.2))
+            p.drawPolyline(poly)
+        if self.water is not None:
+            nb = self.water.shape[1]
+            img = QtGui.QImage(self.water.data, nb, self.ROWS, nb, QtGui.QImage.Format_Indexed8)
+            img.setColorTable(self.lut)
+            p.drawImage(QtCore.QRect(0, top + 1, w, h - top - 1), img)
+            p.fillRect(QtCore.QRectF(self.x_of(a), top + 1, self.x_of(b) - self.x_of(a), h - top), band)
+        if self.message:
+            p.setPen(QtGui.QColor("#ffb020"))
+            p.drawText(self.rect(), QtCore.Qt.AlignCenter | QtCore.Qt.TextWordWrap, self.message)
+
+
+class LiveOut(QtCore.QObject):
+    """Live audio (float at FS) to the speakers: write() as it arrives, at most 0.5 s queued."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.out = self.io = None
+        self.pending = np.zeros(0, np.float32)
+
+    def start(self, device=None, volume=1.0):
+        self.stop()
+        device = device or M.QAudioDeviceInfo.defaultOutputDevice()
+        fmt = M.QAudioFormat()
+        fmt.setSampleRate(sstv.FS)
+        fmt.setChannelCount(1)
+        fmt.setSampleSize(16)
+        fmt.setCodec("audio/pcm")
+        fmt.setByteOrder(M.QAudioFormat.LittleEndian)
+        fmt.setSampleType(M.QAudioFormat.SignedInt)
+        if not device.isFormatSupported(fmt):
+            fmt = device.nearestFormat(fmt)
+        self.fmt = fmt
+        self.out = M.QAudioOutput(device, fmt, self)
+        self.out.setBufferSize(int(fmt.sampleRate() * fmt.channelCount() * fmt.sampleSize() // 8 * .3))
+        self.out.setVolume(volume)
+        self.io = self.out.start()
+
+    def write(self, x):
+        if self.out is None:
+            return
+        f = self.fmt
+        self.pending = np.concatenate([self.pending, x])[-sstv.FS // 2:]
+        bpf = f.channelCount() * f.sampleSize() // 8
+        n = int(self.out.bytesFree() // bpf * sstv.FS / f.sampleRate())
+        chunk, self.pending = self.pending[:n], self.pending[n:]
+        if not len(chunk):
+            return
+        y = sstv.resample(chunk, sstv.FS, f.sampleRate()) if f.sampleRate() != sstv.FS else chunk
+        y = np.repeat(y[:, None], f.channelCount(), 1).ravel()
+        if f.sampleType() == M.QAudioFormat.Float:
+            data = y.astype("<f4").tobytes()
+        elif f.sampleSize() == 16:
+            data = (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
+        elif f.sampleSize() == 32:
+            data = (np.clip(y, -1, 1) * 2 ** 31 * .999).astype("<i4").tobytes()
+        else:
+            data = ((np.clip(y, -1, 1) * 127) + 128).astype(np.uint8).tobytes()
+        self.io.write(data)
+
+    def stop(self):
+        if self.out is not None:
+            self.out.stop()
+        self.out = self.io = None
+        self.pending = np.zeros(0, np.float32)

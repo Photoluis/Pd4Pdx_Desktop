@@ -1,0 +1,443 @@
+"""ADALM-Pluto for Pd4Pdx Desktop: RX source (IQ for leandvb and the spectrum) and DVB-S2 / DVB-S transmitter.
+
+libiio 0.26 (Windows: the DLLs in sdr/libiio, release v0.26 Windows.zip, VS-2022 x64) with its Python binding pylibiio
+0.25 (pylibiio 1.0 does not load on Windows with Python 3.14). Only the IIO attributes of the AD9361 are used.
+
+TX safety: the transmitter is used only by tx_dvbs.py, started by the user. At the end the TX LO is powered down
+and the attenuation set to the maximum (-89.75 dB) as on the Pd4Pdx. `--pluto file:PATH` writes the IQ to a file
+instead (dry tests, no RF).
+"""
+import math
+import os
+import sys
+import threading
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIB_DIR = os.path.join(os.path.dirname(HERE), "sdr", "libiio")
+DEFAULT_URI = "ip:192.168.3.1"
+RANGE_MHZ = (70.0, 6000.0)          # AD9363 with the extended range (Pluto firmware ad9364 mode); stock: 325..3800
+MIN_RATE = 2.1e6                     # without the FIR decimation the AD9361 does not go below 2.083 MS/s
+_iio = None
+
+
+def load_iio():
+    """The pylibiio module, with the bundled DLLs on Windows."""
+    global _iio
+    if _iio is None:
+        if os.name == "nt" and os.path.isdir(LIB_DIR):
+            os.environ["PATH"] = LIB_DIR + os.pathsep + os.environ.get("PATH", "")
+            try:
+                os.add_dll_directory(LIB_DIR)
+            except (AttributeError, OSError):
+                pass
+        import iio
+        _iio = iio
+    return _iio
+
+
+def available():
+    try:
+        load_iio()
+        return True
+    except Exception:
+        return False
+
+
+def find(uri=DEFAULT_URI, timeout_ms=1500):
+    """(model, serial, firmware) of the Pluto at uri, or None."""
+    try:
+        iio = load_iio()
+        ctx = iio.Context(uri)
+        ctx.set_timeout(timeout_ms)
+        a = ctx.attrs
+        return a.get("hw_model", "Pluto"), a.get("hw_serial", ""), a.get("fw_version", "")
+    except Exception:
+        return None
+
+
+def rx_rate(sr):
+    """Pluto sample rate and software decimation for a symbol rate: the same rates leandvb gets from the RTL."""
+    return (2.4e6, 1) if sr > 400e3 else (2.4e6, 2)
+
+
+def tx_sps(sr):
+    """Samples per symbol so that the TX rate is the first above 2.1 MS/s (1500 kS -> 2, 1000 -> 3, 333 -> 7 ...)."""
+    return max(2, int(math.ceil(MIN_RATE / sr)))
+
+
+SHARED_RATE = 2.4e6                  # = rx_rate(): the AD9361 has ONE baseband clock for RX and TX
+
+
+def tx_rate(sr):
+    """DAC rate of the TX. Up to 1500 kS (>= 1.6 samples per symbol) the same 2.4 MS/s as the RX: a TX that set
+    another rate would change it under a running Pluto RX too (A71A lost at TX start, 08/12). Above, sr x tx_sps."""
+    return int(SHARED_RATE) if sr * 1.6 <= SHARED_RATE + 1 else sr * tx_sps(sr)
+
+
+def _phy_attr(ch, name, value):
+    ch.attrs[name].value = str(value)
+
+
+def _full_rate(dev, output, rate):
+    """The Pluto FPGA has a x8 decimator (RX) / interpolator (TX) after the AD9361: when another program left it on,
+    the stream is 1/8 of the rate (seen: 2.4 MS/s set, 0.3 MS/s delivered). Set it to the full rate."""
+    try:
+        ch = dev.find_channel("voltage0", output)
+        if "sampling_frequency" in ch.attrs:
+            ch.attrs["sampling_frequency"].value = str(int(rate))
+    except Exception:
+        pass
+
+
+class PlutoRx:
+    """IQ source: `read(n)` -> complex64, `rate`, `close()`. A thread refills the IIO buffer without pause."""
+
+    def __init__(self, freq_hz, sr, gain_db=None, uri=DEFAULT_URI):
+        iio = load_iio()
+        self.ctx = iio.Context(uri)
+        phy = self.ctx.find_device("ad9361-phy")
+        self.adc = self.ctx.find_device("cf-ad9361-lpc")
+        if phy is None or self.adc is None:
+            raise IOError("ADALM-Pluto: AD9361 not found at " + uri)
+        hw_rate, self.decim = rx_rate(sr)
+        rx = phy.find_channel("voltage0", False)
+        _phy_attr(rx, "sampling_frequency", int(hw_rate))
+        # analog filter as wide as the band delivered (after the software decimation): flat where it is shown
+        _phy_attr(rx, "rf_bandwidth", int(min(hw_rate, max(sr * 1.5, hw_rate / self.decim))))
+        if gain_db is None:
+            _phy_attr(rx, "gain_control_mode", "slow_attack")
+        else:
+            _phy_attr(rx, "gain_control_mode", "manual")
+            _phy_attr(rx, "hardwaregain", f"{float(gain_db):.0f}")
+        self.lo = phy.find_channel("altvoltage0", True)
+        _phy_attr(self.lo, "frequency", int(freq_hz))                                         # RX LO
+        self.rate = hw_rate / self.decim
+        self.taps = np.array([1.0], np.float32)
+        if self.decim > 1:                                            # low-pass for the decimation (windowed sinc)
+            n = 48 * self.decim + 1
+            t = np.arange(n) - n // 2
+            h = np.sinc(t / self.decim * .85) * np.hamming(n)
+            self.taps = (h / h.sum()).astype(np.float32)
+        self.tail = np.zeros(len(self.taps) - 1, np.complex64)
+        _full_rate(self.adc, False, hw_rate)
+        for name in ("voltage0", "voltage1"):
+            self.adc.find_channel(name, False).enabled = True
+        self.block = 131072
+        self.buf = iio.Buffer(self.adc, self.block, False)
+        self.lock = threading.Condition()
+        self.chunks, self.have, self.lost = [], 0, 0
+        self.max_samples = int(self.rate * 2)
+        self.error, self.running = "", True
+        self.thread = threading.Thread(target=self._reader, daemon=True)
+        self.thread.start()
+
+    def _filter(self, x):
+        if self.decim == 1:
+            return x
+        y = np.convolve(np.concatenate([self.tail, x]), self.taps, mode="valid")
+        self.tail = x[-(len(self.taps) - 1):]
+        return y[::self.decim].astype(np.complex64)                   # blocks are multiples of the decimation
+
+    def _reader(self):
+        while self.running:
+            try:
+                self.buf.refill()
+                raw = np.frombuffer(self.buf.read(), np.int16).astype(np.float32) / 2048.0
+            except Exception as e:
+                self.error = str(e) or "Pluto read error"
+                break
+            x = self._filter((raw[0::2] + 1j * raw[1::2]).astype(np.complex64))
+            with self.lock:
+                self.chunks.append(x)
+                self.have += len(x)
+                while self.have > self.max_samples and len(self.chunks) > 1:
+                    old = self.chunks.pop(0)
+                    self.have -= len(old)
+                    self.lost += len(old)
+                self.lock.notify_all()
+        with self.lock:
+            self.running = False
+            self.lock.notify_all()
+
+    def tune(self, freq_hz):
+        """New RX LO; the samples of the old frequency (buffered or in flight) are dropped by the caller's read."""
+        _phy_attr(self.lo, "frequency", int(freq_hz))
+        with self.lock:
+            self.chunks, self.have = [], 0
+
+    def read(self, n):
+        n = int(n)
+        with self.lock:
+            while self.have < n:
+                if not self.running:
+                    raise IOError(self.error or "Pluto stopped")
+                self.lock.wait(1.0)
+            x = np.concatenate(self.chunks)
+            out, rest = x[:n], x[n:]
+            self.chunks, self.have = ([rest] if len(rest) else []), len(rest)
+        return out
+
+    def close(self):
+        self.running = False
+        self.thread.join(2)
+        try:
+            self.buf.cancel()
+        except Exception:
+            pass
+        self.buf = None
+        self.ctx = None
+
+
+# ---------------------------------------------------------------- TX
+def symbols(data, mod, fec, enc=None):
+    """Packed symbol bytes of the host encoders (the bytes sent to the ESP32) -> complex symbols, mean power 1.
+    QPSK: 2 bits per symbol, I in bit 0, Q in bit 1 (bit 1 = +); 8PSK: a nibble = angle index k (e^(j pi k / 4));
+    16APSK: a nibble = point index; 32APSK: a byte = point index (32..35 = unit radius PL points)."""
+    import dvbs2
+    b = np.frombuffer(data, np.uint8)
+    if mod == "8psk":
+        k = np.stack((b & 15, b >> 4), axis=1).ravel()
+        return np.exp(1j * np.pi * k / 4).astype(np.complex64)
+    if mod == "16apsk":
+        v = np.stack((b & 15, b >> 4), axis=1).ravel()
+        return dvbs2.apsk16_points(fec)[v].astype(np.complex64)
+    if mod == "32apsk":
+        pts = np.concatenate((dvbs2.apsk32_points(fec), np.exp(1j * np.pi * (np.arange(4) / 2 + .25))))
+        return pts[b].astype(np.complex64)
+    s = np.stack((b & 3, (b >> 2) & 3, (b >> 4) & 3, b >> 6), axis=1).ravel()
+    i = (s & 1).astype(np.float32) * 2 - 1
+    q = ((s >> 1) & 1).astype(np.float32) * 2 - 1
+    return ((i + 1j * q) / math.sqrt(2)).astype(np.complex64)
+
+
+class Shaper:
+    """RRC 0.35 interpolation by sps, polyphase (cost = span taps per output sample)."""
+
+    def __init__(self, sps, span=10, beta=0.35):
+        import rx_iq
+        h = rx_iq.rrc_taps(sps, span, beta)
+        h = h / h[len(h) // 2]                                        # symbol amplitude kept at the sampling instants
+        n = (len(h) + sps - 1) // sps * sps
+        self.sps = sps
+        self.poly = np.zeros(n)
+        self.poly[:len(h)] = h
+        self.poly = self.poly.reshape(-1, sps).T.astype(np.float32)   # [phase, tap]
+        self.tail = np.zeros(self.poly.shape[1] - 1, np.complex64)
+
+    def run(self, sym):
+        x = np.concatenate([self.tail, sym])
+        self.tail = x[-(self.poly.shape[1] - 1):]
+        out = np.empty((len(sym), self.sps), np.complex64)
+        for p in range(self.sps):
+            out[:, p] = np.convolve(x, self.poly[p], mode="valid")
+        return out.ravel()
+
+
+def rrc(t, beta=0.35):
+    """Root raised cosine at time t (in symbols), normalised to 1 at t = 0."""
+    t = np.asarray(t, np.float64)
+    h0 = 1 - beta + 4 * beta / math.pi
+    with np.errstate(divide="ignore", invalid="ignore"):
+        h = (np.sin(math.pi * t * (1 - beta)) + 4 * beta * t * np.cos(math.pi * t * (1 + beta))) \
+            / (math.pi * t * (1 - (4 * beta * t) ** 2))
+    edge = beta / math.sqrt(2) * ((1 + 2 / math.pi) * math.sin(math.pi / (4 * beta))
+                                  + (1 - 2 / math.pi) * math.cos(math.pi / (4 * beta)))
+    h = np.where(np.abs(t) < 1e-9, h0, h)
+    h = np.where(np.abs(np.abs(t) - 1 / (4 * beta)) < 1e-9, edge, h)
+    return h / h0
+
+
+class FracShaper:
+    """RRC 0.35 interpolation to any output rate (rate / sr not an integer, e.g. 2.4 MS/s for 500 kS = 4.8):
+    polyphase table with 1024 phases, span 10 symbols. Same symbol amplitude as Shaper."""
+
+    def __init__(self, sr, rate, span=10, beta=0.35, phases=1024):
+        self.step = sr / rate                                         # symbols per output sample
+        self.H = span // 2
+        self.P = phases
+        self.m = np.arange(-self.H + 1, self.H + 1)                   # x[base - m] contributes h(frac + m)
+        frac = np.arange(phases) / phases
+        self.table = rrc(frac[:, None] + self.m[None, :], beta).astype(np.float32)
+        self.hist = np.zeros(self.H, np.complex64)
+        self.t = float(self.H)                                        # first output centred on the first symbol
+
+    def run(self, sym):
+        x = np.concatenate([self.hist, np.asarray(sym, np.complex64)])
+        last = len(x) - self.H                                        # largest base with all its taps present
+        n = int(math.ceil((last + 1 - self.t) / self.step))
+        if n <= 0:
+            self.hist = x
+            return np.zeros(0, np.complex64)
+        t = self.t + self.step * np.arange(n)
+        base = np.floor(t).astype(np.int64)
+        keep = base <= last
+        t, base = t[keep], base[keep]
+        p = np.minimum(((t - base) * self.P).astype(np.int64), self.P - 1)
+        out = (x[base[:, None] - self.m[None, :]] * self.table[p]).sum(axis=1).astype(np.complex64)
+        new_t = self.t + self.step * len(t)
+        drop = max(0, int(math.floor(new_t)) - self.H)
+        self.hist = x[drop:]
+        self.t = new_t - drop
+        return out
+
+
+class PlutoTx:
+    """DVB-S/S2 IQ to the Pluto (or to a file with uri 'file:PATH', no RF). write(complex samples) blocks at the
+    pace of the DAC. Level: TX attenuation `gain_db` (0 .. -89.75 dB)."""
+
+    PEAK = 0.7 * 32767 / 1.45                 # RRC 0.35 peaks ~1.45x the symbol amplitude: no clipping in the DAC
+
+    def __init__(self, freq_hz, rate, gain_db=-20.0, uri=DEFAULT_URI):
+        self.rate, self.file, self.ctx = rate, None, None
+        self.block = 1 << 16
+        self.pending = np.zeros(0, np.complex64)
+        self.sent = 0
+        if uri.startswith("file:"):
+            self.file = open(uri[5:], "wb")
+            return
+        iio = load_iio()
+        self.ctx = iio.Context(uri)
+        self.phy = self.ctx.find_device("ad9361-phy")
+        self.dac = self.ctx.find_device("cf-ad9361-dds-core-lpc")
+        if self.phy is None or self.dac is None:
+            raise IOError("ADALM-Pluto: AD9361 not found at " + uri)
+        tx = self.phy.find_channel("voltage0", True)
+        _phy_attr(tx, "sampling_frequency", int(rate))
+        _phy_attr(tx, "rf_bandwidth", int(rate))
+        _phy_attr(tx, "hardwaregain", f"{max(-89.75, min(0.0, float(gain_db))):.2f}")
+        lo = self.phy.find_channel("altvoltage1", True)
+        _phy_attr(lo, "frequency", int(freq_hz))
+        _phy_attr(lo, "powerdown", 0)
+        _full_rate(self.dac, True, rate)
+        for name in ("voltage0", "voltage1"):
+            self.dac.find_channel(name, True).enabled = True
+        self.buf = iio.Buffer(self.dac, self.block, False)
+        self.gain_db = gain_db
+        self.freq_hz = int(freq_hz)
+
+    def set_gain(self, gain_db):
+        """TX attenuation changed while on air (Level slider of the GUI): only the AD9361 gain, nothing else moves."""
+        gain_db = max(-89.75, min(0.0, float(gain_db)))
+        if self.ctx is not None:
+            _phy_attr(self.phy.find_channel("voltage0", True), "hardwaregain", f"{gain_db:.2f}")
+        self.gain_db = gain_db
+        return gain_db
+
+    def foreign_change(self):
+        """What another program changed on the shared AD9361 (None = nothing). The RX and the TX have ONE baseband
+        clock: a receiver program (SDR Console, SDR#, ...) that sets its own sample rate makes our samples go out at
+        that rate = a wider signal at the wrong SR (11/12, seen with another receiver program on the same Pluto)."""
+        if self.ctx is None:
+            return None
+        try:
+            tx = self.phy.find_channel("voltage0", True)
+            rate = float(tx.attrs["sampling_frequency"].value)
+            lo = float(self.phy.find_channel("altvoltage1", True).attrs["frequency"].value)
+            ch = self.dac.find_channel("voltage0", True)
+            dds = float(ch.attrs["sampling_frequency"].value) if "sampling_frequency" in ch.attrs else self.rate
+        except Exception:                                                 # Pluto gone: the write will fail anyway
+            return None
+        if abs(rate - self.rate) > 0.005 * self.rate:
+            return f"sample rate {rate / 1e6:.3f} MS/s instead of {self.rate / 1e6:.3f}"
+        if abs(dds - self.rate) > 0.005 * self.rate:
+            return f"DAC interpolation: {dds / 1e6:.3f} MS/s instead of {self.rate / 1e6:.3f}"
+        if abs(lo - self.freq_hz) > 1000:
+            return f"TX LO {lo / 1e6:.3f} MHz instead of {self.freq_hz / 1e6:.3f}"
+        return None
+
+    def write(self, x):
+        self.pending = np.concatenate([self.pending, x]) if len(self.pending) else x
+        while len(self.pending) >= self.block:
+            blk, self.pending = self.pending[:self.block], self.pending[self.block:]
+            if self.file:
+                self.file.write(blk.astype(np.complex64).tobytes())
+            else:
+                v = np.empty(2 * len(blk), np.int16)
+                v[0::2] = np.clip(blk.real * self.PEAK, -32767, 32767)
+                v[1::2] = np.clip(blk.imag * self.PEAK, -32767, 32767)
+                self.buf.write(bytearray(v.tobytes()))
+                self.buf.push()
+            self.sent += len(blk)
+
+    def close(self):
+        """Mute: TX attenuation to the maximum and TX LO powered down (as the Pd4Pdx after a TX)."""
+        if self.file:
+            self.file.close()
+            self.file = None
+            return
+        if self.ctx is None:
+            return
+        try:
+            _phy_attr(self.phy.find_channel("voltage0", True), "hardwaregain", "-89.75")
+            _phy_attr(self.phy.find_channel("altvoltage1", True), "powerdown", 1)
+        finally:
+            self.buf = None
+            self.ctx = None
+
+
+def read_level(path, last_mtime):
+    """Level file written by the GUI while on air: (attenuation dB, mtime), or (None, last_mtime) when unchanged."""
+    try:
+        m = os.path.getmtime(path)
+        if m == last_mtime:
+            return None, last_mtime
+        with open(path, encoding="ascii") as f:
+            return float(f.read().strip()), m
+    except (OSError, ValueError):
+        return None, last_mtime
+
+
+def transmit(src, enc, mod, fec, sr, freq_mhz, gain_db, uri, seconds=0, stop_file=None, log=print, level_file=None,
+             spectrum=None):
+    """TX loop of tx_dvbs.py --pluto: TS -> encoder -> symbols -> RRC -> Pluto (or file).
+    level_file: written by the GUI when the Level slider moves on air -> new TX attenuation at once (12/12)."""
+    rate = tx_rate(sr)
+    sps = rate / sr
+    shaper = Shaper(int(round(sps))) if abs(sps - round(sps)) < 1e-9 else FracShaper(sr, rate)
+    tx = PlutoTx(freq_mhz * 1e6, rate, gain_db, uri)
+    log(f"PLUTO TX {freq_mhz:.6f} MHz, {sr} Bd x {sps:g} = {rate / 1e6:.3f} MS/s, attenuation {gain_db:g} dB"
+        + (f", IQ to {uri[5:]} (no RF)" if tx.file else f", {uri}"))
+    t0 = t_rep = t_chk = t_lvl = time.time()
+    lvl_mtime = os.path.getmtime(level_file) if level_file and os.path.exists(level_file) else None
+    try:
+        while True:
+            if level_file and time.time() - t_lvl > 0.25:
+                t_lvl = time.time()
+                db, lvl_mtime = read_level(level_file, lvl_mtime)
+                if db is not None:
+                    log(f"  PLUTO level {tx.set_gain(db):.2f} dB (live)")
+                    if spectrum is not None:
+                        spectrum.set_level(tx.gain_db)
+            if time.time() - t_chk > 1.0:
+                t_chk = time.time()
+                why = tx.foreign_change()
+                if why:
+                    log("PLUTO TX STOPPED: another program changed the Pluto (" + why + "). The Pluto has one clock "
+                        "for RX and TX: do not receive with another program on the same Pluto while transmitting.")
+                    break
+            if stop_file and os.path.exists(stop_file):
+                break
+            if seconds and (tx.sent / rate >= seconds if tx.file else time.time() - t0 >= seconds):
+                break
+            src.check()
+            data = enc.encode(src.take(8))
+            if not data:
+                continue
+            iq = shaper.run(symbols(data, mod, fec))
+            tx.write(iq)
+            if spectrum is not None:
+                spectrum.feed_iq(iq, rate)                                # the very samples of the DAC
+            if time.time() - t_rep > 2:
+                log(f"  PLUTO {tx.sent / rate:.1f} s sent, TS packets: {src.pkts} from the source, {src.nulls} null")
+                t_rep = time.time()
+    finally:
+        tx.close()
+        log("PLUTO TX END (LO off, attenuation -89.75 dB)" if not tx.file else "PLUTO IQ file closed")
+    return rate
+
+
+if __name__ == "__main__":                                       # python pluto.py [uri]: identify, no RF
+    print(find(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_URI))

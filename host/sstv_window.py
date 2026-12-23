@@ -1,0 +1,1440 @@
+"""SSTV station of Pd4Pdx Desktop (menu Tools): RX, TX and GALLERY.
+
+RX: audio from a sound card or from an audio file (WAV, FLAC, MP3, OGG... through ffmpeg; listened to or decoded at
+full speed), spectrum + waterfall of the audio beside the picture, VIS or sync start, every picture archived with
+its audio and its telemetry (JSON). GALLERY: pictures with telemetry, audio played in the internal player (with its
+spectrum) or in the Windows player, picture in the Windows viewer. TX: picture + texts -> SSTV audio played on an
+audio output (to a radio) or saved; the spectrum of what goes out. The SDRs (SSB demodulator) come in a next phase.
+Also runnable alone: python sstv_window.py [audio file]."""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+from PyQt5 import QtCore, QtGui
+from PyQt5 import QtWidgets as W
+from PyQt5 import QtMultimedia as M
+
+import sstv
+from sstv_widgets import AudioPlayer, AudioScope, LiveOut, RfScope
+import sdr_audio
+import rtty
+import ssdv_rx
+import sdr_tx
+
+try:
+    from i18n import T
+except Exception:
+    def T(text):
+        return text
+
+FS = sstv.FS
+RAW_KEEP_S = 360                     # audio kept for the archive (PD 240 lasts ~4 min)
+
+
+def default_dir():
+    pics = Path(QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.PicturesLocation) or Path.home())
+    return pics / "Pd4Pdx_SSTV"
+
+
+def to_qimage(img):
+    img = np.ascontiguousarray(img)
+    h, w = img.shape[:2]
+    return QtGui.QImage(img.data, w, h, 3 * w, QtGui.QImage.Format_RGB888).copy()
+
+
+def from_qimage(q):
+    q = q.convertToFormat(QtGui.QImage.Format_RGB888)
+    ptr = q.constBits()
+    ptr.setsize(q.byteCount())
+    return np.frombuffer(ptr, np.uint8).reshape(q.height(), q.bytesPerLine())[:, :q.width() * 3] \
+        .reshape(q.height(), q.width(), 3).copy()
+
+
+SSDV_MARK, SSDV_SPACE = 2000.0, 1500.0             # RTTY tones of the SSDV TX (USB audio, 500 Hz shift)
+
+
+def sweep_fraction(mode, seconds):
+    """Part of the picture already sent after `seconds` of a transmission (VIS and leading tones first)."""
+    head = sum(t[2] for t in sstv.vis_tones(mode.vis) + mode.pre) / 1000
+    return max(0.0, min(1.0, (seconds - head) / (mode.frames * mode.frame_ms / 1000)))
+
+
+def open_external(path):
+    QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path)))
+
+
+class Picture(W.QWidget):
+    """A picture scaled with its aspect ratio on the dark background."""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(parent)
+        self.image = None
+        self.text = text
+        self.sweep = None                     # TX: fraction of the picture already sent (None = picture at 100 %)
+        self.setMinimumSize(240, 180)
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+
+    def set_array(self, img):
+        self.image = to_qimage(img) if img is not None else None
+        self.update()
+
+    def set_qimage(self, q):
+        self.image = q if q is not None and not q.isNull() else None
+        self.update()
+
+    def paintEvent(self, event):
+        p = QtGui.QPainter(self)
+        p.fillRect(self.rect(), QtGui.QColor("#05080c"))
+        if self.image is None:
+            p.setPen(QtGui.QColor("#788c96"))
+            p.drawText(self.rect(), QtCore.Qt.AlignCenter | QtCore.Qt.TextWordWrap, self.text)
+            return
+        img = self.image.scaled(self.size(), QtCore.Qt.KeepAspectRatio,
+                                QtCore.Qt.SmoothTransformation if self.image.width() >= 160 else
+                                QtCore.Qt.FastTransformation)
+        x0, y0 = (self.width() - img.width()) // 2, (self.height() - img.height()) // 2
+        p.drawImage(x0, y0, img)
+        if self.sweep is None:
+            return
+        # TX: what is still to be sent at 50 % brightness, a soft band from 50 to 100 % just under the line on air,
+        # what is already sent at 100 %; a bright scan line where the transmission is now
+        w, h = img.width(), img.height()
+        y = y0 + int(round(max(0.0, min(1.0, self.sweep)) * h))
+        band = max(6, h // 14)
+        dim = QtGui.QColor(0, 0, 0, 128)
+        if y + band < y0 + h:
+            p.fillRect(x0, y + band, w, y0 + h - y - band, dim)
+        g = QtGui.QLinearGradient(0, y, 0, y + band)
+        g.setColorAt(0, QtGui.QColor(0, 0, 0, 0))
+        g.setColorAt(1, dim)
+        p.fillRect(QtCore.QRect(x0, y, w, min(band, y0 + h - y)), g)
+        if self.sweep < 1:
+            glow = QtGui.QLinearGradient(0, y - 5, 0, y + 5)
+            glow.setColorAt(0, QtGui.QColor(255, 52, 38, 0))
+            glow.setColorAt(.5, QtGui.QColor(255, 90, 70, 230))
+            glow.setColorAt(1, QtGui.QColor(255, 52, 38, 0))
+            p.fillRect(QtCore.QRect(x0, y - 5, w, 10), glow)
+            p.setPen(QtGui.QPen(QtGui.QColor(255, 240, 220), 1))
+            p.drawLine(x0, y, x0 + w - 1, y)
+
+
+def big(label, k=1.25):
+    f = label.font()
+    f.setPointSizeF(f.pointSizeF() * k)
+    f.setBold(True)
+    label.setFont(f)
+    return label
+
+
+# ======================================================================================================== RX ======
+class RxTab(W.QWidget):
+    saved = QtCore.pyqtSignal(str)                # json path of a new archived picture
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.dec = None
+        self.audio = self.io = None
+        self.file_x, self.file_pos, self.file_name = None, 0, ""
+        self.player = AudioPlayer(self)
+        self.player.finished.connect(self.stop)
+        self.raw, self.raw_base, self.total = np.zeros(0, np.float32), 0, 0
+        self.snrs = []
+        lay = W.QVBoxLayout(self)
+        row = W.QHBoxLayout()
+        self.source = W.QComboBox()
+        for dev in M.QAudioDeviceInfo.availableDevices(M.QAudio.AudioInput):
+            self.source.addItem("🎙 " + dev.deviceName(), dev)
+        self.source.addItem("📁 " + T("Audio file (WAV, FLAC, MP3, OGG…)"), "file")
+        self.source.addItem("📡 " + T("SDR receiver (SSB / FM demodulator)"), "sdr")
+        last = win.setting("sstvrx_source", "")
+        if last and self.source.findText(last) >= 0:
+            self.source.setCurrentIndex(self.source.findText(last))
+        self.listen = W.QCheckBox(T("Listen"))
+        self.listen.setToolTip(T("Play the audio on the speakers while it is decoded (file: real time; SDR: live)"))
+        self.listen.setChecked(str(win.setting("sstvrx_listen", "true")).lower() == "true")
+        self.fast = W.QCheckBox(T("Full speed"))
+        self.fast.setToolTip(T("Audio file without listening: decoded as fast as possible"))
+        self.fast.setChecked(str(win.setting("sstvrx_fast", "false")).lower() == "true")
+        self.auto_sync = W.QCheckBox(T("Also without VIS"))
+        self.auto_sync.setToolTip(T("Start also a picture already in progress, recognised from its sync pulses"))
+        self.auto_sync.setChecked(str(win.setting("sstvrx_autosync", "true")).lower() == "true")
+        self.start_button = W.QPushButton("▶ START")
+        self.start_button.setCheckable(True)
+        self.start_button.setMinimumWidth(130)
+        self.start_button.toggled.connect(self.toggle)
+        row.addWidget(W.QLabel(T("Source")))
+        row.addWidget(self.source, 1)
+        for w in (self.listen, self.fast, self.auto_sync, self.start_button):
+            row.addWidget(w)
+        lay.addLayout(row)
+        self.sdr_row = W.QWidget()
+        sr = W.QHBoxLayout(self.sdr_row)
+        sr.setContentsMargins(0, 0, 0, 0)
+        self.receiver = W.QComboBox()
+        for k, name in sdr_audio.RECEIVERS.items():
+            self.receiver.addItem(name, k)
+        self.receiver.setCurrentIndex(max(0, self.receiver.findData(win.setting("sstv_sdr_kind", "rtl"))))
+        self.dial = W.QDoubleSpinBox()
+        self.dial.setDecimals(6)
+        self.dial.setRange(1.0, 20000.0)
+        self.dial.setSingleStep(0.00001)
+        self.dial.setSuffix(" MHz")
+        self.dial.setKeyboardTracking(False)
+        self.dial.setToolTip(T("Downlink dial frequency (suppressed carrier) · LNB LO from the Settings"))
+        self.dial.setValue(float(win.setting("sstv_sdr_dial", 10489.87)))
+        self.dial.setMinimumWidth(170)
+        self.dmode = W.QComboBox()
+        for m in sdr_audio.MODES:
+            self.dmode.addItem(m, m)
+        self.dmode.setCurrentIndex(max(0, self.dmode.findData(win.setting("sstv_sdr_mode", "USB"))))
+        for t, wdg in ((T("Receiver"), self.receiver), (T("Dial"), self.dial), (T("Mode"), self.dmode)):
+            sr.addWidget(W.QLabel(t))
+            sr.addWidget(wdg)
+        sr.addStretch(1)
+        lay.addWidget(self.sdr_row)
+        self.sdr = None
+        self.sinks = []                               # other decoders of the same audio (SSDV / RTTY)
+        self.src_label = ""
+        self.live = LiveOut(self)
+        self.source.currentIndexChanged.connect(lambda _i: self.show_sdr())
+        self.dial.valueChanged.connect(self.dial_changed)
+        self.dmode.currentIndexChanged.connect(lambda _i: self.mode_changed())
+        info = W.QHBoxLayout()
+        self.state = big(W.QLabel(T("stopped")))
+        self.tone = W.QLabel("— Hz")
+        self.tone.setToolTip(T("Audio frequency now: 1200 sync, 1500 black, 2300 white, 1900 leader of the VIS"))
+        self.snr = W.QLabel("S/N —")
+        self.level = W.QProgressBar()
+        self.level.setRange(0, 100)
+        self.level.setFormat(T("level") + " %p %")
+        self.level.setMaximumWidth(200)
+        info.addWidget(self.state, 1)
+        for w in (self.tone, self.snr, self.level):
+            info.addWidget(w)
+        lay.addLayout(info)
+        split = W.QSplitter(QtCore.Qt.Horizontal)
+        self.picture = Picture(T("Waiting for a VIS code (start of an SSTV picture)"))
+        self.scope = AudioScope("#32ff6e", "RX")
+        self.rf = RfScope()
+        self.rf.tune.connect(lambda mhz: self.dial.setValue(mhz))
+        right = W.QSplitter(QtCore.Qt.Vertical)
+        right.addWidget(self.rf)
+        right.addWidget(self.scope)
+        right.setSizes([300, 400])
+        split.addWidget(self.picture)
+        split.addWidget(right)
+        split.setSizes([600, 600])
+        lay.addWidget(split, 1)
+        self.position = W.QProgressBar()
+        self.position.setFormat("%v / %m s")
+        self.position.hide()
+        lay.addWidget(self.position)
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(50)
+        self.timer.timeout.connect(self.poll)
+        self.show_sdr()
+
+    # --- SDR ------------------------------------------------------------------------------------------------------
+    def show_sdr(self):
+        on = self.source.currentData() == "sdr"
+        self.sdr_row.setVisible(on)
+        self.rf.setVisible(on)
+        self.fast.setEnabled(not on)
+
+    def sdr_name(self):
+        return f"SDR {self.receiver.currentText().split(' ')[0]} {self.dial.value():.6f} {self.dmode.currentData()}"
+
+    def open_sdr(self):
+        kind, dial, mode = self.receiver.currentData(), self.dial.value(), self.dmode.currentData()
+        self.win.save_setting("sstv_sdr_kind", kind)
+        self.win.save_setting("sstv_sdr_dial", dial)
+        self.win.save_setting("sstv_sdr_mode", mode)
+        self.sdr = sdr_audio.SdrAudio(kind, dial, mode, self.win.store)
+        self.rf.setup(self.sdr.mid, dial, mode)
+        self.src_label = self.sdr_name()
+
+    def close_sdr(self):
+        if self.sdr is not None:
+            self.sdr.close()
+        self.sdr = None
+
+    def dial_changed(self, v):
+        self.win.save_setting("sstv_sdr_dial", v)
+        if self.sdr is None:
+            return
+        if not self.sdr.set_dial(v):                     # outside the hardware window: open it again there
+            self.close_sdr()
+            try:
+                self.open_sdr()
+            except Exception as e:
+                self.state.setText(f"SDR: {e}")
+                self.stop()
+                return
+        self.rf.setup(self.sdr.mid, v, self.dmode.currentData())
+        self.src_label = self.sdr_name()
+
+    def mode_changed(self):
+        mode = self.dmode.currentData()
+        self.win.save_setting("sstv_sdr_mode", mode)
+        if self.sdr is not None:
+            self.sdr.set_mode(mode)
+            self.rf.setup(self.sdr.mid, self.dial.value(), mode)
+            self.src_label = self.sdr_name()
+
+    # --- start / stop ---------------------------------------------------------------------------------------------
+    def toggle(self, on):
+        self.start() if on else self.stop()
+
+    def start(self, path=None):
+        self.stop(quiet=True)
+        self.dec = sstv.SstvDecoder(FS)
+        self.src_label = ""
+        self.dec.auto_sync = self.auto_sync.isChecked()
+        self.raw, self.raw_base, self.total = np.zeros(0, np.float32), 0, 0
+        self.scope.clear()
+        src = self.source.currentData()
+        w = self.win
+        w.save_setting("sstvrx_source", self.source.currentText())
+        w.save_setting("sstvrx_listen", self.listen.isChecked())
+        w.save_setting("sstvrx_fast", self.fast.isChecked())
+        w.save_setting("sstvrx_autosync", self.auto_sync.isChecked())
+        if src == "sdr" and not path:
+            self.file_name = ""
+            try:
+                self.open_sdr()
+            except Exception as e:
+                self.state.setText(f"SDR: {e}")
+                self.set_checked(False)
+                return
+            if self.listen.isChecked():
+                self.live.start(volume=1.0)
+            self.timer.start()
+        elif path or src == "file":
+            if not path:
+                path = W.QFileDialog.getOpenFileName(self, T("Audio file"), str(w.setting("sstv_last_file", "")),
+                                                     T("Audio") + f" ({sstv.AUDIO_FILES});;*.*",
+                                                     options=W.QFileDialog.DontUseNativeDialog)[0]
+            if not path:
+                self.set_checked(False)
+                return
+            w.save_setting("sstv_last_file", str(Path(path).parent))
+            try:
+                self.file_x, self.file_pos, self.file_name = sstv.read_audio(path), 0, Path(path).name
+            except Exception as e:
+                self.state.setText(f"{T('Audio file')}: {e}")
+                self.set_checked(False)
+                return
+            self.position.setRange(0, int(len(self.file_x) / FS))
+            self.position.show()
+            if self.listen.isChecked():
+                self.player.play(self.file_x, tap=self.feed)
+            else:
+                self.timer.start()
+        else:
+            self.file_name = ""
+            fmt = M.QAudioFormat()
+            fmt.setSampleRate(FS)
+            fmt.setChannelCount(1)
+            fmt.setSampleSize(16)
+            fmt.setCodec("audio/pcm")
+            fmt.setByteOrder(M.QAudioFormat.LittleEndian)
+            fmt.setSampleType(M.QAudioFormat.SignedInt)
+            if not src.isFormatSupported(fmt):
+                fmt = src.nearestFormat(fmt)
+            self.fmt = fmt
+            self.audio = M.QAudioInput(src, fmt, self)
+            self.audio.setBufferSize(fmt.sampleRate() * fmt.channelCount() * fmt.sampleSize() // 8)
+            self.io = self.audio.start()
+            self.timer.start()
+        self.set_checked(True)
+        self.state.setText(T("waiting for a VIS code"))
+
+    def set_checked(self, on):
+        self.start_button.blockSignals(True)
+        self.start_button.setChecked(on)
+        self.start_button.blockSignals(False)
+        self.start_button.setText("■ STOP" if on else "▶ START")
+
+    def stop(self, quiet=False):
+        self.timer.stop()
+        self.player.stop()
+        self.close_sdr()
+        self.live.stop()
+        if self.audio:
+            self.audio.stop()
+        self.audio = self.io = None
+        if self.dec is not None and not quiet:
+            self.handle(self.dec.flush())
+        self.file_x = None
+        self.position.hide()
+        self.set_checked(False)
+        if not quiet and (self.dec is None or getattr(self.dec, "last_image", None) is None):
+            self.state.setText(T("stopped"))
+
+    # --- audio in -------------------------------------------------------------------------------------------------
+    def samples_from_input(self):
+        data = bytes(self.io.readAll()) if self.io else b""
+        if not data:
+            return None
+        f = self.fmt
+        if f.sampleSize() == 16:
+            x = np.frombuffer(data[:len(data) // 2 * 2], "<i2").astype(np.float32) / 32768
+        elif f.sampleSize() == 32 and f.sampleType() == M.QAudioFormat.Float:
+            x = np.frombuffer(data[:len(data) // 4 * 4], "<f4")
+        elif f.sampleSize() == 32:
+            x = np.frombuffer(data[:len(data) // 4 * 4], "<i4").astype(np.float32) / 2 ** 31
+        else:
+            x = (np.frombuffer(data, np.uint8).astype(np.float32) - 128) / 128
+        return sstv.resample(x[::max(1, f.channelCount())], f.sampleRate(), FS)
+
+    def poll(self):
+        if self.file_x is not None:
+            fast = self.fast.isChecked()
+            n = int(FS * (3.0 if fast else self.timer.interval() / 1000))
+            x = self.file_x[self.file_pos:self.file_pos + n]
+            self.file_pos += n
+            if len(x) == 0:
+                self.stop()
+                return
+            self.feed(x)
+        elif self.sdr is not None:
+            self.rf.feed(self.sdr.rf())
+            x = self.sdr.take()
+            if len(x):
+                self.live.write(x)
+                self.feed(x)
+            if not self.sdr.running:
+                self.state.setText(f"SDR: {self.sdr.error or T('stopped')}")
+                err = self.state.text()
+                self.stop()
+                self.state.setText(err)
+        else:
+            x = self.samples_from_input()
+            if x is not None:
+                self.feed(x)
+
+    def feed(self, x):
+        """Every block of audio: archive ring, scope, decoder."""
+        self.raw = np.concatenate([self.raw, x])
+        self.total += len(x)
+        cut = len(self.raw) - RAW_KEEP_S * FS
+        if cut > 0:
+            self.raw, self.raw_base = self.raw[cut:], self.raw_base + cut
+        self.scope.feed(x)
+        for sink in self.sinks:
+            sink(x)
+        self.level.setValue(int(min(100, np.sqrt(np.mean(x ** 2)) * 141)))
+        if self.file_x is not None or self.player.playing():
+            self.position.setValue(int(self.total / FS))
+        self.handle(self.dec.feed(x))
+        f = self.dec.last_freq
+        self.tone.setText(f"{f:.0f} Hz" if 900 < f < 2600 else "— Hz")
+        s = self.dec.snr_db() if self.dec.mode is not None else None
+        if s is not None:                                  # measured on the sync pulses of the picture
+            self.snr.setText(f"S/N {s:.0f} dB")
+        else:                                              # between pictures: rough estimate from the spectrum
+            s = self.scope.snr_db()
+            if s is not None:
+                self.snr.setText(f"S/N ~{s:.0f} dB")
+
+    def handle(self, events):
+        d = self.dec
+        frames = False
+        for kind, value in events:
+            if kind in ("vis", "sync"):
+                self.snrs = []
+                self.picture.set_array(d.image)
+                self.win.sound("lock")
+            elif kind == "frame":
+                frames = True
+            elif kind == "abort":
+                self.picture.set_array(None)
+            elif kind == "done":
+                self.picture.set_array(d.last_image)
+                path = self.archive(d)
+                info = d.last_info
+                self.state.setText(f"{info['mode']} · {T(value)} · {info['lines']}/{info['height']} " + T("lines") +
+                                   (f" · {T('saved')}" if path else ""))
+                self.win.sound("slot")
+        if d.mode is not None:
+            if frames:
+                self.picture.set_array(d.image)
+            m = d.mode
+            start = "VIS" if d.started_by == "VIS" else T("sync")
+            self.state.setText(f"{m.name} ({start}) · {d.frames_done * m.lines_per_frame}/{m.height} "
+                               f"{T('lines')} · {T('clock')} {d.slant_ppm:+.0f} ppm")
+
+    # --- archive --------------------------------------------------------------------------------------------------
+    def archive(self, d):
+        """PNG + WAV (the transmission, 0.5 s before and after) + JSON telemetry in the gallery folder."""
+        try:
+            folder = self.win.folder()
+            folder.mkdir(parents=True, exist_ok=True)
+            stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
+            base = folder / f"{stamp}_{d.last_info['mode'].replace(' ', '')}"
+            k = 2
+            while base.with_suffix(".png").exists():             # two pictures in the same second (files)
+                base = folder / f"{stamp}_{d.last_info['mode'].replace(' ', '')}_{k}"
+                k += 1
+            png, wav, js = base.with_suffix(".png"), base.with_suffix(".wav"), base.with_suffix(".json")
+            if not to_qimage(d.last_image).save(str(png)):
+                return None
+            a, b = d.last_span
+            a, b = max(self.raw_base, a - FS // 2), min(self.raw_base + len(self.raw), b + FS // 2)
+            audio = self.raw[a - self.raw_base:b - self.raw_base]
+            if len(audio):
+                sstv.write_wav(wav, audio)
+            info = dict(d.last_info)
+            info.update({"utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
+                         "source": self.file_name or self.src_label or self.source.currentText().lstrip("🎙 "),
+                         "from_file": bool(self.file_name),
+                         "snr_db": d.last_info.get("snr_db"),
+                         "seconds": round(len(audio) / FS, 1),
+                         "image": png.name, "audio": wav.name if len(audio) else ""})
+            js.write_text(json.dumps(info, indent=1, ensure_ascii=False), encoding="utf-8")
+            self.saved.emit(str(js))
+            return js
+        except OSError:
+            return None
+
+
+# ====================================================================================================== SSDV ======
+class SsdvTab(W.QWidget):
+    """RTTY / FSK -> SSDV packets + telemetry text, from the audio of the RX tab (SDR, sound card or file)."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.rx = None
+        self.recv = ssdv_rx.SsdvReceiver()
+        self.items = {}                                 # image key -> list item
+        lay = W.QVBoxLayout(self)
+        row = W.QHBoxLayout()
+        self.on = W.QCheckBox(T("Decode RTTY / SSDV from the audio of the RX tab"))
+        self.on.setChecked(str(win.setting("ssdv_on", "true")).lower() == "true")
+        self.on.toggled.connect(lambda v: (win.save_setting("ssdv_on", v), self.reset()))
+        row.addWidget(self.on)
+        row.addStretch(1)
+        self.baud = W.QComboBox()
+        for b in rtty.BAUDS:
+            self.baud.addItem(f"{b} baud", b)
+        self.baud.setCurrentIndex(max(0, self.baud.findData(int(win.setting("ssdv_baud", 300)))))
+        self.bits = W.QComboBox()
+        for b in (8, 7):
+            self.bits.addItem(f"{b} bit", b)
+        self.bits.setCurrentIndex(max(0, self.bits.findData(int(win.setting("ssdv_bits", 8)))))
+        self.stop = W.QComboBox()
+        for v in (2.0, 1.5, 1.0):
+            self.stop.addItem(f"{v:g} stop", v)
+        self.stop.setCurrentIndex(max(0, self.stop.findData(float(win.setting("ssdv_stop", 2.0)))))
+        self.reverse = W.QCheckBox(T("Reverse"))
+        self.reverse.setChecked(str(win.setting("ssdv_rev", "false")).lower() == "true")
+        retry = W.QPushButton(T("Find tones again"))
+        retry.clicked.connect(self.reset)
+        for w in (self.baud, self.bits, self.stop, self.reverse, retry):
+            row.addWidget(w)
+        for w in (self.baud, self.bits, self.stop):
+            w.currentIndexChanged.connect(lambda _i: self.reset())
+        self.reverse.toggled.connect(lambda _v: self.reset())
+        lay.addLayout(row)
+        self.state = big(W.QLabel(""), 1.1)
+        lay.addWidget(self.state)
+        split = W.QSplitter(QtCore.Qt.Horizontal)
+        left = W.QWidget()
+        ll = W.QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
+        self.list = W.QListWidget()
+        self.list.currentItemChanged.connect(lambda it, _p: self.show_image(it))
+        ll.addWidget(W.QLabel(T("Images (callsign · ID · packets)")))
+        ll.addWidget(self.list, 2)
+        ll.addWidget(W.QLabel(T("Text and telemetry")))
+        self.text = W.QPlainTextEdit()
+        self.text.setReadOnly(True)
+        self.text.setMaximumBlockCount(500)
+        self.text.setObjectName("log")
+        ll.addWidget(self.text, 3)
+        split.addWidget(left)
+        right = W.QWidget()
+        rl = W.QVBoxLayout(right)
+        rl.setContentsMargins(0, 0, 0, 0)
+        self.picture = Picture(T("SSDV picture"))
+        rl.addWidget(self.picture, 1)
+        self.detail = W.QLabel()
+        self.detail.setWordWrap(True)
+        rl.addWidget(self.detail)
+        self.tool_note = W.QLabel()
+        self.tool_note.setWordWrap(True)
+        self.tool_note.setObjectName("monitorInfo")
+        rl.addWidget(self.tool_note)
+        keys = W.QHBoxLayout()
+        rebuild = W.QPushButton(T("Rebuild JPEG"))
+        rebuild.clicked.connect(lambda: self.rebuild(self.current_image()))
+        open_f = W.QPushButton(T("Open folder"))
+        open_f.clicked.connect(lambda: open_external(self.folder()))
+        keys.addStretch(1)
+        keys.addWidget(rebuild)
+        keys.addWidget(open_f)
+        rl.addLayout(keys)
+        split.addWidget(right)
+        split.setSizes([500, 700])
+        lay.addWidget(split, 1)
+        self.tick = QtCore.QTimer(self)
+        self.tick.setInterval(1000)
+        self.tick.timeout.connect(self.status)
+        self.tick.start()
+        self.reset()
+
+    def folder(self):
+        return self.win.folder() / "ssdv"
+
+    def attach(self, rx):
+        self.rx = rx
+        rx.sinks.append(self.feed)
+
+    def reset(self):
+        w = self.win
+        for k, v in (("ssdv_baud", self.baud.currentData()), ("ssdv_bits", self.bits.currentData()),
+                     ("ssdv_stop", self.stop.currentData()), ("ssdv_rev", self.reverse.isChecked())):
+            w.save_setting(k, v)
+        self.demod = rtty.Rtty(self.baud.currentData(), self.bits.currentData(), self.stop.currentData(),
+                               reverse=self.reverse.isChecked())
+        tool = ssdv_rx.ssdv_tool()
+        self.tool_note.setText(T("JPEG rebuilt by the ssdv decoder: ") + tool if tool else
+                               T("The packets are saved (.bin). To rebuild the JPEG the ssdv decoder (Philip Heron, "
+                                 "GPL-3.0) is needed: tools/build_ssdv.sh puts it in sdr/ssdv."))
+        self.status()
+
+    def feed(self, x):
+        if not self.on.isChecked():
+            return
+        data = self.demod.feed(x)
+        if not data:
+            return
+        for kind, v in self.recv.feed(data):
+            if kind == "text":
+                self.text.appendPlainText(time.strftime("%H:%M:%S ", time.gmtime()) + v)
+            elif kind == "image":
+                self.update_item(v)
+
+    def update_item(self, img):
+        it = self.items.get(img.key())
+        if it is None:
+            it = W.QListWidgetItem()
+            it.setData(QtCore.Qt.UserRole, img.key())
+            self.items[img.key()] = it
+            self.list.insertItem(0, it)
+            self.list.setCurrentItem(it)
+            self.win.sound("lock")
+        total = img.total if img.total is not None else "?"
+        it.setText(f"{img.call} · ID {img.id} · {len(img.good)}/{total} · {img.width}x{img.height}"
+                   + (" · " + T("complete") if img.complete() else ""))
+        try:
+            ssdv_rx.save_bin(img, self.folder())
+        except OSError:
+            pass
+        # live preview: rebuilt every 3 packets (ssdv fills the missing parts); archived in the gallery once the
+        # last packet has arrived (complete or not; with a missing packet "Rebuild JPEG" archives it again)
+        ended = img.total is not None
+        if ended and not getattr(img, "archived", False):
+            self.rebuild(img, archive=True)
+            img.archived = True
+            self.win.sound("slot")
+        elif ssdv_rx.ssdv_tool() and len(img.packets) % 3 == 0:
+            self.rebuild(img, archive=False)
+        if self.list.currentItem() is it:
+            self.show_image(it)
+
+    def current_image(self):
+        it = self.list.currentItem()
+        if it is None:
+            return None
+        key = it.data(QtCore.Qt.UserRole)
+        return next((im for im in self.recv.images.values() if im.key() == key), None)
+
+    def rebuild(self, img, archive=True):
+        if img is None:
+            return
+        jpg = ssdv_rx.rebuild_jpeg(img, self.folder())
+        img.jpeg = jpg or ""
+        if jpg and archive:
+            q = QtGui.QImage(jpg)
+            if not q.isNull():                                   # into the gallery too, with its telemetry
+                folder = self.win.folder()
+                stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime(img.first))
+                png = folder / f"{stamp}_SSDV_{img.key()}.png"
+                q.save(str(png))
+                info = {"mode": "SSDV", "vis": "-", "start": "", "utc": img.utc, "callsign": img.call,
+                        "image_id": img.id, "packets": len(img.good), "total": img.total,
+                        "width": img.width, "height": img.height,
+                        "lines": img.height, "end": "complete" if img.complete() else "incomplete",
+                        "source": (self.rx.src_label if self.rx else "") or "RTTY",
+                        "rtty": f"{self.demod.baud:g} baud {self.demod.bits}N{self.demod.stop:g}",
+                        "missing": img.missing(), "packets_corrected": len(img.packets) - len(img.good),
+                        "image": png.name, "audio": ""}
+                png.with_suffix(".json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+                self.win.gallery.add(png)
+        self.show_image(self.items.get(img.key()))
+
+    def show_image(self, it):
+        img = self.current_image() if it is not None else None
+        if img is None:
+            self.picture.set_qimage(None)
+            self.detail.setText("")
+            return
+        if img.jpeg:
+            self.picture.set_qimage(QtGui.QImage(img.jpeg))
+        else:
+            self.picture.set_qimage(self.packet_map(img))
+        miss = img.missing()
+        self.detail.setText(f"{img.call} · ID {img.id} · {img.width}x{img.height} · {T('packets')} "
+                            f"{len(img.good)}/{img.total if img.total is not None else '?'} · "
+                            f"{T('missing')}: {', '.join(map(str, miss[:30])) + (' …' if len(miss) > 30 else '') or '0'}"
+                            f" · {T('first')} {img.utc} UTC")
+
+    def packet_map(self, img):
+        """Without the JPEG: one square per packet, green received, red missing, grey not yet known."""
+        n = max(img.total or 0, (max(img.packets) + 1) if img.packets else 1)
+        cols = max(1, int(np.ceil(np.sqrt(n * 4 / 3))))
+        rows = int(np.ceil(n / cols))
+        q = QtGui.QImage(cols * 12, rows * 12, QtGui.QImage.Format_RGB888)
+        q.fill(QtGui.QColor("#05080c"))
+        p = QtGui.QPainter(q)
+        for i in range(n):
+            c = "#32c86e" if i in img.good else "#b4321e" if (img.total is not None or i < max(img.good, default=0)) \
+                else "#3c4650"
+            p.fillRect((i % cols) * 12 + 1, (i // cols) * 12 + 1, 10, 10, QtGui.QColor(c))
+        p.end()
+        return q
+
+    def status(self):
+        d = self.demod
+        tones = f"mark {d.mark:.0f} / space {d.space:.0f} Hz" if d.mark else T("looking for the two tones…")
+        self.state.setText(f"RTTY {d.baud:g} baud · {tones} · {T('bytes')} {d.bytes_ok} ({d.bytes_bad} "
+                           f"{T('bad stop')}) · SSDV {T('packets')} {self.recv.ok} ok, {self.recv.bad} {T('to correct')}"
+                           if self.on.isChecked() else T("off"))
+
+
+# =================================================================================================== GALLERY ======
+class GalleryTab(W.QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.current = None                              # dict of the selected picture (json + paths)
+        self.player = AudioPlayer(self)
+        self.player.finished.connect(self.stopped)
+        lay = W.QHBoxLayout(self)
+        self.list = W.QListWidget()
+        self.list.setViewMode(W.QListView.IconMode)
+        self.list.setIconSize(QtCore.QSize(160, 120))
+        self.list.setGridSize(QtCore.QSize(178, 178))
+        self.list.setTextElideMode(QtCore.Qt.ElideNone)
+        self.list.setResizeMode(W.QListView.Adjust)
+        self.list.setMovement(W.QListView.Static)
+        self.list.setWordWrap(True)
+        self.list.setMinimumWidth(380)
+        self.list.currentItemChanged.connect(lambda it, _p: self.select(it))
+        self.list.itemDoubleClicked.connect(lambda it: self.play())
+        lay.addWidget(self.list, 2)
+        right = W.QVBoxLayout()
+        self.picture = Picture(T("Choose a picture"))
+        right.addWidget(self.picture, 3)
+        self.telemetry = W.QLabel()
+        self.telemetry.setTextFormat(QtCore.Qt.RichText)
+        self.telemetry.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.telemetry.setWordWrap(True)
+        right.addWidget(self.telemetry)
+        self.scope = AudioScope("#3cc8ff", T("PLAYER"))
+        self.scope.setMinimumHeight(150)
+        right.addWidget(self.scope, 2)
+        keys = W.QHBoxLayout()
+        self.play_button = W.QPushButton("▶ " + T("Play"))
+        self.play_button.setToolTip(T("Play the recorded audio here, with its spectrum (double click on a picture too)"))
+        self.play_button.clicked.connect(self.play)
+        stop = W.QPushButton("■ STOP")
+        stop.clicked.connect(self.stop)
+        self.volume = W.QSlider(QtCore.Qt.Horizontal)
+        self.volume.setRange(0, 100)
+        self.volume.setValue(int(win.setting("sstv_play_vol", 80)))
+        self.volume.setFixedWidth(120)
+        self.volume.valueChanged.connect(lambda v: (self.player.set_volume(v / 100), win.save_setting("sstv_play_vol", v)))
+        self.time = W.QLabel("")
+        ext = W.QPushButton(T("Windows player"))
+        ext.setToolTip(T("Open the audio in the default player of the system"))
+        ext.clicked.connect(lambda: self.current and self.current.get("audio_path") and
+                            open_external(self.current["audio_path"]))
+        view = W.QPushButton(T("Picture viewer"))
+        view.clicked.connect(lambda: self.current and open_external(self.current["image_path"]))
+        redo = W.QPushButton(T("Decode again"))
+        redo.setToolTip(T("Send the recorded audio to the RX tab"))
+        redo.clicked.connect(lambda: self.current and self.current.get("audio_path") and
+                             win.decode_file(self.current["audio_path"]))
+        delete = W.QPushButton(T("Delete"))
+        delete.clicked.connect(self.delete)
+        for w in (self.play_button, stop, self.volume, self.time):
+            keys.addWidget(w)
+        keys.addStretch(1)
+        for w in (ext, view, redo, delete):
+            keys.addWidget(w)
+        right.addLayout(keys)
+        folder_row = W.QHBoxLayout()
+        self.folder_label = W.QLabel()
+        self.folder_label.setObjectName("monitorInfo")
+        open_f = W.QPushButton(T("Open folder"))
+        open_f.clicked.connect(lambda: open_external(win.folder()))
+        change = W.QPushButton(T("Change folder…"))
+        change.clicked.connect(win.change_folder)
+        folder_row.addWidget(self.folder_label, 1)
+        folder_row.addWidget(open_f)
+        folder_row.addWidget(change)
+        right.addLayout(folder_row)
+        lay.addLayout(right, 3)
+        self.clock = QtCore.QTimer(self)
+        self.clock.setInterval(250)
+        self.clock.timeout.connect(self.show_time)
+
+    def load(self):
+        self.stop()
+        folder = self.win.folder()
+        self.folder_label.setText(str(folder))
+        self.list.clear()
+        try:
+            pngs = sorted(folder.glob("*.png"), reverse=True)[:300]
+        except OSError:
+            pngs = []
+        for png in pngs:
+            self.add(png, select=False)
+        if self.list.count():
+            self.list.setCurrentRow(0)
+
+    def add(self, png, select=True):
+        png = Path(png)
+        info = {}
+        js = png.with_suffix(".json")
+        if js.exists():
+            try:
+                info = json.loads(js.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                info = {}
+        info["image_path"] = str(png)
+        wav = png.with_name(info.get("audio") or png.with_suffix(".wav").name)
+        info["audio_path"] = str(wav) if wav.exists() else ""
+        label = info.get("mode", "") + "\n" + (info.get("utc", "")[5:16] if info.get("utc") else png.stem[:15])
+        label = label.strip()
+        it = W.QListWidgetItem(QtGui.QIcon(str(png)), label)
+        it.setData(QtCore.Qt.UserRole, info)
+        it.setToolTip(png.name)
+        for k in range(self.list.count()):                      # the same picture again: replace it
+            old = self.list.item(k).data(QtCore.Qt.UserRole)
+            if old and old.get("image_path") == str(png):
+                self.list.takeItem(k)
+                break
+        if select:
+            self.list.insertItem(0, it)
+            self.list.setCurrentRow(0)
+        else:
+            self.list.addItem(it)
+
+    def select(self, it):
+        self.stop()
+        if it is None:
+            self.current = None
+            self.picture.set_qimage(None)
+            self.telemetry.setText("")
+            return
+        info = it.data(QtCore.Qt.UserRole)
+        self.current = info
+        self.picture.set_qimage(QtGui.QImage(info["image_path"]))
+        rows = [(T("Mode"), f"{info.get('mode', '?')} (VIS {info.get('vis', '?')})"),
+                (T("Started by"), "VIS" if info.get("start") == "VIS" else T("sync pulses (no VIS)") if info.get("start") else ""),
+                (T("Received (UTC)"), info.get("utc", "")),
+                (T("Source"), info.get("source", "")),
+                (T("Lines"), f"{info.get('lines', '?')}/{info.get('height', '?')} · {info.get('width', '?')} px · "
+                             f"{T(info.get('end', ''))}" if info.get("lines") else ""),
+                (T("Sound card clock"), f"{info['clock_ppm']:+.0f} ppm" if "clock_ppm" in info else ""),
+                (T("S/N (sync pulses, 3 kHz)"), f"{info['snr_db']:.0f} dB" if info.get("snr_db") is not None else ""),
+                (T("Audio"), f"{Path(info['audio_path']).name} · {info.get('seconds', '?')} s" if info["audio_path"]
+                 else T("not recorded")),
+                (T("Picture"), Path(info["image_path"]).name)]
+        html = "<table cellspacing=2>" + "".join(
+            f"<tr><td style='color:#9fb4c2;padding-right:12px'>{k}</td><td><b>{v}</b></td></tr>" for k, v in rows if v) \
+            + "</table>"
+        self.telemetry.setText(html)
+        self.play_button.setEnabled(bool(info["audio_path"]))
+
+    def play(self):
+        if not self.current or not self.current.get("audio_path"):
+            return
+        try:
+            x = sstv.read_audio(self.current["audio_path"])
+        except Exception as e:
+            self.time.setText(str(e))
+            return
+        self.scope.clear()
+        self.player.set_volume(self.volume.value() / 100)
+        self.player.play(x, tap=self.scope.feed)
+        self.clock.start()
+
+    def show_time(self):
+        a, b = self.player.progress()
+        self.time.setText(f"{a:.0f} / {b:.0f} s" if b else "")
+
+    def stop(self):
+        self.player.stop()
+        self.stopped()
+
+    def stopped(self):
+        self.clock.stop()
+        self.time.setText("")
+
+    def delete(self):
+        it = self.list.currentItem()
+        if it is None:
+            return
+        info = it.data(QtCore.Qt.UserRole)
+        png = Path(info["image_path"])
+        if W.QMessageBox.question(self, T("Delete"), T("Delete this picture, its audio and its telemetry?") +
+                                  f"\n{png.name}") != W.QMessageBox.Yes:
+            return
+        self.stop()
+        for p in (png, png.with_suffix(".json"), Path(info["audio_path"]) if info["audio_path"] else None):
+            try:
+                if p is not None and p.exists():
+                    p.unlink()
+            except OSError:
+                pass
+        self.list.takeItem(self.list.row(it))
+
+
+# ======================================================================================================== TX ======
+class TxTab(W.QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.source_image = None                        # QImage loaded by the user (None = test card)
+        self.audio = None
+        self.player = AudioPlayer(self)
+        self.player.finished.connect(self.stopped)
+        self.sender = None                              # PlutoSender while the Pluto transmits
+        self.fed = 0                                    # samples of the TX audio shown in the scope (Pluto)
+        lay = W.QVBoxLayout(self)
+        top = W.QHBoxLayout()
+        form = W.QFormLayout()
+        load = W.QPushButton(T("Load picture…"))
+        load.clicked.connect(self.load_picture)
+        card = W.QPushButton(T("Test card"))
+        card.clicked.connect(lambda: (setattr(self, "source_image", None), self.compose()))
+        pics = W.QHBoxLayout()
+        pics.addWidget(load)
+        pics.addWidget(card)
+        form.addRow(T("Picture"), pics)
+        self.fmt = W.QComboBox()
+        self.fmt.addItem("SSTV", "sstv")
+        for b in (300, 600):
+            self.fmt.addItem(f"SSDV · RTTY {b} baud 8N2", b)
+        self.fmt.setCurrentIndex(max(0, self.fmt.findData(win.setting("sstvtx_fmt", "sstv"))))
+        self.fmt.setToolTip(T("SSDV: the picture as a JPEG in packets (as the balloons), sent in RTTY; the receiver "
+                              "rebuilds it even with missing packets"))
+        form.addRow(T("Format"), self.fmt)
+        self.ssdv_row = W.QWidget()
+        sr_ = W.QHBoxLayout(self.ssdv_row)
+        sr_.setContentsMargins(0, 0, 0, 0)
+        self.ssdv_size = W.QComboBox()
+        for wh in ((320, 240), (640, 480)):
+            self.ssdv_size.addItem(f"{wh[0]}x{wh[1]}", wh)
+        self.ssdv_size.setCurrentIndex(int(win.setting("sstvtx_ssdv_size", 0)))
+        self.ssdv_id = W.QSpinBox()
+        self.ssdv_id.setRange(0, 255)
+        self.ssdv_id.setPrefix("ID ")
+        self.ssdv_id.setValue(int(win.setting("sstvtx_ssdv_id", 0)))
+        self.ssdv_id.setToolTip(T("Image ID of the packets: it goes up by one after every transmission"))
+        self.ssdv_q = W.QSpinBox()
+        self.ssdv_q.setRange(0, 7)
+        self.ssdv_q.setPrefix("Q ")
+        self.ssdv_q.setValue(int(win.setting("sstvtx_ssdv_q", 4)))
+        self.ssdv_q.setToolTip(T("SSDV quality 0-7: higher = better picture, more packets, longer"))
+        for wdg in (self.ssdv_size, self.ssdv_id, self.ssdv_q):
+            sr_.addWidget(wdg)
+        form.addRow("SSDV", self.ssdv_row)
+        self.mode = W.QComboBox()
+        for m in sstv.MODES:
+            self.mode.addItem(f"{m.name}  ·  {m.width}x{m.height}  ·  {m.seconds:.0f} s", m.name)
+        i = self.mode.findData(win.setting("sstvtx_mode", "Robot 36"))
+        self.mode.setCurrentIndex(max(0, i))
+        form.addRow(T("Mode"), self.mode)
+        self.text1 = W.QLineEdit(str(win.setting("sstvtx_text1", "") or win.setting("qrz", "")).upper())
+        self.text2 = W.QLineEdit(str(win.setting("sstvtx_text2", "QO-100 SSTV")))
+        form.addRow(T("Text 1"), self.text1)
+        form.addRow(T("Text 2"), self.text2)
+        self.where = W.QComboBox()
+        self.where.addItem(T("top"), "top")
+        self.where.addItem(T("bottom"), "bottom")
+        self.where.setCurrentIndex(max(0, self.where.findData(win.setting("sstvtx_where", "top"))))
+        form.addRow(T("Texts at"), self.where)
+        self.duration = big(W.QLabel(""), 1.1)
+        form.addRow(T("Duration"), self.duration)
+        self.device = W.QComboBox()
+        for dev in AudioPlayer.devices():
+            self.device.addItem(dev.deviceName(), dev)
+        last = win.setting("sstvtx_device", "")
+        if last and self.device.findText(last) >= 0:
+            self.device.setCurrentIndex(self.device.findText(last))
+        self.output = W.QComboBox()
+        self.output.addItem(T("Sound card (to a radio)"), "audio")
+        self.output.addItem(T("ADALM-Pluto SSB (uplink)"), "pluto")
+        self.output.addItem(T("IQ file of the Pluto (test, no RF)"), "file")
+        self.output.setCurrentIndex(max(0, self.output.findData(win.setting("sstvtx_output", "audio"))))
+        form.addRow(T("Output"), self.output)
+        form.addRow(T("Audio output"), self.device)
+        self.pluto_row = W.QWidget()
+        pr = W.QHBoxLayout(self.pluto_row)
+        pr.setContentsMargins(0, 0, 0, 0)
+        self.up = W.QDoubleSpinBox()
+        self.up.setDecimals(6)
+        self.up.setRange(70.0, 6000.0)
+        self.up.setSingleStep(0.0001)
+        self.up.setSuffix(" MHz")
+        self.up.setValue(float(win.setting("sstvtx_up", 2400.37)))
+        self.up.setToolTip(T("Uplink dial frequency (suppressed carrier). QO-100 NB: 2400.000-2400.500 MHz"))
+        self.side = W.QComboBox()
+        self.side.addItems(["USB", "LSB"])
+        self.side.setCurrentText(str(win.setting("sstvtx_side", "USB")))
+        self.att = W.QDoubleSpinBox()
+        self.att.setRange(-89.75, 0.0)
+        self.att.setSingleStep(1.0)
+        self.att.setSuffix(" dB")
+        self.att.setValue(float(win.setting("sstvtx_att", win.setting("pluto_tx_gain", -20.0))))
+        self.att.setToolTip(T("Pluto TX attenuation (0 = maximum power)"))
+        for wdg in (self.up, self.side, self.att):
+            pr.addWidget(wdg)
+        form.addRow(T("Pluto"), self.pluto_row)
+        self.output.currentIndexChanged.connect(lambda _i: self.show_output())
+        self.volume = W.QSlider(QtCore.Qt.Horizontal)
+        self.volume.setRange(0, 100)
+        self.volume.setValue(int(win.setting("sstvtx_vol", 70)))
+        self.volume.valueChanged.connect(lambda v: (self.player.set_volume(v / 100), win.save_setting("sstvtx_vol", v)))
+        form.addRow(T("Volume"), self.volume)
+        keys = W.QHBoxLayout()
+        self.play_button = W.QPushButton("▶ " + T("PLAY TX AUDIO"))
+        self.play_button.setObjectName("txPlay")
+        self.play_button.setStyleSheet("QPushButton#txPlay { background:#b4321e; color:white; font-weight:bold; }")
+        self.play_button.clicked.connect(self.play)
+        stop = W.QPushButton("■ STOP")
+        stop.clicked.connect(self.stop)
+        save = W.QPushButton(T("Save audio…"))
+        save.clicked.connect(self.save)
+        keys.addWidget(self.play_button)
+        keys.addWidget(stop)
+        keys.addWidget(save)
+        form.addRow(keys)
+        note = W.QLabel(T("Sound card: if it is connected to a transmitter, PLAY puts it on the air. ADALM-Pluto: PLAY "
+                          "transmits on the uplink after a confirmation. IQ file: nothing goes on the air."))
+        note.setWordWrap(True)
+        note.setObjectName("monitorInfo")
+        form.addRow(note)
+        self.time = W.QLabel("")
+        form.addRow(self.time)
+        box = W.QWidget()
+        box.setLayout(form)
+        box.setMaximumWidth(520)
+        top.addWidget(box)
+        self.picture = Picture()
+        top.addWidget(self.picture, 1)
+        lay.addLayout(top, 3)
+        self.scope = AudioScope("#ff3426", "TX")
+        self.scope.setMinimumHeight(160)
+        self.rx_scope = AudioScope("#32ff6e", "RX")
+        self.rx_scope.setToolTip(T("RX (audio of the RX tab: SDR, sound card or file)"))
+        self.rx_scope.setMinimumHeight(160)
+        self.rx_scope.clear(T("Start the RX tab (for example the SDR on your downlink) to see here what comes back"))
+        scopes = W.QSplitter(QtCore.Qt.Horizontal)
+        scopes.addWidget(self.scope)
+        scopes.addWidget(self.rx_scope)
+        lay.addWidget(scopes, 2)
+        for w in (self.mode, self.where, self.fmt, self.ssdv_size):
+            w.currentIndexChanged.connect(lambda _i: self.compose())
+        self.ssdv_q.valueChanged.connect(lambda _v: self.compose())
+        self.ssdv_id.valueChanged.connect(lambda v: (self.win.save_setting("sstvtx_ssdv_id", v), self.drop_track()))
+        for w in (self.text1, self.text2):
+            w.textChanged.connect(lambda _t: self.compose())
+        self.clock = QtCore.QTimer(self)
+        self.clock.setInterval(250)
+        self.clock.timeout.connect(self.show_time)
+        self.compose()
+        self.show_output()
+
+    def show_output(self):
+        out = self.output.currentData()
+        self.win.save_setting("sstvtx_output", out)
+        self.pluto_row.setVisible(out != "audio")
+        self.device.setEnabled(out == "audio")
+        self.volume.setEnabled(out == "audio")
+        self.play_button.setText(self.idle_text())
+
+    def idle_text(self):
+        out = self.output.currentData()
+        return "▶ " + (T("PLAY TX AUDIO") if out == "audio" else T("TX PLUTO") if out == "pluto" else
+                       T("WRITE IQ FILE"))
+
+    def current_mode(self):
+        return sstv.BY_NAME[self.mode.currentData()]
+
+    def load_picture(self):
+        path = W.QFileDialog.getOpenFileName(self, T("Picture"), str(self.win.setting("sstvtx_dir", "")),
+                                             T("Pictures") + " (*.png *.jpg *.jpeg *.bmp *.gif *.webp)",
+                                             options=W.QFileDialog.DontUseNativeDialog)[0]
+        if path:
+            img = QtGui.QImage(path)
+            if not img.isNull():
+                self.win.save_setting("sstvtx_dir", str(Path(path).parent))
+                self.source_image = img
+                self.compose()
+
+    def test_card(self, w, h):
+        img = QtGui.QImage(w, h, QtGui.QImage.Format_RGB888)
+        p = QtGui.QPainter(img)
+        g = QtGui.QLinearGradient(0, 0, w, h)
+        g.setColorAt(0, QtGui.QColor("#1e46aa"))
+        g.setColorAt(1, QtGui.QColor("#05080c"))
+        p.fillRect(img.rect(), g)
+        bars = ["#ffffff", "#ffff00", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#0000ff", "#000000"]
+        bw = w / len(bars)
+        for i, c in enumerate(bars):
+            p.fillRect(QtCore.QRectF(i * bw, h * .66, bw + 1, h * .1), QtGui.QColor(c))
+        logo = QtGui.QImage(str(Path(__file__).with_name("pd4pdx_logo.png")))
+        if not logo.isNull():
+            lg = logo.scaled(int(w * .8), int(h * .35), QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+            p.drawImage((w - lg.width()) // 2, int(h * .27), lg)
+        p.end()
+        return img
+
+    # --- what goes out: SSTV or SSDV in RTTY --------------------------------------------------------------------
+    def is_ssdv(self):
+        return self.fmt.currentData() != "sstv"
+
+    def target_size(self):
+        if self.is_ssdv():
+            return self.ssdv_size.currentData()
+        m = self.current_mode()
+        return m.width, m.height
+
+    def tx_name(self):
+        return f"SSDV {self.fmt.currentData()} baud" if self.is_ssdv() else self.current_mode().name
+
+    def callsign(self):
+        for t in (self.text1.text(), str(self.win.setting("qrz", ""))):
+            c = "".join(ch for ch in t.split()[0].upper() if ch.isalnum())[:6] if t.split() else ""
+            if c:
+                return c
+        return "PD4PDX"
+
+    def drop_track(self):
+        self.track = self.audio = None
+        self.packets = b""
+
+    def make_track(self):
+        """Tone frequency per sample of the whole transmission (cached until the picture or the settings change)."""
+        if getattr(self, "track", None) is None:
+            if self.is_ssdv():
+                import tempfile
+                with tempfile.TemporaryDirectory() as tmp:
+                    jpg = os.path.join(tmp, "tx.jpg")
+                    self.image.save(jpg, "JPG", 85)
+                    self.packets = ssdv_rx.encode_jpeg(jpg, self.callsign(), self.ssdv_id.value(), self.ssdv_q.value())
+                self.track = rtty.freq_track(self.packets, self.fmt.currentData(), 8, 2.0, SSDV_MARK, SSDV_SPACE)
+            else:
+                self.track = sstv.freq_track(from_qimage(self.image), self.current_mode())
+        return self.track
+
+    def tx_seconds(self):
+        return len(self.make_track()) / FS
+
+    def fraction(self, seconds):
+        if self.is_ssdv():
+            return max(0.0, min(1.0, seconds / max(1e-3, self.tx_seconds())))
+        return sweep_fraction(self.current_mode(), seconds)
+
+    def compose(self):
+        """Picture of the mode size: the loaded picture cut to fill, texts with an outline."""
+        m = self.current_mode()
+        w, h = self.target_size()
+        out = QtGui.QImage(w, h, QtGui.QImage.Format_RGB888)
+        out.fill(QtGui.QColor("black"))
+        p = QtGui.QPainter(out)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform)
+        src = self.source_image if self.source_image is not None else self.test_card(w, h)
+        s = src.scaled(w, h, QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
+        p.drawImage(QtCore.QPoint(0, 0), s, QtCore.QRect((s.width() - w) // 2, (s.height() - h) // 2, w, h))
+        lines = [t for t in (self.text1.text().strip(), self.text2.text().strip()) if t]
+        size = h * .11
+        y = h * .03 if self.where.currentData() == "top" else h - size * 1.25 * len(lines) - h * .03
+        for k, t in enumerate(lines):
+            f = QtGui.QFont("Segoe UI")
+            f.setPixelSize(int(size if k == 0 else size * .7))
+            f.setBold(True)
+            path = QtGui.QPainterPath()
+            path.addText(w * .04, y + f.pixelSize(), f, t)
+            p.strokePath(path, QtGui.QPen(QtGui.QColor("black"), max(2, h / 90)))
+            p.fillPath(path, QtGui.QColor("#ffff40" if k == 0 else "white"))
+            y += f.pixelSize() * 1.25
+        p.end()
+        self.image = out
+        self.picture.set_qimage(out)
+        self.drop_track()                                        # made again at PLAY / save
+        ssdv = self.is_ssdv()
+        self.mode.setEnabled(not ssdv)
+        self.ssdv_row.setVisible(ssdv)
+        if ssdv:
+            try:
+                self.make_track()
+                self.duration.setText(f"{self.tx_seconds():.0f} s  (SSDV · {len(self.packets) // 256} "
+                                      f"{T('packets')} · {self.callsign()})")
+            except (IOError, OSError) as e:
+                self.duration.setText(str(e))
+        else:
+            self.duration.setText(f"{m.seconds:.0f} s  ({m.name})")
+        w_ = self.win
+        w_.save_setting("sstvtx_fmt", self.fmt.currentData())
+        w_.save_setting("sstvtx_ssdv_size", self.ssdv_size.currentIndex())
+        w_.save_setting("sstvtx_ssdv_q", self.ssdv_q.value())
+        w_.save_setting("sstvtx_mode", m.name)
+        w_.save_setting("sstvtx_text1", self.text1.text())
+        w_.save_setting("sstvtx_text2", self.text2.text())
+        w_.save_setting("sstvtx_where", self.where.currentData())
+        self.preview_spectrum()
+
+    def make_audio(self):
+        if self.audio is None:
+            self.audio = (0.7 * np.sin(np.cumsum(2 * np.pi * self.make_track() / FS))).astype(np.float32)
+        return self.audio
+
+    def preview_spectrum(self):
+        """At rest: the spectrum of the first 8 s of what would go out (no sound)."""
+        if self.player.playing():
+            return
+        try:
+            a = self.make_audio()[:FS * 8] if self.is_ssdv() else \
+                sstv.encode(from_qimage(self.image), self.current_mode(), max_seconds=8)
+        except (IOError, OSError):
+            return
+        self.scope.clear()
+        self.scope.feed(a)
+        self.scope.message = ""
+
+    def play(self):
+        if self.player.playing() or (self.sender is not None and self.sender.running):
+            return
+        if self.output.currentData() != "audio":
+            self.play_pluto()
+            return
+        try:
+            x = self.make_audio()
+        except (IOError, OSError) as e:
+            self.time.setText(str(e))
+            return
+        self.win.save_setting("sstvtx_device", self.device.currentText())
+        self.scope.clear()
+        self.player.set_volume(self.volume.value() / 100)
+        self.player.play(x, device=self.device.currentData(), tap=self.scope.feed)
+        self.bump_id = self.is_ssdv()
+        self.play_button.setText("● " + T("ON AIR (audio)"))
+        self.picture.sweep = 0.0
+        self.picture.update()
+        self.clock.setInterval(40)
+        self.clock.start()
+        self.win.sound("tx_on")
+
+    def play_pluto(self):
+        out = self.output.currentData()
+        w = self.win
+        for k, v in (("sstvtx_up", self.up.value()), ("sstvtx_side", self.side.currentText()),
+                     ("sstvtx_att", self.att.value())):
+            w.save_setting(k, v)
+        try:
+            track = self.make_track()
+        except (IOError, OSError) as e:
+            self.time.setText(str(e))
+            return
+        name = self.tx_name()
+        if out == "pluto":
+            ans = W.QMessageBox.warning(
+                self, T("RF transmission"),
+                T("Transmit this picture with the ADALM-Pluto?") + f"\n\n{name} · {self.tx_seconds():.0f} s · "
+                f"{self.up.value():.6f} MHz {self.side.currentText()} · {self.att.value():g} dB",
+                W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+            if ans != W.QMessageBox.Yes:
+                return
+            uri = str(w.setting("pluto_uri", sdr_tx.pluto.DEFAULT_URI))
+        else:
+            path = W.QFileDialog.getSaveFileName(self, T("IQ file"), str(w.folder() / f"TX_{name.replace(' ', '')}"
+                                                 f"_{sdr_tx.RATE / 1e6:g}MSps.cf32"), "IQ complex64 (*.cf32)",
+                                                 options=W.QFileDialog.DontUseNativeDialog)[0]
+            if not path:
+                return
+            uri = "file:" + path
+        tones = sdr_tx.ToneIq(track, FS, lsb=self.side.currentText() == "LSB")
+        self.sender = sdr_tx.PlutoSender(tones, self.up.value(), self.att.value(), uri, log=lambda *_: None)
+        self.sender.start()
+        self.bump_id = self.is_ssdv()
+        self.audio_now = self.make_audio()
+        self.fed = 0
+        self.scope.clear()
+        self.play_button.setText("● " + (T("ON AIR (Pluto)") if out == "pluto" else T("writing IQ…")))
+        self.picture.sweep = 0.0
+        self.picture.update()
+        self.clock.setInterval(40)
+        self.clock.start()
+        if out == "pluto":
+            w.sound("tx_on")
+
+    def show_time(self):
+        if self.sender is not None:
+            s = self.sender
+            a, b = s.sent_s, s.tones.seconds()
+            n = int(min(a, b) * FS)
+            if n > self.fed:
+                self.scope.feed(self.audio_now[self.fed:n])
+                self.fed = n
+            if not s.running:
+                err = s.error
+                self.sender = None
+                self.stopped()
+                self.time.setText(f"Pluto: {err}" if err else T("transmission ended"))
+                if self.output.currentData() == "pluto":
+                    self.win.sound("tx_off")
+                return
+            self.time.setText(f"{a:.0f} / {b:.0f} s")
+            self.picture.sweep = self.fraction(a)
+            self.picture.update()
+            return
+        a, b = self.player.progress()
+        self.time.setText(f"{a:.0f} / {b:.0f} s" if b else "")
+        if b:
+            self.picture.sweep = self.fraction(a)
+            self.picture.update()
+
+    def stop(self):
+        was = self.player.playing() or (self.sender is not None and self.sender.running)
+        if self.sender is not None:
+            self.sender.stop()
+            self.sender = None
+        self.player.stop()
+        self.stopped()
+        if was:
+            self.win.sound("tx_off")
+
+    def stopped(self):
+        self.clock.stop()
+        self.time.setText("")
+        self.play_button.setText(self.idle_text())
+        if getattr(self, "bump_id", False):              # SSDV: next transmission = next image ID
+            self.bump_id = False
+            self.ssdv_id.setValue((self.ssdv_id.value() + 1) % 256)
+        self.picture.sweep = None                        # back to the picture at 100 %
+        self.picture.update()
+
+    def save(self):
+        path = W.QFileDialog.getSaveFileName(self, T("Save audio…"),
+                                             str(self.win.folder() / f"TX_{self.tx_name().replace(' ', '')}.wav"),
+                                             "WAV (*.wav);;FLAC (*.flac);;MP3 (*.mp3)",
+                                             options=W.QFileDialog.DontUseNativeDialog)[0]
+        if not path:
+            return
+        x = self.make_audio()
+        if path.lower().endswith(".wav"):
+            sstv.write_wav(path, x)
+        else:                                                    # through ffmpeg
+            import subprocess
+            tmp = str(Path(path).with_suffix(".tmp.wav"))
+            sstv.write_wav(tmp, x)
+            flags = {"creationflags": 0x08000000} if hasattr(subprocess, "STARTUPINFO") else {}
+            subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", tmp, path], **flags)
+            os.remove(tmp)
+        self.time.setText(T("saved") + f": {Path(path).name}")
+
+
+# ==================================================================================================== window ======
+class SstvWindow(W.QWidget):
+    def __init__(self, store=None, sounds=None, parent=None):
+        super().__init__(parent, QtCore.Qt.Window)
+        self.setWindowTitle("Pd4Pdx Desktop · SSTV")
+        self.store = store
+        self.sounds = sounds
+        lay = W.QVBoxLayout(self)
+        self.tabs = W.QTabWidget()
+        self.rx = RxTab(self)
+        self.tx = TxTab(self)
+        self.gallery = GalleryTab(self)
+        self.ssdv = SsdvTab(self)
+        self.ssdv.attach(self.rx)
+        self.rx.sinks.append(self.tx.rx_scope.feed)
+        self.tabs.addTab(self.rx, "RX SSTV")
+        self.tabs.addTab(self.ssdv, "RX SSDV / RTTY")
+        self.tabs.addTab(self.tx, "TX SSTV / SSDV")
+        self.tabs.addTab(self.gallery, T("GALLERY"))
+        self.tabs.setCurrentIndex(int(self.setting("sstv_tab", 0)))
+        self.tabs.currentChanged.connect(lambda i: self.save_setting("sstv_tab", i))
+        lay.addWidget(self.tabs)
+        self.rx.saved.connect(lambda js: self.gallery.add(Path(js).with_suffix(".png")))
+        self.gallery.load()
+
+    def setting(self, key, default):
+        return self.store.value(key, default) if self.store is not None else default
+
+    def save_setting(self, key, value):
+        if self.store is not None:
+            self.store.setValue(key, value)
+
+    def sound(self, event):
+        if self.sounds is not None:
+            try:
+                self.sounds.play(event)
+            except Exception:
+                pass
+
+    def folder(self):
+        return Path(self.setting("sstv_dir", "") or default_dir())
+
+    def change_folder(self):
+        d = W.QFileDialog.getExistingDirectory(self, T("Folder of the SSTV pictures"), str(self.folder()),
+                                               W.QFileDialog.DontUseNativeDialog)
+        if d:
+            self.save_setting("sstv_dir", d)
+            self.gallery.load()
+
+    def decode_file(self, path):
+        self.tabs.setCurrentWidget(self.rx)
+        self.rx.start(path)
+
+    def closeEvent(self, e):
+        self.rx.stop(quiet=True)
+        self.tx.stop()
+        self.gallery.stop()
+        super().closeEvent(e)
+
+
+def main():
+    app = W.QApplication(sys.argv)
+    try:
+        import theme
+        app.setStyle("Fusion")
+        app.setPalette(theme.palette("pd4pdx"))
+        app.setStyleSheet(theme.stylesheet("pd4pdx"))
+    except Exception:
+        pass
+    store = QtCore.QSettings(os.environ["SSTV_INI"], QtCore.QSettings.IniFormat) if os.environ.get("SSTV_INI") else \
+        QtCore.QSettings("SP8ESA", "ESP32-DATV")
+    w = SstvWindow(store)
+    w.resize(1400, 860)
+    w.show()
+    if len(sys.argv) > 1:
+        w.decode_file(sys.argv[1])
+    sys.exit(app.exec_())
+
+
+if __name__ == "__main__":
+    main()

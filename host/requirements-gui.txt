@@ -1,0 +1,8 @@
+-r requirements.txt
+PyQt5>=5.15,<6
+# RX with the RTL-SDR (pyrtlsdrlib brings librtlsdr.dll on Windows)
+pyrtlsdr>=0.5
+pyrtlsdrlib; sys_platform == "win32"
+# ADALM-Pluto RX/TX: pylibiio 0.25 matches libiio 0.26 (1.0 does not load on Windows / Python 3.14)
+pylibiio==0.25
+pyadi-iio==0.0.21

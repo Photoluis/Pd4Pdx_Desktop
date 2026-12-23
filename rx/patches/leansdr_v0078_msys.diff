@@ -1,0 +1,97 @@
+diff -ru leansdr_v0078.orig/src/apps/leandvb.cc rx/leansdr/src/apps/leandvb.cc
+--- leansdr_v0078.orig/src/apps/leandvb.cc	2026-11-26 18:41:04.122211200 +0100
++++ rx/leansdr/src/apps/leandvb.cc	2026-12-06 22:41:23.742701200 +0100
+@@ -270,8 +270,14 @@
+ 
+     // INPUT
+ 
++#ifndef F_SETPIPE_SZ   // ESP32_PDX_DATV (IZ7PDX): not on Windows/MSYS2
++    if ( cfg.input_pipe ) fprintf(stderr, "--inpipe ignored (no F_SETPIPE_SZ)\n");
++    if ( 0 ) {
++      if ( 0 ) {
++#else
+     if ( cfg.input_pipe ) {
+       if ( fcntl(0, F_SETPIPE_SZ, cfg.input_pipe) < 0 ) {
++#endif
+ 	if ( errno == EBADF )
+ 	  fprintf(stderr, "--inpipe: Standard input is not a pipe\n");
+ 	else
+diff -ru leansdr_v0078.orig/src/leansdr/dvbs2.h rx/leansdr/src/leansdr/dvbs2.h
+--- leansdr_v0078.orig/src/leansdr/dvbs2.h	2026-11-26 18:41:04.164025200 +0100
++++ rx/leansdr/src/leansdr/dvbs2.h	2026-12-06 23:30:54.507864100 +0100
+@@ -20,6 +20,8 @@
+ #ifndef LEANSDR_DVBS2_H
+ #define LEANSDR_DVBS2_H
+ 
++#include <poll.h>
++
+ #include "leansdr/sdr.h"
+ #include "leansdr/softword.h"
+ #include "leansdr/dvb.h"
+@@ -2233,6 +2235,16 @@
+ 	  pools[mc][sf].procs = NULL;
+     }
+     void run() {
++#ifndef F_SETPIPE_SZ
++      // ESP32_PDX_DATV (IZ7PDX): the Windows helper never blocks its input (it queues in memory), so "all helpers
++      // blocked" never happens: collect every result that is already waiting, without blocking.
++      while ( !jobs.empty() && jobs.peek()->h->b_out && out.writable()>=1 &&
++	      opt_writable(bitcount,1) && opt_writable(errcount,1) ) {
++	struct pollfd pfd = { jobs.peek()->h->fd_rx, POLLIN, 0 };
++	if ( poll(&pfd, 1, 0) <= 0 || !(pfd.revents & POLLIN) ) break;
++	receive_frame(jobs.get());
++      }
++#endif
+       bool work_done = false;
+       // Send work until all helpers block.
+       bool all_blocked = false;
+@@ -2278,7 +2290,19 @@
+ 	int nw = write(h->fd_tx, pin->bytes, iosize);
+ 	if ( nw<0 && errno==EWOULDBLOCK ) continue;
+ 	if ( nw < 0 ) fatal("write(LDPC helper");
++#ifndef F_SETPIPE_SZ   // ESP32_PDX_DATV (IZ7PDX): small pipes on Windows/MSYS2: finish the frame in pieces
++	if ( nw != iosize ) {
++	  size_t done = nw;
++	  while ( done < iosize ) {
++	    int n2 = write(h->fd_tx, (const char*)pin->bytes + done, iosize - done);
++	    if ( n2<0 && errno==EWOULDBLOCK ) { usleep(100); continue; }
++	    if ( n2 < 0 ) fatal("write(LDPC helper");
++	    done += n2;
++	  }
++	}
++#else
+ 	if ( nw != iosize ) fatal("partial write(LDPC helper)");
++#endif
+ 	helper_job *job = jobs.put();
+ 	job->pls = pin->pls;
+ 	job->h = h;
+@@ -2310,10 +2334,15 @@
+       if ( pipe(tx) || pipe(rx) ) fatal("pipe");
+       // Size the pipes so that the helper never runs out of work to do.
+       int pipesize = 64800 * batch_size;   // Pd4Pdx v0071k: batch_size della classe (--ldpc-batch)
++#ifndef F_SETPIPE_SZ   // ESP32_PDX_DATV (IZ7PDX): Windows/MSYS2 has no F_SETPIPE_SZ, the pipes keep their size
++      (void)pipesize;
++      if ( 0 ) {
++#else
+       if ( fcntl(tx[0], F_SETPIPE_SZ, pipesize) < 0 ||
+ 	   fcntl(rx[0], F_SETPIPE_SZ, pipesize) < 0 ||
+ 	   fcntl(tx[1], F_SETPIPE_SZ, pipesize) < 0 ||
+ 	   fcntl(rx[1], F_SETPIPE_SZ, pipesize) < 0 ) {
++#endif
+ 	fprintf(stderr,
+ 		"*** Failed to increase pipe size.\n"
+ 		"*** Try echo %d > /proc/sys/fs/pipe-max-size\n", pipesize);
+@@ -2357,6 +2386,13 @@
+       size_t iosize = (pls->framebits()/8) * sizeof(ldpc_buf[0]);
+       int nr = read(job->h->fd_rx, ldpc_buf, iosize);
+       if ( nr < 0 ) fatal("read(LDPC helper)");
++#ifndef F_SETPIPE_SZ   // ESP32_PDX_DATV (IZ7PDX): small pipes on Windows/MSYS2: read the rest of the frame
++      while ( nr > 0 && nr < (int)iosize ) {
++        int n2 = read(job->h->fd_rx, (char*)ldpc_buf + nr, iosize - nr);
++        if ( n2 <= 0 ) fatal("partial read(LDPC helper)");
++        nr += n2;
++      }
++#endif
+       if ( nr != iosize ) fatal("partial read(LDPC helper)");
+       --job->h->b_out;
+       // Decode BCH.

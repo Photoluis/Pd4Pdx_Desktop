@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Packaging
+build/
+dist/
+*.spec
+
+# ESP-IDF
+sdkconfig.old
+managed_components/
+
+# Media and runtime output
+*.ts
+*.mp4
+*.mkv
+*.log
+*.bak
+*.win.bak
+tx_gui_config.json
+test1
+firmware_s3/build/
+firmware_s3/sdkconfig
+firmware_s3/sdkconfig.old
+firmware_s3/*.log
+firmware_s3/dependencies.lock
+firmware_c5/build/
+firmware_c5/build_*/
+firmware_c5/sdkconfig
+firmware_c5/sdkconfig.old
+
+# RX-3: Windows build of leandvb/ldpc_tool (rx/build_windows.sh)
+rx/bin/
+
+# ADALM-Pluto: libiio 1.0.0 DLLs for Windows (GitHub release Windows.zip, VS-2022-x64)
+sdr/libiio/
+host/pd4pdx_logo_full.png
+sdr/picotool/
+sdr/picotool_dl/
+sdr/ssdv/
+sdr/hsmodem/
+firmware_pico/
