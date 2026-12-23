@@ -2,6 +2,17 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.24.1 — 23/12/2026
+
+- **Portable Windows package** `Pd4Pdx_Desktop-v0.24.1-win64.zip` (`tools/make_portable.py`): embedded Python
+  3.14.3 with all the libraries, FFmpeg 9.1 shared (first in the PATH via `host/portable.py`), leandvb/LDPC,
+  libiio, libhackrf, ssdv, HSmodem, picotool. Extract and start: no Python or FFmpeg to install. The full test
+  suite passes from the package with a bare Windows PATH.
+- **`Installa_driver.bat`** (`tools/install_drivers.ps1`): WinUSB for RTL-SDR (0BDA:2838/2832) and HackRF
+  (1D50:6089) with wdi-simple (libwdi 1.5.1 built with the WinUSB co-installers of WDK 7.1), also for unplugged
+  devices; ADALM-Pluto ADI drivers v0.9; VB-CABLE; SDRplay API download page. Asks before each driver.
+- `install_windows.ps1` knows the portable package (only shortcuts + optional drivers).
+
 ## v0.24.0 — 23/12/2026
 
 - **CW TX from an SDR**: the CW TX window has a *Transmitter* choice: LMX2595 (as before), **ADALM-Pluto**

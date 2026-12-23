@@ -14,6 +14,8 @@ import tempfile
 import threading
 import time
 
+import portable  # noqa: F401  (portable package: bundled FFmpeg first in the PATH)
+
 try:
     from PyQt5 import QtCore, QtGui, QtWidgets as W
 except ImportError:
@@ -46,7 +48,7 @@ ZOOM_CHOICES = (100, 110, 125, 150, 175, 200, 225, 250)
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.24.0"
+EDITION_VERSION = "0.24.1"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 

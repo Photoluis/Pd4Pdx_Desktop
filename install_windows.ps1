@@ -6,6 +6,7 @@
 # What it does: creates .venv in this folder, installs PyQt5/pyserial/numpy, checks FFmpeg
 # (offers winget Gyan.FFmpeg), creates Desktop and Start menu shortcuts. Nothing outside this
 # folder except the shortcuts (and FFmpeg/Python only if you answer yes).
+# Portable package (python\ and ffmpeg\ next to this file): only the shortcuts and, if you want, the drivers.
 param([switch]$NoShortcuts, [switch]$Yes)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -13,6 +14,12 @@ Set-Location $Root
 Write-Host "Pd4Pdx Desktop by IZ7PDX - installation in $Root" -ForegroundColor Cyan
 
 function Ask($q) { if ($Yes) { return $true }; return (Read-Host "$q [s/N]") -match '^(s|si|y|yes)$' }
+$Portable = Test-Path "$Root\python\pythonw.exe"
+$PyW = if ($Portable) { "$Root\python\pythonw.exe" } else { "$Root\.venv\Scripts\pythonw.exe" }
+if ($Portable) {
+    Write-Host "Pacchetto portatile: Python e FFmpeg inclusi, niente da installare per il programma." -ForegroundColor Green
+    & "$Root\python\python.exe" -c "import sys; sys.path.insert(0, r'$Root\host'); import PyQt5, serial, numpy, rtlsdr, pluto; pluto.load_iio(); print('Python', sys.version.split()[0], '- librerie OK')"
+} else {
 
 # 1. Python 3.9+
 $py = $null
@@ -44,8 +51,12 @@ if (-not (Test-Path "$Root\sdr\libiio\libiio.dll")) {
     Write-Host "ADALM-Pluto: libiio 0.26 per Windows non trovata in sdr\libiio (vedi README): la Pluto restera' spenta." -ForegroundColor Yellow
 }
 
+}
+
 # 3. FFmpeg (NVENC needs an NVIDIA GPU and an FFmpeg build with nvenc, e.g. Gyan full)
-if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+if (Test-Path "$Root\ffmpeg\bin\ffmpeg.exe") {
+    Write-Host "FFmpeg incluso: $Root\ffmpeg\bin"
+} elseif (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Write-Host "FFmpeg non trovato nel PATH." -ForegroundColor Yellow
     if (Ask "Installare FFmpeg (Gyan.FFmpeg) con winget?") {
         winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements
@@ -63,7 +74,7 @@ if (-not $NoShortcuts) {
     $targets = @([Environment]::GetFolderPath("Desktop"), (Join-Path ([Environment]::GetFolderPath("Programs")) ""))
     foreach ($dir in $targets) {
         $lnk = $shell.CreateShortcut((Join-Path $dir "Pd4Pdx Desktop.lnk"))
-        $lnk.TargetPath = "$Root\.venv\Scripts\pythonw.exe"
+        $lnk.TargetPath = $PyW
         $lnk.Arguments = "-B `"$Root\host\tx_gui.py`""
         $lnk.WorkingDirectory = $Root
         $lnk.IconLocation = "$Root\host\esp32_datv.ico"
@@ -71,5 +82,11 @@ if (-not $NoShortcuts) {
         $lnk.Save()
     }
     Write-Host "Collegamenti creati sul Desktop e nel menu Start."
+}
+# 5. Drivers (RTL-SDR, HackRF, ADALM-Pluto, SDRplay API, VB-CABLE)
+if (Test-Path "$Root\tools\install_drivers.ps1") {
+    if (Ask "Controllare e installare ora i driver (RTL-SDR, HackRF, Pluto, SDRplay, VB-CABLE)?") {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\tools\install_drivers.ps1"
+    } else { Write-Host "Driver: piu' tardi con Installa_driver.bat" }
 }
 Write-Host "Fatto. Avvio: collegamento 'Pd4Pdx Desktop' oppure Pd4Pdx_Desktop.bat" -ForegroundColor Green

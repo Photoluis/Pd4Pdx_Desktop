@@ -45,3 +45,5 @@ sdr/picotool_dl/
 sdr/ssdv/
 sdr/hsmodem/
 firmware_pico/
+# wdi-simple (libwdi 1.5.1, LGPL) built with MSYS2 UCRT64 + WinUSB coinstallers of WDK 7.1: WinUSB for RTL-SDR/HackRF
+sdr/wdi/

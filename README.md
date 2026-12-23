@@ -67,16 +67,26 @@ the shared wide stream, elsewhere opened alone for the narrow modes).
 
 ## Install - Windows 10/11
 
-From a release package:
+**Portable package (recommended):** `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` from the Releases page. It carries
+everything the program needs: Python 3.14 (embedded) with PyQt5/numpy/pyserial/pyrtlsdr/pyadi-iio, FFmpeg 9.1
+(x264, x265, NVENC), leandvb + LDPC decoder, libiio (Pluto), libhackrf, ssdv, HSmodem, picotool.
 
-1. Extract the zip, e.g. to `C:\Pd4Pdx_Desktop`.
-2. Right click on `install_windows.ps1` -> *Run with PowerShell*, or in a terminal in that folder:
-   `powershell -ExecutionPolicy Bypass -File .\install_windows.ps1`
-3. Start with the **Pd4Pdx Desktop** shortcut or `Pd4Pdx_Desktop.bat`.
+1. Extract the zip anywhere, e.g. `C:\Pd4Pdx_Desktop` (no admin rights, nothing written outside the folder).
+2. Start **`Pd4Pdx_Desktop.bat`**. Optional: `install_windows.ps1` only adds the Desktop / Start menu shortcuts.
+3. Drivers: **`Installa_driver.bat`** shows what is installed and asks before each one:
+   - RTL-SDR and HackRF One: WinUSB driver installed with *wdi-simple* (libwdi, the engine of Zadig), also with
+     the device unplugged;
+   - ADALM-Pluto: official Analog Devices USB drivers (downloaded from the ADI GitHub release, SHA-256 checked);
+   - VB-CABLE (VB-Audio, donationware; for HSmodem and external digital-mode programs): official zip from
+     vb-audio.com, SHA-256 checked, silent install;
+   - SDRplay API 3.x (RSPdx/RSP1/RSP2/RSPduo): the SDRplay site does not allow automatic downloads, so its
+     download page is opened.
+   `Installa_driver.bat -Status` only reports; `-Yes` installs everything missing; log in
+   `%LOCALAPPDATA%\Pd4Pdx_Desktop\drivers.log`.
 
-The installer creates `.venv`, installs the Python packages (`host/requirements-gui.txt`), checks FFmpeg and
-creates the shortcuts. Device drivers (RTL-SDR WinUSB, ADALM-Pluto, SDRplay API) and the virtual audio cable
-come from their makers.
+From the sources (developers): `install_windows.ps1` in a git checkout creates `.venv` and installs the Python
+packages (`host/requirements-gui.txt`); the binaries in `rx/bin` and `sdr/` come from the build scripts in
+`rx/` and `tools/`. `tools/make_portable.py` builds the portable zip.
 
 ## Install - Linux (Debian, Ubuntu, Raspberry Pi OS)
 
@@ -95,14 +105,16 @@ group and adds a menu entry.
 | `firmware_s3/`, `firmware_c5/` | ESP32-S3 and ESP32-C5 firmware for this host (ESP-IDF) |
 | `rx/` | leansdr / leandvb and LDPC decoder for DVB-S2 RX, Windows build script and patches |
 | `tools/` | release, logo, ssdv, HSmodem, Pico firmware helpers, RTL debug tool |
-| `sdr/` | external programs and libraries, not in git (libiio, libhackrf, ssdv, HSmodem, picotool) |
+| `sdr/` | external programs and libraries, not in git (libiio, libhackrf, ssdv, HSmodem, picotool, wdi-simple) |
 
 ## Licence
 
 The original ESP32-DATV code is under **PolyForm Noncommercial 1.0.0**
 (Required Notice: Copyright (c) 2026 SP8ESA) - see `LICENSE`; the original documentation is in
 `README_SP8ESA.md`. Third-party parts keep their own licences: leansdr (GPL-3.0), LDPC decoder by Ahmet Inan,
-ssdv (GPL-3.0), HSmodem (GPL-3.0), libiio (LGPL-2.1), libhackrf (GPL-2.0), FFmpeg, PyQt5 (GPL-3.0).
+ssdv (GPL-3.0), HSmodem (GPL-3.0), libiio (LGPL-2.1), libhackrf (GPL-2.0), libwdi (LGPL-3.0), FFmpeg (GPL),
+PyQt5 (GPL-3.0), Python (PSF). The SDRplay API, VB-CABLE and the ADALM-Pluto drivers are not included: they
+come from their makers.
 
 Amateur radio use only, within the limits of your licence. The program checks hardware limits, not band plans
 or power.
