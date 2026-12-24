@@ -385,7 +385,8 @@ class TxSpectrumView(W.QWidget):
             p.drawText(QtCore.QRectF(4, h - 17, w - 8, 16), QtCore.Qt.AlignCenter, f"QO-100 DL {dl:.3f} MHz")
             p.drawText(QtCore.QRectF(4, h - 17, w - 8, 16), QtCore.Qt.AlignRight, f"{dl + span / 2e6:.3f}")
         src = (T("PTT OFF · preview of the settings") if preview else T("Pluto: real DAC samples")
-               if m.get("kind") == "pluto" else T("ESP32: computed from the symbols sent"))
+               if m.get("kind") == "pluto" else T("HackRF: the IQ samples sent") if m.get("kind") == "hackrf"
+               else T("ESP32: computed from the symbols sent"))
         info = f"{sr / 1000:g} kS · {src}" + (f" · {self.level_text}" if self.level_text and not preview else "")
         if stale:
             info = T("no data for") + f" {int(time.time() - self.t)} s · " + info
@@ -899,6 +900,7 @@ class RxPanel(W.QWidget):
         self.view.clicked.connect(lambda f, sr: self.tune(f, sr))
         self.view.setToolTip(T("Click a signal to centre the RX on it"))
         self.before_start = None
+        self.busy_check = None                       # (key) -> why this receiver cannot start now (HackRF in TX)
         self.freq.valueChanged.connect(lambda _v: self.emit_tuned())
         self.sr.currentIndexChanged.connect(lambda _i: self.emit_tuned())
         # with the RX running a new SR, frequency or source restarts it by itself (no STOP needed); the frequency
@@ -1094,6 +1096,13 @@ class RxPanel(W.QWidget):
             self.before_start()
         rx = self.rx_iq
         key, sr, f = self.source.currentData(), int(self.sr.currentData()), self.freq.value()
+        if key != "sim":                       # v0.26.0: 2400.216 (uplink) with the LNB -> 10489.716 (downlink)
+            dl = rx.rx_downlink(f, float(self.setting("lnb_lo", 9750.0)))
+            if dl != f:
+                self.freq.blockSignals(True)
+                self.freq.setValue(dl)
+                self.freq.blockSignals(False)
+                f = dl
         if self.store is not None:
             for k, v in (("rx_source", key), ("rx_freq", f), ("rx_sr", sr)):
                 self.store.setValue(k, v)
@@ -1119,6 +1128,18 @@ class RxPanel(W.QWidget):
                 gain = self.setting("pluto_rx_gain", "auto")
                 src = pluto.PlutoRx(f_if * 1e6, sr, None if str(gain) == "auto" else float(gain),
                                     str(self.setting("pluto_uri", pluto.DEFAULT_URI)))
+                self.span_center = f
+            elif key == "hackrf":
+                why = self.busy_check("hackrf") if self.busy_check else ""
+                if why:
+                    raise ValueError(why)
+                lo = float(self.setting("lnb_lo", 9750.0))
+                f_if = rx.if_frequency(f, lo)
+                if not rx.HACKRF_RANGE_MHZ[0] <= f_if <= rx.HACKRF_RANGE_MHZ[1]:
+                    raise ValueError(T("HackRF frequency outside 1..6000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
+                src = rx.HackrfSource(f_if * 1e6, rx.hackrf_rate(sr), int(float(self.setting("hackrf_lna", 24))),
+                                      int(float(self.setting("hackrf_vga", 20))),
+                                      str(self.setting("hackrf_rx_amp", "false")).lower() == "true")
                 self.span_center = f
             elif key == "sdrplay":
                 lo = float(self.setting("lnb_lo", 9750.0))

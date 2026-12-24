@@ -2,6 +2,67 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.26.0 — 24/12/2026
+
+- **Satellites window** (Tools -> Satellites), as the Pd4Pdx EXP v0120-v0125: the 49 satellites with search / mode /
+  band filters, AZ EL now and next AOS; position, Doppler, next passes and **transmitters** (SatNOGS DB, 164 rows,
+  `host/sat_tx.conf`, refreshed with *Update elements and transmitters*). PyEphem SGP4 (`ephem` added).
+- **MONITOR SDR**: double click on a transmitter = receiver (RTL, Pluto, SDRplay, HackRF, SIM) on the downlink with
+  the Doppler, demodulator from the transmitter (FM / USB / LSB / CW), **FOLLOW SIGNAL** (strongest signal in
+  +-6 kHz FM / +-3 kHz SSB-CW around the predicted frequency, lock at 6 dB, lost under 4 dB; can be off), click on
+  the spectrum to retune. SHF downlinks through the LNB LO.
+- **Antenna rotator**: Prosistel D (Wi-Fi board or USB, azimuth only) and Prosistel Combi-Track (AZ + EL, USB);
+  GOTO / STOP and TRACKING of the chosen satellite (pre-positioned on the AOS azimuth 5 minutes before). Only read,
+  GOTO and stop commands are ever sent.
+- **SSTV AUTO TRACKING PROGRAM**: the next SSTV satellite in view is received in the SSTV window with the Doppler
+  (and the rotator if wanted), pictures in the gallery; no SSTV for N minutes after the AOS -> next satellite.
+- **QO-100 NB SDR receiver**: a click on the NB spectrum (or Tools -> QO-100 NB SDR receiver) listens there in
+  USB / LSB / CW / FM through the LNB.
+- **What is on the air**: CW TX shows the sent text (yellow), the character being keyed (red) with its Morse and a
+  progress bar; SSTV TX shows the line, SSDV TX the packet being sent.
+- **12 languages** (Settings -> Language, as PDX Beacon Studio): English, Italiano, Deutsch, Français, Español,
+  Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文. Italian is complete; the other ten translate menus,
+  tabs, keys and labels (`host/i18n_langs.tsv`), longer messages stay in English. The first start follows the
+  system language.
+- README in 12 languages (`tools/make_readmes.py`) with screenshots in `docs/img` (test signals, no personal data).
+- Fixes: an uplink frequency (2400.x) in the RX field with an LNB is taken as its downlink (was "Pluto frequency
+  outside 70..6000 MHz: -7349.784"); CW TX: the RF frequency follows the band (a clamp saved 6000 MHz).
+
+## v0.25.1 — 23/12/2026
+
+- **Satellite list** (`host/satellites.py`), the same as the Pd4Pdx EXP v0119: 49 active satellites as of
+  23/12/2026 (OscarWatch SSTV list incl. UMKA-1, AMSAT-SE news, SatNOGS satellites heard in the last 7 days),
+  IO-117 and AO-123 removed as inactive, RS40S/RS38S kept as aliases. CelesTrak elements read as OMM (JSON) and
+  turned into TLE with the Alpha-5 catalogue number: since July 2026 NORAD numbers go above 99999 (SO-131, JAMX01,
+  BY70-4, ERMINAZ-2U/2V, SPRITE) and are no longer given as TLE. Base for the ROTOR suite.
+- SSTV RX: presets for the SSTV satellites (SONATE-2, UMKA-1, VIZARD-METEO, MONITOR-3/4, QMR-KWT-2, LOBACHEVSKY,
+  LUCA-1, UTMN-2, GALAPAGOS-UTE, JAMX01), direct reception in FM.
+
+## v0.25.0 — 23/12/2026
+
+- **HackRF One everywhere** (no HackRF on the development PC: all tested without the device and without RF).
+  - **DATV TX board** like the Pluto: HACKRF tile in the TX group, `tx_dvbs.py --hackrf hackrf|file:PATH
+    [--hackrf-gain dB] [--hackrf-amp]`, same encoders and RRC as the Pluto at 2.4 MS/s (25-2000 kS, 1-6000 MHz),
+    int8 with 1.5x headroom (never clips; quantisation SNR 45 dB). Dry run: tx_dvbs -> IQ file -> HackRF int8 ->
+    leandvb: QPSK 333 kS MER 24.6 dB, 8PSK 1000 kS 2/3, 0 TS errors. Level = Settings base + Level slider (TX VGA
+    0..-47 dB), applied at PTT; RF amp option in the Settings. The HackRF has a carrier leak at the channel centre.
+  - **SSTV / SSDV TX**: output *HackRF One SSB (uplink)* with its own level (TX VGA) and 1-6000 MHz.
+  - **Receiver**: HACKRF tile in the RX group, DATV RX monitor (`rx_iq.HackrfSource` + helper process
+    `hackrf_rx_pipe.py`, int8 at 2.0/2.4 MS/s, LNA/VGA/preamp in the Settings), SSTV/SSDV/HSmodem audio receiver,
+    spectrum (PLAY) receiver *HackRF (10 MS/s)* = whole WB transponder at once (`rx_band.HackrfWide`).
+  - Half duplex guard: no RX/spectrum on the HackRF while it transmits DATV, and no PTT while it receives.
+  - Settings page *HackRF One* (RX gains, TX level, RF amp).
+
+## v0.24.2 — 23/12/2026
+
+- **SSTV window with its own LO**: RX row *Receiver · preset · Dial · LO · Mode*. The LO (LNB or converter in
+  front of the receiver; 0 = direct) belongs to the SSTV/SSDV window and no longer comes from the LNB LO of the
+  DATV RX, so the same window receives QO-100 through the LNB and 2 m / 70 cm / HF directly.
+  Presets: *QO-100 NB · LNB* (LNB LO of the Settings, 10489.870 USB), *Direct*, *ISS · ARISS 145.800 FM*,
+  *2 m 144.500 USB*, *70 cm 432.500 USB*, *20 m 14.230 USB*, *Custom* (shown by itself when the values change).
+  A new LO while receiving reopens the receiver; LO above the frequency = clear message.
+- SSTV TX (Pluto): uplink presets *QO-100 NB 2400.370 USB*, *2 m*, *70 cm*, *Custom*.
+
 ## v0.24.1 — 23/12/2026
 
 - **Portable Windows package** `Pd4Pdx_Desktop-v0.24.1-win64.zip` (`tools/make_portable.py`): embedded Python

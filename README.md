@@ -1,21 +1,31 @@
 # Pd4Pdx Desktop by IZ7PDX
 
+*English · [Italiano](README_it.md) · [Deutsch](README_de.md) · [Français](README_fr.md) · [Español](README_es.md) ·
+[Português](README_pt.md) · [Nederlands](README_nl.md) · [Polski](README_pl.md) · [Čeština](README_cs.md) ·
+[Русский](README_ru.md) · [日本語](README_ja.md) · [中文](README_zh.md)*
+
+![Pd4Pdx Desktop](docs/img/main_en.png)
+
 Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in the style of Pd4Pdx
 (Portsdown 4 - IZ7PDX Edition).
 
-- **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards or an **ADALM-Pluto**.
-- **DATV RX** DVB-S2 with **RTL-SDR**, **ADALM-Pluto** or **SDRplay RSP** (QO-100 WB spectrum, click to tune).
+- **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards, an **ADALM-Pluto** or a **HackRF One**.
+- **DATV RX** DVB-S2 with **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** or **HackRF One** (QO-100 WB spectrum, click to tune).
 - **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, an ADALM-Pluto or
-  a **HackRF One**, HSmodem (DJ0ABR) pictures on QO-100 NB.
+  a **HackRF One**, HSmodem (DJ0ABR) pictures on QO-100 NB, **QO-100 NB SDR receiver** (SSB / CW).
+- **Satellites**: passes and Doppler of 49 amateur satellites, their transmitters (SatNOGS DB), antenna
+  **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** that follows the signal, **SSTV AUTO** program.
+- The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
+  Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.24.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
+Version **0.26.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
 https://github.com/SP8ESA/ESP32-DATV (see *Licence*).
 
 ## Main window
 
 | Area | What it does |
 |---|---|
-| Header | Pd4Pdx logo, callsign, CPU/GPU load, device tiles: TX (C3, S3, C5, Pluto) and RX (RTL, Pluto, SDRplay, SIM) with present / chosen / busy state |
+| Header | Pd4Pdx logo, callsign, CPU/GPU load, device tiles: TX (C3, S3, C5, Pluto, HackRF) and RX (RTL, Pluto, SDRplay, HackRF, SIM) with present / chosen / busy state |
 | Frequency displays | TX (red, ON AIR) and RX (green, LOCK) with SR, modulation, board or receiver |
 | Bar | single **PTT** key, PLAY/STOP of the spectrum, RX START/STOP, views **WB / NB / 13 cm / 6 cm**, TX-RX SYNC, SWAP |
 | Band plan + RX spectrum | same frequency scale; click on a slot = TX frequency, click on a signal = RX tuned and started (SR measured) |
@@ -23,9 +33,40 @@ https://github.com/SP8ESA/ESP32-DATV (see *Licence*).
 | Monitor | TX PROGRAM + TX spectrum, RX video + RX spectrum, PSK and IQ squares, audio with volume, external RX window with telemetry |
 
 Spectrum receiver *Automatic*: the SDRplay wide stream (10 MS/s, whole WB transponder), otherwise the BATC
-online monitor when the receiver is narrow (RTL, Pluto) and internet is there, otherwise the RX receiver.
+online monitor when the receiver is narrow (RTL, Pluto, HackRF) and internet is there, otherwise the RX receiver.
+The HackRF can also give the whole transponder at 10 MS/s (*HackRF (10 MS/s)*). The HackRF is half duplex: it
+never receives while it transmits.
 
 ## Tools menu
+
+### Satellites (tracking - rotator - MONITOR SDR - SSTV AUTO)
+
+![Satellites](docs/img/satellites.png)
+
+- **SATELLITES**: the 49 satellites with search, mode filter (FM, SSB, CW, SSTV, SSDV, APRS, DATA, DATV) and band
+  filter; azimuth and elevation now and the next AOS for your locator. For the chosen satellite: position, range,
+  Doppler, the next passes and its **transmitters** with the downlink corrected for Doppler. *Update elements and
+  transmitters* downloads the CelesTrak elements and the SatNOGS DB transmitters (~10 s).
+- **MONITOR SDR**: double click on a transmitter = the receiver (RTL, Pluto, SDRplay, HackRF or SIM) goes on the
+  downlink with the Doppler and the right demodulator (FM, USB, LSB, CW). **Follow signal** keeps the strongest
+  signal in a window of ±6 kHz (FM) or ±3 kHz (SSB/CW) around the predicted frequency. Click on the spectrum to
+  retune, wheel for fine tuning.
+
+![MONITOR SDR](docs/img/monitor_sdr.png)
+
+- **ROTATOR**: Prosistel D (Wi-Fi board or USB, azimuth only) or Prosistel Combi-Track (AZ + EL, USB). GOTO,
+  STOP and **TRACKING** of the chosen satellite, pre-positioned on the AOS azimuth 5 minutes before. Only position
+  readings, GOTO and STOP are ever sent to the controller.
+- **SSTV AUTO**: the program receives the next SSTV satellite by itself (Doppler, rotator if wanted), skips to the
+  next one when no SSTV is heard, and puts the pictures in the SSTV gallery.
+
+![SSTV AUTO](docs/img/sstv_auto.png)
+
+### QO-100 NB SDR receiver (SSB - CW)
+A click on the NB spectrum (or *Tools → QO-100 NB SDR receiver*) listens there in USB, LSB, CW or FM through the
+LNB, with the same spectrum, waterfall and fine tuning.
+
+![QO-100 NB](docs/img/nb_sdr.png)
 
 ### SSTV (RX - TX - gallery)
 - **RX** from the sound card, an audio file (WAV, FLAC, MP3, OGG ...) or an SDR (RTL, Pluto, SDRplay) with our
@@ -35,7 +76,11 @@ online monitor when the receiver is narrow (RTL, Pluto) and internet is there, o
 - Every picture is archived (PNG + WAV of the transmission + JSON telemetry) in the **gallery** (player,
   decode again, delete).
 - **TX**: picture or test card with two texts, to the sound card, to the **Pluto in SSB** (70-6000 MHz) or to
-  an IQ file (no RF).
+  an IQ file (no RF). While sending, the line (SSTV) or the packet (SSDV) on the air is shown.
+
+| RX | TX | Gallery |
+|---|---|---|
+| ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
 
 ### SSDV over RTTY
 - **RX**: RTTY 50-1200 baud with automatic tones, SSDV packets with CRC and Reed-Solomon, JPEG rebuilt while it
@@ -53,7 +98,10 @@ exactly on the dial, keying edges shaped (5 ms raised cosine, no clicks), beacon
 bands 10 m .. 6 cm. Or the **LMX2595**: USBDAALBFER interface (Raspberry Pi Pico 2) with an LMX2595: IARU narrow-band centres from 3 cm upwards,
 external multiplier xN, reference and XO correction, power, 5-40 WPM, beacon repeat, macros `{QRZ}` `{LOC}`,
 6 memories. **Mixer**: the LMX as LO of an external mixer (IF, side, range checks, image, other IF/LO pairs).
-RF only with TX CW or TUNE.
+RF only with TX CW or TUNE. During the transmission the text is shown live: sent characters in yellow, the
+character on the air in red with its Morse, a progress bar.
+
+![CW TX](docs/img/cw_tx.png)
 
 ### HSmodem (DJ0ABR)
 Pictures on QO-100 NB with HSmodem/oscardata (separate program, GPL-3.0, downloaded by `tools/get_hsmodem.py`).
@@ -62,7 +110,7 @@ Our USB demodulator (100-3100 Hz) plays on an output device read by oscardata: a
 ## Frequencies
 
 Receivers subtract the **LNB LO** of the Settings (9750 MHz by default). Without an LNB set the LO to **0** and
-enter the direct frequency. Limits: RTL 24-1766 MHz, Pluto 70-6000 MHz, HackRF 1-6000 MHz (TX), SDRplay 0.001-2000 MHz (on QO-100 through
+enter the direct frequency. Limits: RTL 24-1766 MHz, Pluto 70-6000 MHz, HackRF 1-6000 MHz, SDRplay 0.001-2000 MHz (on QO-100 through
 the shared wide stream, elsewhere opened alone for the narrow modes).
 
 ## Install - Windows 10/11

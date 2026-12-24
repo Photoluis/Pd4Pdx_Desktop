@@ -15,6 +15,7 @@ from PyQt5 import QtWidgets as W
 
 import lmx2595 as L
 import lmx_cw
+from i18n import T
 
 # band: (label, NB centre MHz, beacon window, default multiplier)
 BANDS = [
@@ -286,6 +287,23 @@ class CwWindow(W.QWidget):
         self.state = W.QLabel("RF OFF")
         self.state.setAlignment(QtCore.Qt.AlignCenter)
         lay.addWidget(self.state)
+        # v0.26.0: what is on the air now: sent text in yellow, the character being keyed in red with its Morse
+        self.sent_view = W.QLabel("")
+        self.sent_view.setTextFormat(QtCore.Qt.RichText)
+        self.sent_view.setWordWrap(True)
+        self.sent_view.setMinimumHeight(70)
+        self.sent_view.setStyleSheet("background:#05080d; border:1px solid #2a3442; padding:8px; "
+                                     "font-family:Consolas,monospace; font-size:20px;")
+        self.sent_bar = W.QProgressBar()
+        self.sent_bar.setRange(0, 1000)
+        self.sent_bar.setTextVisible(False)
+        self.sent_bar.setMaximumHeight(8)
+        lay.addWidget(self.sent_view)
+        lay.addWidget(self.sent_bar)
+        self.sent_text, self.sent_sched, self.sent_t0, self.sent_pass, self.sent_period = "", [], 0.0, 0.0, 0.0
+        self.sent_timer = QtCore.QTimer(self)
+        self.sent_timer.setInterval(40)
+        self.sent_timer.timeout.connect(self.show_sent)
         self.keyer_done.connect(self.finished)
 
         self.kind = None
@@ -332,7 +350,9 @@ class CwWindow(W.QWidget):
             for label, f in SDR_BANDS:
                 if rng[0] <= f <= rng[1]:
                     self.band.addItem(f"{label} · {f:.3f} MHz", (f, 1, ""))
+            self.freq.blockSignals(True)               # v0.26.0: a clamp here was saved as the frequency (6000)
             self.freq.setRange(*rng)
+            self.freq.blockSignals(False)
             self.sdr_level.setRange(*lvl)
             self.sdr_level.setValue(float(self.setting(f"cw_{self.kind}_level_db", lvl_def)))
             band_key, freq_key = f"cw_{self.kind}_band", f"cw_{self.kind}_freq_mhz"
@@ -345,7 +365,9 @@ class CwWindow(W.QWidget):
         self.band.setCurrentIndex(min(self.band.count() - 1, int(self.setting(band_key, 0))))
         self.band_changed()
         f = self.setting(freq_key, None)
-        if f:
+        band_f = (self.band.currentData() or (0, 1, ""))[0]
+        # v0.26.0: the stored frequency only if it is in the chosen band (it was 6000 MHz with the 4 m band)
+        if f and (not sdr or abs(float(f) - band_f) <= max(2.0, band_f * 0.02)):
             self.freq.setValue(float(f))
         self.setWindowTitle("CW TX · " + TRANSMITTERS[self.kind][0])
         self.show_synth()
@@ -583,8 +605,9 @@ class CwWindow(W.QWidget):
                 return
             try:
                 import sdr_cw
-                self.sdr_start(sdr_cw.CwIq(self.expand(self.text.toPlainText()), self.wpm.value(),
-                                           self.repeat.value()))
+                text = self.expand(self.text.toPlainText())
+                self.sdr_start(sdr_cw.CwIq(text, self.wpm.value(), self.repeat.value()))
+                self.begin_sent(text, self.wpm.value(), self.repeat.value())
             except Exception as e:
                 self.info.setText(f"error: {e}")
                 self.set_rf(False)
@@ -598,6 +621,7 @@ class CwWindow(W.QWidget):
                                         on_done=self.keyer_done.emit)
             self.save()
             self.keyer.start()
+            self.begin_sent(text, self.wpm.value(), self.repeat.value())
             self.set_rf(True)
             self.enable_tx(True)
         except Exception as e:
@@ -632,7 +656,66 @@ class CwWindow(W.QWidget):
             self.safe_off()
         self.enable_tx(True)
 
+    def begin_sent(self, text, wpm, repeat_s):
+        import time
+        self.sent_text, self.sent_sched = text, lmx_cw.char_schedule(text, wpm)
+        self.sent_pass = self.sent_sched[-1][1] if self.sent_sched else 0.0
+        self.sent_period = self.sent_pass + repeat_s if repeat_s > 0 else 0.0
+        self.sent_t0 = time.monotonic()
+        self.sent_timer.start()
+        self.show_sent()
+
+    def sent_seconds(self):
+        """Seconds of the text on the air now: SDR = samples made (minus the sender queue), LMX = keyer clock."""
+        import time
+        wall = time.monotonic() - self.sent_t0
+        if self.cw_iq is not None and not getattr(self.cw_iq, "tune", False):
+            return max(0.0, min(wall, self.cw_iq.pos / self.cw_iq.rate - 0.1))
+        return wall
+
+    def show_sent(self):
+        import html
+        if not self.sent_sched:
+            return
+        t = self.sent_seconds()
+        rep = ""
+        if self.sent_period:
+            rep = f"  ·  {T('pass')} {int(t // self.sent_period) + 1}"
+            t = t % self.sent_period
+        cur = None
+        done_to = 0
+        for s, e, i0, i1, code in self.sent_sched:
+            if t >= e:
+                done_to = i1
+            elif t >= s:
+                cur = (i0, i1, code)
+                break
+        tx = self.sent_text
+        a = done_to if cur is None else cur[0]
+        parts = [f"<span style='color:#ffd23c'>{html.escape(tx[:a])}</span>"]
+        if cur:
+            parts.append(f"<span style='color:#fff;background:#c0141c'>&nbsp;{html.escape(tx[cur[0]:cur[1]])}&nbsp;"
+                         f"</span>")
+            a = cur[1]
+        parts.append(f"<span style='color:#5c6878'>{html.escape(tx[a:])}</span>")
+        morse = (f"<br><span style='color:#ff5a4c;font-size:26px'>{cur[2].replace('.', '•').replace('-', '▬')}"
+                 f"</span>") if cur else ""
+        wait = (f"<br><span style='color:#8aa'>{T('waiting for the repeat')}</span>"
+                if self.sent_period and t > self.sent_pass else "")
+        self.sent_view.setText("".join(parts) + morse + wait +
+                               f"<br><span style='color:#8aa;font-size:13px'>{min(t, self.sent_pass):.1f} / "
+                               f"{self.sent_pass:.1f} s{rep}</span>")
+        self.sent_bar.setValue(int(1000 * min(1.0, t / max(1e-3, self.sent_pass))))
+
+    def end_sent(self):
+        self.sent_timer.stop()
+        if self.sent_sched:
+            self.sent_view.setText(self.sent_view.text().split("<br>")[0].replace("#5c6878", "#5c6878") +
+                                   f"<br><span style='color:#8aa;font-size:13px'>{T('end of the transmission')}</span>")
+        self.sent_sched = []
+
     def finished(self, error):
+        self.end_sent()
         self.keyer = None
         self.set_rf(False)
         if error:
@@ -648,6 +731,7 @@ class CwWindow(W.QWidget):
         self.set_rf(False)
 
     def stop(self):
+        self.end_sent()
         if self.sender is not None:
             self.sdr_stop()
         if self.keyer:

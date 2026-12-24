@@ -12,6 +12,8 @@ import time
 
 import numpy as np
 
+import satellites
+
 import sstv
 from sdrplay_hub import FastChannel
 
@@ -23,7 +25,45 @@ SDRPLAY_RANGE_MHZ = (0.001, 2000.0)
 MID_RATE = 48e3
 SSB_CENTER = 1650.0                     # centre of the 300..3000 Hz passband
 MODES = ("USB", "LSB", "FM")
-RECEIVERS = {"rtl": "RTL-SDR", "pluto": "ADALM-Pluto", "sdrplay": "SDRplay RSP", "sim": "SIM (SSTV test, no RF)"}
+RECEIVERS = {"rtl": "RTL-SDR", "pluto": "ADALM-Pluto", "sdrplay": "SDRplay RSP", "hackrf": "HackRF One",
+             "sim": "SIM (SSTV test, no RF)"}
+
+# Frequency presets of the windows that receive audio from an SDR (SSTV, SSDV, HSmodem):
+# (key, label, LO MHz or "lnb" = the LNB LO of the Settings, dial MHz, mode). LO 0 = direct (no LNB / converter).
+# None = keep what is in the window.
+RX_PRESETS = (
+    ("qo100", "QO-100 NB · LNB", "lnb", 10489.870, "USB"),
+    ("direct", "Direct (no LNB)", 0.0, None, None),
+    ("iss", "ISS · ARISS 145.800 FM", 0.0, 145.800, "FM"),
+) + tuple(("sat:" + _n, f"{_n} · {_f:.3f} FM (SSTV)", 0.0, _f, "FM")       # v0.25.1: SSTV satellites
+          for _n, _f in satellites.sstv_satellites() if _n != "ISS") + (
+    ("2m", "2 m · 144.500 USB", 0.0, 144.500, "USB"),
+    ("70cm", "70 cm · 432.500 USB", 0.0, 432.500, "USB"),
+    ("20m", "20 m · 14.230 USB", 0.0, 14.230, "USB"),
+    ("custom", "Custom", None, None, None),
+)
+# Uplink presets of the SDR transmitters (dial MHz, sideband)
+TX_PRESETS = (
+    ("qo100", "QO-100 NB uplink · 2400.370 USB", 2400.370, "USB"),
+    ("2m", "2 m · 144.500 USB", 144.500, "USB"),
+    ("70cm", "70 cm · 432.500 USB", 432.500, "USB"),
+    ("custom", "Custom", None, None),
+)
+
+
+def preset_lo(lo, store=None):
+    """LO of a preset in MHz ("lnb" = the LNB LO of the Settings)."""
+    if lo == "lnb":
+        return float(store.value("lnb_lo", 9750.0)) if store is not None else 9750.0
+    return lo
+
+
+def match_rx_preset(lo_mhz, dial_mhz, mode, store=None):
+    """Key of the preset that the window values are, or "direct"/"custom"."""
+    for key, _label, lo, dial, m in RX_PRESETS:
+        if dial is not None and abs(preset_lo(lo, store) - lo_mhz) < 1e-6 and abs(dial - dial_mhz) < 1e-6 and m == mode:
+            return key
+    return "direct" if lo_mhz == 0 else "custom"
 
 
 class Mixer:
@@ -157,11 +197,14 @@ class SimIq:
         pass
 
 
-def open_receiver(kind, dial_mhz, store=None):
-    """(source, hardware centre MHz) for a receiver; raises ValueError / IOError with a readable message."""
+def open_receiver(kind, dial_mhz, store=None, lo_mhz=None):
+    """(source, hardware centre MHz) for a receiver; raises ValueError / IOError with a readable message.
+    lo_mhz: LO of the window (0 = direct); None = the LNB LO of the Settings."""
     def setting(k, d):
         return store.value(k, d) if store is not None else d
-    lo = float(setting("lnb_lo", 9750.0))
+    lo = float(setting("lnb_lo", 9750.0)) if lo_mhz is None else float(lo_mhz)
+    if lo > 0 and dial_mhz - lo <= 0:
+        raise ValueError(f"{dial_mhz:.3f} MHz with LO {lo:g} MHz: the LO is above the frequency (direct reception: LO 0)")
     if kind == "sim":
         return SimIq(), dial_mhz - HW_OFFSET / 1e6
     centre = dial_mhz - HW_OFFSET / 1e6
@@ -169,23 +212,30 @@ def open_receiver(kind, dial_mhz, store=None):
     if kind == "rtl":
         import rx_iq
         if not rx_iq.RTL_RANGE_MHZ[0] <= f_if <= rx_iq.RTL_RANGE_MHZ[1]:
-            raise ValueError(f"RTL: {f_if:.3f} MHz outside 24..1766 MHz (LNB LO {lo:g})")
+            raise ValueError(f"RTL: {f_if:.3f} MHz outside 24..1766 MHz (LO {lo:g})")
         gain = setting("rtl_gain", "30")
         return rx_iq.RtlSource(f_if * 1e6, HW_RATE, None if str(gain) == "auto" else float(gain),
                                int(float(setting("rtl_ppm", 0)))), centre
     if kind == "pluto":
         import pluto
         if not pluto.RANGE_MHZ[0] <= f_if <= pluto.RANGE_MHZ[1]:
-            raise ValueError(f"Pluto: {f_if:.3f} MHz outside 70..6000 MHz (LNB LO {lo:g})")
+            raise ValueError(f"Pluto: {f_if:.3f} MHz outside 70..6000 MHz (LO {lo:g})")
         gain = setting("pluto_rx_gain", "auto")
         return pluto.PlutoRx(f_if * 1e6, 100e3, None if str(gain) == "auto" else float(gain),
                              str(setting("pluto_uri", pluto.DEFAULT_URI))), centre
+    if kind == "hackrf":
+        import rx_iq
+        if not rx_iq.HACKRF_RANGE_MHZ[0] <= f_if <= rx_iq.HACKRF_RANGE_MHZ[1]:
+            raise ValueError(f"HackRF: {f_if:.3f} MHz outside 1..6000 MHz (LO {lo:g})")
+        return rx_iq.HackrfSource(f_if * 1e6, 2.0e6, int(float(setting("hackrf_lna", 24))),
+                                  int(float(setting("hackrf_vga", 20))),
+                                  str(setting("hackrf_rx_amp", "false")).lower() == "true"), centre
     if kind == "sdrplay" and not (lo > 0 and QO100_DL_MHZ[0] <= dial_mhz <= QO100_DL_MHZ[1]):
         # v0.24.0: any other band = the RSP opened alone and narrow (1.024 MS/s, IF 600 kHz) on this frequency;
         # the QO-100 path below (shared 10 MS/s stream with the DATV RX and the spectrum) is unchanged
         import sdrplay
         if not SDRPLAY_RANGE_MHZ[0] <= f_if <= SDRPLAY_RANGE_MHZ[1]:
-            raise ValueError(f"SDRplay: {f_if:.3f} MHz outside 0.001..2000 MHz (LNB LO {lo:g})")
+            raise ValueError(f"SDRplay: {f_if:.3f} MHz outside 0.001..2000 MHz (LO {lo:g})")
         gain = setting("sdrplay_gain", "auto")
         try:
             src = sdrplay.SdrplaySource(f_if * 1e6, 100e3, None if str(gain) == "auto" else float(gain),
@@ -217,10 +267,10 @@ class SdrAudio(threading.Thread):
     """Receiver + demodulator in a thread. take() -> new audio (FS), rf() -> recent channel IQ at `mid` rate."""
     BLOCK_S = 0.05
 
-    def __init__(self, kind, dial_mhz, mode="USB", store=None, band=(300.0, 3000.0)):
+    def __init__(self, kind, dial_mhz, mode="USB", store=None, band=(300.0, 3000.0), lo_mhz=None):
         super().__init__(daemon=True)
         self.kind, self.store = kind, store
-        self.src, self.hw_centre = open_receiver(kind, dial_mhz, store)
+        self.src, self.hw_centre = open_receiver(kind, dial_mhz, store, lo_mhz)
         self.demod = Demod(self.src.rate, mode, band)
         self.mid = self.demod.mid
         self.dial = dial_mhz

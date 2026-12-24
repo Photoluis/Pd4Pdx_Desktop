@@ -1,0 +1,65 @@
+# Pd4Pdx Desktop by IZ7PDX
+
+*[English](README.md) · [Italiano](README_it.md) · [Deutsch](README_de.md) · [Français](README_fr.md) · [Español](README_es.md) · [Português](README_pt.md) · Nederlands · [Polski](README_pl.md) · [Čeština](README_cs.md) · [Русский](README_ru.md) · [日本語](README_ja.md) · [中文](README_zh.md)*
+
+![Pd4Pdx Desktop](docs/img/main_en.png)
+
+Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) in de stijl van Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+
+- **DATV TX** DVB-S / DVB-S2 met **ESP32-C3 / S3 / C5**-borden, **ADALM-Pluto** of **HackRF One**.
+- **DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).
+- **Smalband**: SSTV RX/TX, SSDV via RTTY, CW-decoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-beelden, **QO-100 NB SDR-ontvanger** (SSB / CW).
+- **Satellieten**: overgangen en Doppler van 49 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** die het signaal volgt, programma **SSTV AUTO**.
+- Interface in **12 talen** (Instellingen → Taal).
+
+Versie **0.26.0** · De volledige documentatie staat in de [Engelse README](README.md).
+
+## Satellieten
+
+![Satellites](docs/img/satellites.png)
+
+Lijst met zoeken en filters op modus en band, AZ/EL nu en volgende AOS voor uw locator; voor de gekozen satelliet positie, Doppler, volgende overgangen en zenders met de voor Doppler gecorrigeerde downlink. *Elementen en zenders bijwerken* haalt CelesTrak-elementen en SatNOGS-zenders op.
+
+### MONITOR SDR
+
+![MONITOR SDR](docs/img/monitor_sdr.png)
+
+Dubbelklik op een zender: de ontvanger gaat naar de downlink met Doppler en de juiste demodulator (FM, USB, LSB, CW). **Signaal volgen** houdt het sterkste signaal binnen ±6 kHz (FM) of ±3 kHz (SSB/CW). Klik in het spectrum om af te stemmen, scrollwiel voor fijnafstemming.
+
+### Rotor
+
+Prosistel D (wifi of USB, alleen azimut) of Combi-Track (AZ + EL): GOTO, STOP en VOLGEN van de gekozen satelliet, 5 minuten vooraf op het AOS-azimut gezet. Naar de controller gaan alleen uitlezingen, GOTO en STOP.
+
+### SSTV AUTO
+
+![SSTV AUTO](docs/img/sstv_auto.png)
+
+Ontvangt zelf de volgende SSTV-satelliet (Doppler, rotor indien gewenst), gaat naar de volgende als er geen SSTV klinkt en zet de beelden in de galerij.
+
+## QO-100 NB SDR-ontvanger
+
+![QO-100 NB](docs/img/nb_sdr.png)
+
+Een klik in het NB-spectrum luistert daar in USB, LSB, CW of FM via de LNB.
+
+## SSTV · SSDV
+
+| RX | TX | Gallery |
+|---|---|---|
+| ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
+
+RX van geluidskaart, bestand of SDR (Martin, Scottie, Robot, PD; VIS tot 0 dB, ook zonder VIS), galerij met telemetrie, TX via geluidskaart, Pluto of HackRF in SSB; tijdens het zenden ziet u de lijn (SSTV) of het pakket (SSDV) in de lucht.
+
+## CW
+
+![CW TX](docs/img/cw_tx.png)
+
+CW-decoder en CW TX met Pluto, HackRF of LMX2595: tijdens het zenden wordt de tekst live getoond (verzonden tekens geel, het huidige rood met zijn morse).
+
+## Installatie
+
+Windows 10/11: download `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` via *Releases*, pak uit en start `Pd4Pdx_Desktop.bat`; stuurprogramma's met `Installa_driver.bat`. Linux: `bash install_linux.sh`.
+
+## Licentie
+
+Gebaseerd op **ESP32-DATV v0.1.1 van SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zie `LICENSE`); onderdelen van derden houden hun licenties (zie de Engelse README). Alleen voor zendamateurgebruik, binnen uw vergunning.

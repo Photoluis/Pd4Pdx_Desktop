@@ -1,0 +1,65 @@
+# Pd4Pdx Desktop by IZ7PDX
+
+*[English](README.md) · [Italiano](README_it.md) · [Deutsch](README_de.md) · [Français](README_fr.md) · [Español](README_es.md) · [Português](README_pt.md) · [Nederlands](README_nl.md) · Polski · [Čeština](README_cs.md) · [Русский](README_ru.md) · [日本語](README_ja.md) · [中文](README_zh.md)*
+
+![Pd4Pdx Desktop](docs/img/main_en.png)
+
+Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w stylu Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+
+- **DATV TX** DVB-S / DVB-S2 z płytkami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** lub **HackRF One**.
+- **DATV RX** DVB-S2 z **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** lub **HackRF One** (widmo QO-100 WB, kliknij, aby dostroić).
+- **Wąskie pasmo**: SSTV RX/TX, SSDV przez RTTY, dekoder CW, CW TX (LMX2595, Pluto, HackRF), obrazy HSmodem, **odbiornik SDR QO-100 NB** (SSB / CW).
+- **Satelity**: przeloty i Doppler 49 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** śledzący sygnał, program **SSTV AUTO**.
+- Interfejs w **12 językach** (Ustawienia → Język).
+
+Wersja **0.26.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
+
+## Satelity
+
+![Satellites](docs/img/satellites.png)
+
+Lista z wyszukiwaniem i filtrami trybu i pasma, AZ/EL teraz i najbliższy AOS dla Twojego lokatora; dla wybranego satelity pozycja, Doppler, najbliższe przeloty i nadajniki z downlinkiem skorygowanym o Doppler. *Aktualizuj elementy i nadajniki* pobiera elementy CelesTrak i nadajniki SatNOGS.
+
+### MONITOR SDR
+
+![MONITOR SDR](docs/img/monitor_sdr.png)
+
+Dwuklik na nadajniku: odbiornik przechodzi na downlink z Dopplerem i właściwym demodulatorem (FM, USB, LSB, CW). **Śledź sygnał** trzyma najsilniejszy sygnał w oknie ±6 kHz (FM) lub ±3 kHz (SSB/CW). Kliknij widmo, aby przestroić, kółko do dostrajania.
+
+### Rotator
+
+Prosistel D (Wi-Fi lub USB, tylko azymut) lub Combi-Track (AZ + EL): GOTO, STOP i ŚLEDZENIE wybranego satelity, wstępne ustawienie na azymut AOS 5 minut wcześniej. Do sterownika trafiają tylko odczyty, GOTO i STOP.
+
+### SSTV AUTO
+
+![SSTV AUTO](docs/img/sstv_auto.png)
+
+Sam odbiera następnego satelitę SSTV (Doppler, rotator na życzenie), przechodzi do kolejnego, gdy nie słychać SSTV, i zapisuje obrazy w galerii.
+
+## Odbiornik SDR QO-100 NB
+
+![QO-100 NB](docs/img/nb_sdr.png)
+
+Kliknięcie widma NB słucha w tym miejscu w USB, LSB, CW lub FM przez LNB.
+
+## SSTV · SSDV
+
+| RX | TX | Gallery |
+|---|---|---|
+| ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
+
+RX z karty dźwiękowej, pliku lub SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, także bez VIS), galeria z telemetrią, TX przez kartę dźwiękową, Pluto lub HackRF w SSB; podczas nadawania widać bieżącą linię (SSTV) lub pakiet (SSDV).
+
+## CW
+
+![CW TX](docs/img/cw_tx.png)
+
+Dekoder CW i CW TX z Pluto, HackRF lub LMX2595: podczas nadawania tekst jest pokazywany na żywo (wysłane znaki na żółto, bieżący na czerwono z kodem Morse'a).
+
+## Instalacja
+
+Windows 10/11: pobierz `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozpakuj i uruchom `Pd4Pdx_Desktop.bat`; sterowniki przez `Installa_driver.bat`. Linux: `bash install_linux.sh`.
+
+## Licencja
+
+Na bazie **ESP32-DATV v0.1.1 autorstwa SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zob. `LICENSE`); części zewnętrzne zachowują swoje licencje (zob. README po angielsku). Tylko do użytku krótkofalarskiego, w granicach Twojej licencji.

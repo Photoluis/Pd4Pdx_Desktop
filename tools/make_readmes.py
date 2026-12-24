@@ -1,0 +1,285 @@
+"""Writes README_<lang>.md (11 languages) from one template: same pictures and structure as README.md (English,
+the complete documentation). Run: python tools/make_readmes.py"""
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NAMES = (("en", "English", "README.md"), ("it", "Italiano", "README_it.md"), ("de", "Deutsch", "README_de.md"),
+         ("fr", "Français", "README_fr.md"), ("es", "Español", "README_es.md"), ("pt", "Português", "README_pt.md"),
+         ("nl", "Nederlands", "README_nl.md"), ("pl", "Polski", "README_pl.md"), ("cs", "Čeština", "README_cs.md"),
+         ("ru", "Русский", "README_ru.md"), ("ja", "日本語", "README_ja.md"), ("zh", "中文", "README_zh.md"))
+VERSION = "0.26.0"
+
+# keys: intro, b_tx, b_rx, b_nb, b_sat, b_lang, ver, full, h_sat, sat, h_mon, mon, h_rot, rot, h_auto, auto, h_nb, nb,
+#       h_sstv, sstv, h_cw, cw, h_inst, inst, h_lic, lic
+L = {}
+L["it"] = dict(
+    intro="Stazione DATV e banda stretta radioamatoriale per il PC (**Windows 10/11 e Linux**) nello stile di Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 con schede **ESP32-C3 / S3 / C5**, **ADALM-Pluto** o **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 con **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** o **HackRF One** (spettro QO-100 WB, clic per sintonizzare).",
+    b_nb="**Banda stretta**: SSTV RX/TX, SSDV su RTTY, decoder CW, CW TX (LMX2595, Pluto, HackRF), immagini HSmodem, **ricevitore SDR QO-100 NB** (SSB / CW).",
+    b_sat="**Satelliti**: passaggi e Doppler di 49 satelliti, i loro trasmettitori (SatNOGS DB), **rotore** (Prosistel D, Combi-Track), **MONITOR SDR** che segue il segnale, programma **SSTV AUTO**.",
+    b_lang="Interfaccia in **12 lingue** (Impostazioni → Lingua).",
+    ver="Versione", full="La documentazione completa è nel [README in inglese](README.md).",
+    h_sat="Satelliti", sat="Elenco con ricerca e filtri per modo e banda, AZ/EL ora e prossimo AOS per il tuo locatore; per il satellite scelto posizione, Doppler, prossimi passaggi e trasmettitori con il downlink corretto dal Doppler. *Aggiorna elementi e trasmettitori* scarica gli elementi CelesTrak e i trasmettitori SatNOGS.",
+    h_mon="MONITOR SDR", mon="Doppio clic su un trasmettitore: il ricevitore va sul downlink con il Doppler e il demodulatore giusto (FM, USB, LSB, CW). **Segui il segnale** tiene il segnale più forte entro ±6 kHz (FM) o ±3 kHz (SSB/CW). Clic sullo spettro per risintonizzare, rotella per la sintonia fine.",
+    h_rot="Rotore", rot="Prosistel D (Wi-Fi o USB, solo azimut) o Combi-Track (AZ + EL): GOTO, STOP e TRACKING del satellite scelto, con preposizionamento sull'azimut dell'AOS 5 minuti prima. Al controller vanno solo letture, GOTO e STOP.",
+    h_auto="SSTV AUTO", auto="Riceve da solo il prossimo satellite SSTV (Doppler, rotore se voluto), passa al seguente se non sente SSTV e mette le immagini nella galleria.",
+    h_nb="Ricevitore SDR QO-100 NB", nb="Un clic sullo spettro NB ascolta lì in USB, LSB, CW o FM attraverso l'LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX dalla scheda audio, da file o da un SDR (Martin, Scottie, Robot, PD; VIS fino a 0 dB, anche senza VIS), galleria con telemetria, TX su scheda audio, Pluto o HackRF in SSB; durante l'invio si vede la riga (SSTV) o il pacchetto (SSDV) in aria.",
+    h_cw="CW", cw="Decoder CW e CW TX con Pluto, HackRF o LMX2595: durante la trasmissione il testo è mostrato dal vivo (caratteri inviati in giallo, quello in aria in rosso con il suo Morse).",
+    h_inst="Installazione", inst="Windows 10/11: scarica `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` dalla pagina *Releases*, estrailo e avvia `Pd4Pdx_Desktop.bat`; i driver con `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Licenza", lic="Basato su **ESP32-DATV v0.1.1 di SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, vedi `LICENSE`); le parti di terzi mantengono le loro licenze (vedi il README in inglese). Solo uso radioamatoriale, nei limiti della propria licenza.")
+L["de"] = dict(
+    intro="Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**) im Stil von Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 mit **ESP32-C3 / S3 / C5**, **ADALM-Pluto** oder **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 mit **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** oder **HackRF One** (QO-100-WB-Spektrum, Klick zum Abstimmen).",
+    b_nb="**Schmalband**: SSTV RX/TX, SSDV über RTTY, CW-Dekoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-Bilder, **QO-100-NB-SDR-Empfänger** (SSB / CW).",
+    b_sat="**Satelliten**: Überflüge und Doppler von 49 Satelliten, ihre Sender (SatNOGS DB), **Rotor** (Prosistel D, Combi-Track), **MONITOR SDR** mit Signalverfolgung, Programm **SSTV AUTO**.",
+    b_lang="Oberfläche in **12 Sprachen** (Einstellungen → Sprache).",
+    ver="Version", full="Die vollständige Dokumentation steht im [englischen README](README.md).",
+    h_sat="Satelliten", sat="Liste mit Suche und Filtern nach Betriebsart und Band, AZ/EL jetzt und nächster AOS für Ihren Locator; für den gewählten Satelliten Position, Doppler, nächste Überflüge und Sender mit Doppler-korrigiertem Downlink. *Bahnelemente und Sender aktualisieren* lädt CelesTrak-Elemente und SatNOGS-Sender.",
+    h_mon="MONITOR SDR", mon="Doppelklick auf einen Sender: der Empfänger geht mit Doppler und passendem Demodulator (FM, USB, LSB, CW) auf den Downlink. **Signal folgen** hält das stärkste Signal innerhalb ±6 kHz (FM) bzw. ±3 kHz (SSB/CW). Klick ins Spektrum zum Abstimmen, Mausrad für die Feinabstimmung.",
+    h_rot="Rotor", rot="Prosistel D (WLAN oder USB, nur Azimut) oder Combi-Track (AZ + EL): GOTO, STOP und NACHFÜHRUNG des gewählten Satelliten, 5 Minuten vorher auf den AOS-Azimut vorpositioniert. An das Steuergerät gehen nur Abfragen, GOTO und STOP.",
+    h_auto="SSTV AUTO", auto="Empfängt selbstständig den nächsten SSTV-Satelliten (Doppler, Rotor auf Wunsch), wechselt zum nächsten, wenn kein SSTV zu hören ist, und legt die Bilder in der Galerie ab.",
+    h_nb="QO-100-NB-SDR-Empfänger", nb="Ein Klick ins NB-Spektrum hört dort in USB, LSB, CW oder FM über den LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX von Soundkarte, Datei oder SDR (Martin, Scottie, Robot, PD; VIS bis 0 dB, auch ohne VIS), Galerie mit Telemetrie, TX über Soundkarte, Pluto oder HackRF in SSB; beim Senden wird die Zeile (SSTV) bzw. das Paket (SSDV) angezeigt.",
+    h_cw="CW", cw="CW-Dekoder und CW TX mit Pluto, HackRF oder LMX2595: während der Sendung wird der Text live angezeigt (gesendete Zeichen gelb, das aktuelle rot mit seinem Morsecode).",
+    h_inst="Installation", inst="Windows 10/11: `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` von *Releases* laden, entpacken, `Pd4Pdx_Desktop.bat` starten; Treiber mit `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Lizenz", lic="Basiert auf **ESP32-DATV v0.1.1 von SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, siehe `LICENSE`); Fremdkomponenten behalten ihre Lizenzen (siehe englisches README). Nur für den Amateurfunk, im Rahmen Ihrer Lizenz.")
+L["fr"] = dict(
+    intro="Station radioamateur DATV et bande étroite pour PC (**Windows 10/11 et Linux**) dans le style de Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 avec cartes **ESP32-C3 / S3 / C5**, **ADALM-Pluto** ou **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 avec **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (spectre QO-100 WB, clic pour accorder).",
+    b_nb="**Bande étroite** : SSTV RX/TX, SSDV sur RTTY, décodeur CW, CW TX (LMX2595, Pluto, HackRF), images HSmodem, **récepteur SDR QO-100 NB** (SSB / CW).",
+    b_sat="**Satellites** : passages et Doppler de 49 satellites, leurs émetteurs (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** qui suit le signal, programme **SSTV AUTO**.",
+    b_lang="Interface en **12 langues** (Paramètres → Langue).",
+    ver="Version", full="La documentation complète est dans le [README en anglais](README.md).",
+    h_sat="Satellites", sat="Liste avec recherche et filtres par mode et bande, AZ/EL actuels et prochain AOS pour votre locator ; pour le satellite choisi : position, Doppler, prochains passages et émetteurs avec la descente corrigée du Doppler. *Mettre à jour éléments et émetteurs* télécharge les éléments CelesTrak et les émetteurs SatNOGS.",
+    h_mon="MONITOR SDR", mon="Double clic sur un émetteur : le récepteur se place sur la descente avec le Doppler et le bon démodulateur (FM, USB, LSB, CW). **Suivre le signal** garde le signal le plus fort dans ±6 kHz (FM) ou ±3 kHz (SSB/CW). Clic sur le spectre pour réaccorder, molette pour l'accord fin.",
+    h_rot="Rotator", rot="Prosistel D (Wi-Fi ou USB, azimut seul) ou Combi-Track (AZ + EL) : GOTO, STOP et SUIVI du satellite choisi, prépositionné sur l'azimut de l'AOS 5 minutes avant. Seules des lectures, GOTO et STOP sont envoyés au contrôleur.",
+    h_auto="SSTV AUTO", auto="Reçoit tout seul le prochain satellite SSTV (Doppler, rotator si souhaité), passe au suivant sans SSTV et range les images dans la galerie.",
+    h_nb="Récepteur SDR QO-100 NB", nb="Un clic sur le spectre NB écoute à cet endroit en USB, LSB, CW ou FM via le LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX depuis la carte son, un fichier ou un SDR (Martin, Scottie, Robot, PD ; VIS jusqu'à 0 dB, aussi sans VIS), galerie avec télémesure, TX vers la carte son, la Pluto ou la HackRF en SSB ; pendant l'envoi la ligne (SSTV) ou le paquet (SSDV) en cours est affiché.",
+    h_cw="CW", cw="Décodeur CW et CW TX avec Pluto, HackRF ou LMX2595 : pendant l'émission le texte s'affiche en direct (caractères envoyés en jaune, celui en cours en rouge avec son Morse).",
+    h_inst="Installation", inst="Windows 10/11 : téléchargez `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` depuis *Releases*, extrayez-le et lancez `Pd4Pdx_Desktop.bat` ; pilotes avec `Installa_driver.bat`. Linux : `bash install_linux.sh`.",
+    h_lic="Licence", lic="Basé sur **ESP32-DATV v0.1.1 de SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, voir `LICENSE`) ; les composants tiers gardent leurs licences (voir le README anglais). Usage radioamateur uniquement, dans les limites de votre licence.")
+L["es"] = dict(
+    intro="Estación de radioaficionado DATV y banda estrecha para PC (**Windows 10/11 y Linux**) con el estilo de Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 con placas **ESP32-C3 / S3 / C5**, **ADALM-Pluto** o **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 con **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** o **HackRF One** (espectro QO-100 WB, clic para sintonizar).",
+    b_nb="**Banda estrecha**: SSTV RX/TX, SSDV sobre RTTY, decodificador CW, CW TX (LMX2595, Pluto, HackRF), imágenes HSmodem, **receptor SDR QO-100 NB** (SSB / CW).",
+    b_sat="**Satélites**: pases y Doppler de 49 satélites, sus transmisores (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** que sigue la señal, programa **SSTV AUTO**.",
+    b_lang="Interfaz en **12 idiomas** (Ajustes → Idioma).",
+    ver="Versión", full="La documentación completa está en el [README en inglés](README.md).",
+    h_sat="Satélites", sat="Lista con búsqueda y filtros por modo y banda, AZ/EL actuales y próximo AOS para su localizador; para el satélite elegido posición, Doppler, próximos pases y transmisores con el enlace descendente corregido por Doppler. *Actualizar elementos y transmisores* descarga los elementos de CelesTrak y los transmisores de SatNOGS.",
+    h_mon="MONITOR SDR", mon="Doble clic en un transmisor: el receptor va al enlace descendente con el Doppler y el demodulador adecuado (FM, USB, LSB, CW). **Seguir la señal** mantiene la señal más fuerte dentro de ±6 kHz (FM) o ±3 kHz (SSB/CW). Clic en el espectro para resintonizar, rueda para el ajuste fino.",
+    h_rot="Rotor", rot="Prosistel D (Wi-Fi o USB, solo acimut) o Combi-Track (AZ + EL): GOTO, STOP y SEGUIMIENTO del satélite elegido, preposicionado en el acimut del AOS 5 minutos antes. Al controlador solo se envían lecturas, GOTO y STOP.",
+    h_auto="SSTV AUTO", auto="Recibe por sí solo el siguiente satélite SSTV (Doppler, rotor si se desea), pasa al siguiente si no oye SSTV y guarda las imágenes en la galería.",
+    h_nb="Receptor SDR QO-100 NB", nb="Un clic en el espectro NB escucha allí en USB, LSB, CW o FM a través del LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX desde la tarjeta de sonido, un archivo o un SDR (Martin, Scottie, Robot, PD; VIS hasta 0 dB, también sin VIS), galería con telemetría, TX por tarjeta de sonido, Pluto o HackRF en SSB; durante el envío se muestra la línea (SSTV) o el paquete (SSDV) en el aire.",
+    h_cw="CW", cw="Decodificador CW y CW TX con Pluto, HackRF o LMX2595: durante la transmisión el texto se muestra en directo (caracteres enviados en amarillo, el actual en rojo con su Morse).",
+    h_inst="Instalación", inst="Windows 10/11: descargue `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` de *Releases*, descomprímalo y ejecute `Pd4Pdx_Desktop.bat`; controladores con `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Licencia", lic="Basado en **ESP32-DATV v0.1.1 de SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, ver `LICENSE`); los componentes de terceros conservan sus licencias (ver el README en inglés). Solo para uso de radioaficionado, dentro de su licencia.")
+L["pt"] = dict(
+    intro="Estação de radioamador DATV e banda estreita para PC (**Windows 10/11 e Linux**) no estilo do Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 com placas **ESP32-C3 / S3 / C5**, **ADALM-Pluto** ou **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 com **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (espetro QO-100 WB, clique para sintonizar).",
+    b_nb="**Banda estreita**: SSTV RX/TX, SSDV sobre RTTY, descodificador CW, CW TX (LMX2595, Pluto, HackRF), imagens HSmodem, **recetor SDR QO-100 NB** (SSB / CW).",
+    b_sat="**Satélites**: passagens e Doppler de 49 satélites, os seus transmissores (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** que segue o sinal, programa **SSTV AUTO**.",
+    b_lang="Interface em **12 idiomas** (Definições → Idioma).",
+    ver="Versão", full="A documentação completa está no [README em inglês](README.md).",
+    h_sat="Satélites", sat="Lista com pesquisa e filtros por modo e banda, AZ/EL atuais e próximo AOS para o seu locator; para o satélite escolhido posição, Doppler, próximas passagens e transmissores com o downlink corrigido pelo Doppler. *Atualizar elementos e transmissores* descarrega os elementos CelesTrak e os transmissores SatNOGS.",
+    h_mon="MONITOR SDR", mon="Duplo clique num transmissor: o recetor vai para o downlink com o Doppler e o desmodulador certo (FM, USB, LSB, CW). **Seguir o sinal** mantém o sinal mais forte dentro de ±6 kHz (FM) ou ±3 kHz (SSB/CW). Clique no espetro para ressintonizar, roda para a sintonia fina.",
+    h_rot="Rotor", rot="Prosistel D (Wi-Fi ou USB, só azimute) ou Combi-Track (AZ + EL): GOTO, STOP e SEGUIMENTO do satélite escolhido, pré-posicionado no azimute do AOS 5 minutos antes. Ao controlador só vão leituras, GOTO e STOP.",
+    h_auto="SSTV AUTO", auto="Recebe sozinho o próximo satélite SSTV (Doppler, rotor se desejado), passa ao seguinte se não ouvir SSTV e guarda as imagens na galeria.",
+    h_nb="Recetor SDR QO-100 NB", nb="Um clique no espetro NB escuta aí em USB, LSB, CW ou FM através do LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX da placa de som, de um ficheiro ou de um SDR (Martin, Scottie, Robot, PD; VIS até 0 dB, também sem VIS), galeria com telemetria, TX pela placa de som, Pluto ou HackRF em SSB; durante o envio vê-se a linha (SSTV) ou o pacote (SSDV) no ar.",
+    h_cw="CW", cw="Descodificador CW e CW TX com Pluto, HackRF ou LMX2595: durante a transmissão o texto aparece ao vivo (caracteres enviados a amarelo, o atual a vermelho com o seu Morse).",
+    h_inst="Instalação", inst="Windows 10/11: descarregue `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` de *Releases*, extraia e execute `Pd4Pdx_Desktop.bat`; controladores com `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Licença", lic="Baseado no **ESP32-DATV v0.1.1 de SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, ver `LICENSE`); os componentes de terceiros mantêm as suas licenças (ver o README em inglês). Apenas para uso de radioamador, dentro da sua licença.")
+L["nl"] = dict(
+    intro="Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) in de stijl van Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 met **ESP32-C3 / S3 / C5**-borden, **ADALM-Pluto** of **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).",
+    b_nb="**Smalband**: SSTV RX/TX, SSDV via RTTY, CW-decoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-beelden, **QO-100 NB SDR-ontvanger** (SSB / CW).",
+    b_sat="**Satellieten**: overgangen en Doppler van 49 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** die het signaal volgt, programma **SSTV AUTO**.",
+    b_lang="Interface in **12 talen** (Instellingen → Taal).",
+    ver="Versie", full="De volledige documentatie staat in de [Engelse README](README.md).",
+    h_sat="Satellieten", sat="Lijst met zoeken en filters op modus en band, AZ/EL nu en volgende AOS voor uw locator; voor de gekozen satelliet positie, Doppler, volgende overgangen en zenders met de voor Doppler gecorrigeerde downlink. *Elementen en zenders bijwerken* haalt CelesTrak-elementen en SatNOGS-zenders op.",
+    h_mon="MONITOR SDR", mon="Dubbelklik op een zender: de ontvanger gaat naar de downlink met Doppler en de juiste demodulator (FM, USB, LSB, CW). **Signaal volgen** houdt het sterkste signaal binnen ±6 kHz (FM) of ±3 kHz (SSB/CW). Klik in het spectrum om af te stemmen, scrollwiel voor fijnafstemming.",
+    h_rot="Rotor", rot="Prosistel D (wifi of USB, alleen azimut) of Combi-Track (AZ + EL): GOTO, STOP en VOLGEN van de gekozen satelliet, 5 minuten vooraf op het AOS-azimut gezet. Naar de controller gaan alleen uitlezingen, GOTO en STOP.",
+    h_auto="SSTV AUTO", auto="Ontvangt zelf de volgende SSTV-satelliet (Doppler, rotor indien gewenst), gaat naar de volgende als er geen SSTV klinkt en zet de beelden in de galerij.",
+    h_nb="QO-100 NB SDR-ontvanger", nb="Een klik in het NB-spectrum luistert daar in USB, LSB, CW of FM via de LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX van geluidskaart, bestand of SDR (Martin, Scottie, Robot, PD; VIS tot 0 dB, ook zonder VIS), galerij met telemetrie, TX via geluidskaart, Pluto of HackRF in SSB; tijdens het zenden ziet u de lijn (SSTV) of het pakket (SSDV) in de lucht.",
+    h_cw="CW", cw="CW-decoder en CW TX met Pluto, HackRF of LMX2595: tijdens het zenden wordt de tekst live getoond (verzonden tekens geel, het huidige rood met zijn morse).",
+    h_inst="Installatie", inst="Windows 10/11: download `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` via *Releases*, pak uit en start `Pd4Pdx_Desktop.bat`; stuurprogramma's met `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Licentie", lic="Gebaseerd op **ESP32-DATV v0.1.1 van SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zie `LICENSE`); onderdelen van derden houden hun licenties (zie de Engelse README). Alleen voor zendamateurgebruik, binnen uw vergunning.")
+L["pl"] = dict(
+    intro="Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w stylu Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 z płytkami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** lub **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 z **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** lub **HackRF One** (widmo QO-100 WB, kliknij, aby dostroić).",
+    b_nb="**Wąskie pasmo**: SSTV RX/TX, SSDV przez RTTY, dekoder CW, CW TX (LMX2595, Pluto, HackRF), obrazy HSmodem, **odbiornik SDR QO-100 NB** (SSB / CW).",
+    b_sat="**Satelity**: przeloty i Doppler 49 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** śledzący sygnał, program **SSTV AUTO**.",
+    b_lang="Interfejs w **12 językach** (Ustawienia → Język).",
+    ver="Wersja", full="Pełna dokumentacja jest w [README po angielsku](README.md).",
+    h_sat="Satelity", sat="Lista z wyszukiwaniem i filtrami trybu i pasma, AZ/EL teraz i najbliższy AOS dla Twojego lokatora; dla wybranego satelity pozycja, Doppler, najbliższe przeloty i nadajniki z downlinkiem skorygowanym o Doppler. *Aktualizuj elementy i nadajniki* pobiera elementy CelesTrak i nadajniki SatNOGS.",
+    h_mon="MONITOR SDR", mon="Dwuklik na nadajniku: odbiornik przechodzi na downlink z Dopplerem i właściwym demodulatorem (FM, USB, LSB, CW). **Śledź sygnał** trzyma najsilniejszy sygnał w oknie ±6 kHz (FM) lub ±3 kHz (SSB/CW). Kliknij widmo, aby przestroić, kółko do dostrajania.",
+    h_rot="Rotator", rot="Prosistel D (Wi-Fi lub USB, tylko azymut) lub Combi-Track (AZ + EL): GOTO, STOP i ŚLEDZENIE wybranego satelity, wstępne ustawienie na azymut AOS 5 minut wcześniej. Do sterownika trafiają tylko odczyty, GOTO i STOP.",
+    h_auto="SSTV AUTO", auto="Sam odbiera następnego satelitę SSTV (Doppler, rotator na życzenie), przechodzi do kolejnego, gdy nie słychać SSTV, i zapisuje obrazy w galerii.",
+    h_nb="Odbiornik SDR QO-100 NB", nb="Kliknięcie widma NB słucha w tym miejscu w USB, LSB, CW lub FM przez LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX z karty dźwiękowej, pliku lub SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, także bez VIS), galeria z telemetrią, TX przez kartę dźwiękową, Pluto lub HackRF w SSB; podczas nadawania widać bieżącą linię (SSTV) lub pakiet (SSDV).",
+    h_cw="CW", cw="Dekoder CW i CW TX z Pluto, HackRF lub LMX2595: podczas nadawania tekst jest pokazywany na żywo (wysłane znaki na żółto, bieżący na czerwono z kodem Morse'a).",
+    h_inst="Instalacja", inst="Windows 10/11: pobierz `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozpakuj i uruchom `Pd4Pdx_Desktop.bat`; sterowniki przez `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Licencja", lic="Na bazie **ESP32-DATV v0.1.1 autorstwa SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zob. `LICENSE`); części zewnętrzne zachowują swoje licencje (zob. README po angielsku). Tylko do użytku krótkofalarskiego, w granicach Twojej licencji.")
+L["cs"] = dict(
+    intro="Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/11 a Linux**) ve stylu Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 s deskami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** nebo **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).",
+    b_nb="**Úzké pásmo**: SSTV RX/TX, SSDV přes RTTY, dekodér CW, CW TX (LMX2595, Pluto, HackRF), obrázky HSmodem, **přijímač SDR QO-100 NB** (SSB / CW).",
+    b_sat="**Družice**: přelety a Doppler 49 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel D, Combi-Track), **MONITOR SDR** sledující signál, program **SSTV AUTO**.",
+    b_lang="Rozhraní ve **12 jazycích** (Nastavení → Jazyk).",
+    ver="Verze", full="Úplná dokumentace je v [anglickém README](README.md).",
+    h_sat="Družice", sat="Seznam s hledáním a filtry podle provozu a pásma, AZ/EL nyní a další AOS pro váš lokátor; pro zvolenou družici poloha, Doppler, další přelety a vysílače s downlinkem opraveným o Doppler. *Aktualizovat elementy a vysílače* stáhne elementy CelesTrak a vysílače SatNOGS.",
+    h_mon="MONITOR SDR", mon="Dvojklik na vysílač: přijímač se naladí na downlink s Dopplerem a správným demodulátorem (FM, USB, LSB, CW). **Sledovat signál** drží nejsilnější signál v okně ±6 kHz (FM) nebo ±3 kHz (SSB/CW). Kliknutím do spektra přeladíte, kolečkem jemně dolaďujete.",
+    h_rot="Rotátor", rot="Prosistel D (Wi-Fi nebo USB, jen azimut) nebo Combi-Track (AZ + EL): GOTO, STOP a SLEDOVÁNÍ zvolené družice, 5 minut předem natočeno na azimut AOS. Do řídicí jednotky jdou jen dotazy, GOTO a STOP.",
+    h_auto="SSTV AUTO", auto="Sám přijímá další družici se SSTV (Doppler, rotátor podle volby), přejde na další, když SSTV neslyší, a ukládá obrázky do galerie.",
+    h_nb="Přijímač SDR QO-100 NB", nb="Kliknutím do spektra NB posloucháte na tom místě v USB, LSB, CW nebo FM přes LNB.",
+    h_sstv="SSTV · SSDV", sstv="RX ze zvukové karty, souboru nebo SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, i bez VIS), galerie s telemetrií, TX zvukovou kartou, Pluto nebo HackRF v SSB; při vysílání se zobrazuje aktuální řádek (SSTV) nebo paket (SSDV).",
+    h_cw="CW", cw="Dekodér CW a CW TX s Pluto, HackRF nebo LMX2595: během vysílání se text zobrazuje živě (odeslané znaky žlutě, aktuální červeně s Morseovým kódem).",
+    h_inst="Instalace", inst="Windows 10/11: stáhněte `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozbalte a spusťte `Pd4Pdx_Desktop.bat`; ovladače přes `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Licence", lic="Založeno na **ESP32-DATV v0.1.1 od SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, viz `LICENSE`); části třetích stran mají vlastní licence (viz anglické README). Pouze pro radioamatérský provoz v mezích vaší licence.")
+L["ru"] = dict(
+    intro="Любительская станция DATV и узкополосных видов связи для ПК (**Windows 10/11 и Linux**) в стиле Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
+    b_tx="**DATV TX** DVB-S / DVB-S2 с платами **ESP32-C3 / S3 / C5**, **ADALM-Pluto** или **HackRF One**.",
+    b_rx="**DATV RX** DVB-S2 с **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** или **HackRF One** (спектр QO-100 WB, щелчок для настройки).",
+    b_nb="**Узкая полоса**: SSTV RX/TX, SSDV по RTTY, декодер CW, CW TX (LMX2595, Pluto, HackRF), изображения HSmodem, **SDR-приёмник QO-100 NB** (SSB / CW).",
+    b_sat="**Спутники**: пролёты и Доплер 49 спутников, их передатчики (SatNOGS DB), **поворотное устройство** (Prosistel D, Combi-Track), **MONITOR SDR** со слежением за сигналом, программа **SSTV AUTO**.",
+    b_lang="Интерфейс на **12 языках** (Настройки → Язык).",
+    ver="Версия", full="Полная документация — в [README на английском](README.md).",
+    h_sat="Спутники", sat="Список с поиском и фильтрами по виду связи и диапазону, текущие AZ/EL и ближайший AOS для вашего локатора; для выбранного спутника — положение, Доплер, ближайшие пролёты и передатчики с downlink с поправкой на Доплер. *Обновить элементы и передатчики* загружает элементы CelesTrak и передатчики SatNOGS.",
+    h_mon="MONITOR SDR", mon="Двойной щелчок по передатчику: приёмник встаёт на downlink с учётом Доплера и с нужным демодулятором (FM, USB, LSB, CW). **Следить за сигналом** удерживает самый сильный сигнал в окне ±6 кГц (FM) или ±3 кГц (SSB/CW). Щелчок по спектру — перестройка, колесо — точная настройка.",
+    h_rot="Поворотное устройство", rot="Prosistel D (Wi-Fi или USB, только азимут) или Combi-Track (AZ + EL): GOTO, СТОП и СЛЕЖЕНИЕ за выбранным спутником с предварительной установкой на азимут AOS за 5 минут. Контроллеру отправляются только запросы положения, GOTO и СТОП.",
+    h_auto="SSTV AUTO", auto="Сам принимает следующий спутник с SSTV (Доплер, поворотка по желанию), переходит к следующему, если SSTV не слышно, и сохраняет изображения в галерею.",
+    h_nb="SDR-приёмник QO-100 NB", nb="Щелчок по спектру NB — прослушивание в этом месте в USB, LSB, CW или FM через LNB.",
+    h_sstv="SSTV · SSDV", sstv="Приём со звуковой карты, из файла или с SDR (Martin, Scottie, Robot, PD; VIS до 0 дБ, также без VIS), галерея с телеметрией, передача через звуковую карту, Pluto или HackRF в SSB; во время передачи видна текущая строка (SSTV) или пакет (SSDV).",
+    h_cw="CW", cw="Декодер CW и CW TX с Pluto, HackRF или LMX2595: во время передачи текст показывается в реальном времени (переданные знаки жёлтым, текущий красным с кодом Морзе).",
+    h_inst="Установка", inst="Windows 10/11: скачайте `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` со страницы *Releases*, распакуйте и запустите `Pd4Pdx_Desktop.bat`; драйверы — `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_lic="Лицензия", lic="Основано на **ESP32-DATV v0.1.1 от SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, см. `LICENSE`); сторонние компоненты сохраняют свои лицензии (см. английский README). Только для любительской радиосвязи в рамках вашей лицензии.")
+L["ja"] = dict(
+    intro="PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/11 と Linux**）。Pd4Pdx（Portsdown 4 - IZ7PDX Edition）のスタイルです。",
+    b_tx="**DATV TX** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** ボード、**ADALM-Pluto**、**HackRF One**。",
+    b_rx="**DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。",
+    b_nb="**狭帯域**：SSTV 送受信、RTTY による SSDV、CW デコーダ、CW 送信（LMX2595、Pluto、HackRF）、HSmodem 画像、**QO-100 NB SDR 受信機**（SSB / CW）。",
+    b_sat="**衛星**：49 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **MONITOR SDR**、**SSTV AUTO** プログラム。",
+    b_lang="インターフェースは **12 言語**（設定 → 言語）。",
+    ver="バージョン", full="完全なドキュメントは[英語の README](README.md) にあります。",
+    h_sat="衛星", sat="検索とモード・バンドのフィルター付き一覧、あなたのロケーターでの現在の AZ/EL と次の AOS。選んだ衛星の位置、ドップラー、次のパス、ドップラー補正済みダウンリンク付きの送信機。*軌道要素と送信機を更新* で CelesTrak の軌道要素と SatNOGS の送信機を取得します。",
+    h_mon="MONITOR SDR", mon="送信機をダブルクリックすると、受信機がドップラー補正と適切な復調（FM、USB、LSB、CW）でダウンリンクに同調します。**信号追従** は予測周波数の ±6 kHz（FM）または ±3 kHz（SSB/CW）内の最も強い信号を保持します。スペクトラムをクリックで再同調、ホイールで微調整。",
+    h_rot="ローテーター", rot="Prosistel D（Wi-Fi または USB、方位のみ）または Combi-Track（AZ + EL）：選んだ衛星の GOTO、STOP、追尾。AOS の 5 分前に AOS 方位へ事前移動します。コントローラーには位置の読み取り、GOTO、STOP のみを送ります。",
+    h_auto="SSTV AUTO", auto="次の SSTV 衛星を自動で受信し（ドップラー、必要ならローテーター）、SSTV が聞こえなければ次の衛星へ移り、画像をギャラリーに保存します。",
+    h_nb="QO-100 NB SDR 受信機", nb="NB スペクトラムをクリックすると、LNB 経由でその場所を USB、LSB、CW、FM で受信します。",
+    h_sstv="SSTV · SSDV", sstv="サウンドカード、ファイル、SDR から受信（Martin、Scottie、Robot、PD。VIS は 0 dB まで、VIS なしでも可）、テレメトリ付きギャラリー、サウンドカード・Pluto・HackRF（SSB）で送信。送信中は送出中のライン（SSTV）またはパケット（SSDV）を表示します。",
+    h_cw="CW", cw="CW デコーダと Pluto、HackRF、LMX2595 による CW 送信。送信中はテキストをリアルタイム表示します（送信済みの文字は黄色、送出中の文字は赤でモールス符号付き）。",
+    h_inst="インストール", inst="Windows 10/11：*Releases* から `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` をダウンロードして展開し、`Pd4Pdx_Desktop.bat` を実行。ドライバーは `Installa_driver.bat`。Linux：`bash install_linux.sh`。",
+    h_lic="ライセンス", lic="**SP8ESA の ESP32-DATV v0.1.1** に基づいています（PolyForm Noncommercial 1.0.0、Required Notice: Copyright (c) 2026 SP8ESA、`LICENSE` を参照）。第三者のコンポーネントはそれぞれのライセンスに従います（英語の README を参照）。アマチュア無線の用途に限り、免許の範囲内でご使用ください。")
+L["zh"] = dict(
+    intro="面向 PC 的业余无线电 DATV 与窄带电台（**Windows 10/11 和 Linux**），采用 Pd4Pdx（Portsdown 4 - IZ7PDX Edition）风格。",
+    b_tx="**DATV 发射** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** 板卡、**ADALM-Pluto** 或 **HackRF One**。",
+    b_rx="**DATV 接收** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP** 或 **HackRF One**（QO-100 宽带频谱，点击即可调谐）。",
+    b_nb="**窄带**：SSTV 收发、基于 RTTY 的 SSDV、CW 解码、CW 发射（LMX2595、Pluto、HackRF）、HSmodem 图像、**QO-100 窄带 SDR 接收机**（SSB / CW）。",
+    b_sat="**卫星**：49 颗卫星的过境与多普勒、其发射机列表（SatNOGS DB）、**天线转台**（Prosistel D、Combi-Track）、跟踪信号的 **MONITOR SDR**、**SSTV AUTO** 程序。",
+    b_lang="界面支持 **12 种语言**（设置 → 语言）。",
+    ver="版本", full="完整文档见[英文 README](README.md)。",
+    h_sat="卫星", sat="带搜索及模式、频段筛选的列表，按您的网格坐标显示当前方位/仰角和下次 AOS；所选卫星的位置、多普勒、下次过境以及已做多普勒校正的下行发射机。*更新轨道根数与发射机* 会下载 CelesTrak 轨道根数和 SatNOGS 发射机。",
+    h_mon="MONITOR SDR", mon="双击某个发射机：接收机按多普勒校正并用合适的解调方式（FM、USB、LSB、CW）调到下行频率。**跟踪信号** 在预测频率 ±6 kHz（FM）或 ±3 kHz（SSB/CW）范围内锁定最强信号。点击频谱重新调谐，滚轮微调。",
+    h_rot="天线转台", rot="Prosistel D（Wi-Fi 或 USB，仅方位）或 Combi-Track（方位 + 仰角）：对所选卫星执行 GOTO、STOP 和跟踪，并提前 5 分钟转到 AOS 方位。发送给控制器的只有位置查询、GOTO 和 STOP。",
+    h_auto="SSTV AUTO", auto="自动接收下一颗 SSTV 卫星（多普勒，可选转台），若听不到 SSTV 则切换到下一颗，并把图像存入图库。",
+    h_nb="QO-100 窄带 SDR 接收机", nb="点击窄带频谱即可通过 LNB 在该处以 USB、LSB、CW 或 FM 收听。",
+    h_sstv="SSTV · SSDV", sstv="从声卡、文件或 SDR 接收（Martin、Scottie、Robot、PD；VIS 低至 0 dB，也可无 VIS），带遥测的图库，通过声卡、Pluto 或 HackRF（SSB）发射；发送时显示正在发出的行（SSTV）或数据包（SSDV）。",
+    h_cw="CW", cw="CW 解码器以及使用 Pluto、HackRF 或 LMX2595 的 CW 发射：发射过程中实时显示文字（已发字符为黄色，当前字符为红色并附莫尔斯码）。",
+    h_inst="安装", inst="Windows 10/11：从 *Releases* 下载 `Pd4Pdx_Desktop-vX.Y.Z-win64.zip`，解压后运行 `Pd4Pdx_Desktop.bat`；驱动用 `Installa_driver.bat` 安装。Linux：`bash install_linux.sh`。",
+    h_lic="许可", lic="基于 **SP8ESA 的 ESP32-DATV v0.1.1**（PolyForm Noncommercial 1.0.0，Required Notice: Copyright (c) 2026 SP8ESA，见 `LICENSE`）；第三方组件保留各自的许可（见英文 README）。仅限业余无线电用途，并须在您的执照范围内使用。")
+
+
+def bar(code):
+    out = []
+    for c, name, fn in NAMES:
+        out.append(name if c == code else f"[{name}]({fn})")
+    return "*" + " · ".join(out) + "*"
+
+
+def page(code):
+    t = L[code]
+    return f"""# Pd4Pdx Desktop by IZ7PDX
+
+{bar(code)}
+
+![Pd4Pdx Desktop](docs/img/main_en.png)
+
+{t['intro']}
+
+- {t['b_tx']}
+- {t['b_rx']}
+- {t['b_nb']}
+- {t['b_sat']}
+- {t['b_lang']}
+
+{t['ver']} **{VERSION}** · {t['full']}
+
+## {t['h_sat']}
+
+![Satellites](docs/img/satellites.png)
+
+{t['sat']}
+
+### {t['h_mon']}
+
+![MONITOR SDR](docs/img/monitor_sdr.png)
+
+{t['mon']}
+
+### {t['h_rot']}
+
+{t['rot']}
+
+### {t['h_auto']}
+
+![SSTV AUTO](docs/img/sstv_auto.png)
+
+{t['auto']}
+
+## {t['h_nb']}
+
+![QO-100 NB](docs/img/nb_sdr.png)
+
+{t['nb']}
+
+## {t['h_sstv']}
+
+| RX | TX | Gallery |
+|---|---|---|
+| ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
+
+{t['sstv']}
+
+## {t['h_cw']}
+
+![CW TX](docs/img/cw_tx.png)
+
+{t['cw']}
+
+## {t['h_inst']}
+
+{t['inst']}
+
+## {t['h_lic']}
+
+{t['lic']}
+"""
+
+
+if __name__ == "__main__":
+    for code, _name, fn in NAMES[1:]:
+        with open(os.path.join(ROOT, fn), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(page(code))
+        print("written", fn)

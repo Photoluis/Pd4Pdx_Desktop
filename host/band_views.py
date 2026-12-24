@@ -7,17 +7,20 @@ BOARD_BANDS = {
     "esp32s3": ((2300., 2450.),),
     "esp32c5": ((2300., 2450.), (5650., 5850.)),
     "pluto": ((430., 440.), (1240., 1300.), (2300., 2450.), (5650., 5850.)),
+    "hackrf": ((430., 440.), (1240., 1300.), (2300., 2450.), (5650., 5850.)),
 }
 BOARD_LABELS = {"esp32c3": "ESP32-C3 (SP8ESA firmware)", "esp32s3": "ESP32-S3 (ESP32_PDX_DATV firmware)",
-                "esp32c5": "ESP32-C5 (13 + 6 cm)", "pluto": "ADALM-Pluto (RX and TX)"}
+                "esp32c5": "ESP32-C5 (13 + 6 cm)", "pluto": "ADALM-Pluto (RX and TX)",
+                "hackrf": "HackRF One (TX, 1-6000 MHz)"}
 # modulations each firmware supports
 BOARD_MODS = {"esp32c3": ("qpsk", "8psk", "16apsk", "32apsk"), "esp32s3": ("qpsk",), "esp32c5": ("qpsk",),
-              "pluto": ("qpsk", "8psk", "16apsk", "32apsk")}
+              "pluto": ("qpsk", "8psk", "16apsk", "32apsk"), "hackrf": ("qpsk", "8psk", "16apsk", "32apsk")}
 # symbol rates offered in the SR list [kS/s]; the C5 modulator runs at 40 MS/s with 25..500 kS (66..333 proven on air)
 BOARD_RATES = {"esp32c3": (33, 66, 125, 250, 333, 500, 1000), "esp32s3": (33, 66, 125, 250, 333, 500, 1000),
-               "esp32c5": (66, 100, 125, 250, 333, 500), "pluto": (25, 33, 66, 125, 250, 333, 500, 1000, 1500, 2000)}
+               "esp32c5": (66, 100, 125, 250, 333, 500), "pluto": (25, 33, 66, 125, 250, 333, 500, 1000, 1500, 2000),
+               "hackrf": (25, 33, 66, 125, 250, 333, 500, 1000, 1500, 2000)}
 BOARD_SR_LIMITS = {"esp32c3": (2000, 1000000), "esp32s3": (10000, 1000000), "esp32c5": (25000, 500000),
-                   "pluto": (25000, 2000000)}
+                   "pluto": (25000, 2000000), "hackrf": (25000, 2000000)}
 
 # ESP32-C5 station outputs (firmware_c5/station_seq.c): antenna switch and a 5-relay sequencer, kept on the board
 STATION_OUTPUTS = ("PTT IN", "PTT OUT", "PREAMP 1", "PREAMP 2", "EXTRA")

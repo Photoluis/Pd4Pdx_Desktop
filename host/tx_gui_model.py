@@ -79,6 +79,9 @@ class Settings:
     port: str = ""
     pluto: str = ""                       # ADALM-Pluto URI: TX with the Pluto instead of the ESP32
     pluto_gain: float = -20.0             # Pluto TX attenuation [dB]
+    hackrf: str = ""                      # 'hackrf' (or file:PATH): TX with a HackRF One instead of the ESP32
+    hackrf_gain: float = -20.0            # HackRF level [dB] below the maximum (0 .. -47, TX VGA)
+    hackrf_amp: bool = False              # HackRF RF amplifier (~+11 dB)
     source: str = "film"
     film: str = str(Path(DEMO_FILM).resolve())
     ts: str = ""
@@ -121,7 +124,11 @@ class Settings:
             args += ["--apsk-pl", self.apsk_pl]
         if self.encoder != "x264":
             args += ["--encoder", self.encoder]
-        if self.pluto:
+        if self.hackrf:
+            args += ["--hackrf", self.hackrf, "--hackrf-gain", f"{float(self.hackrf_gain):g}"]
+            if self.hackrf_amp:
+                args.append("--hackrf-amp")
+        elif self.pluto:
             args += ["--pluto", self.pluto, "--pluto-gain", f"{float(self.pluto_gain):g}"]
         elif self.port:
             args += ["--port", self.port]

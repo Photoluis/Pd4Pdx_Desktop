@@ -113,7 +113,7 @@ class BandplanWidget(QtWidgets.QWidget):
             p.setPen(QtGui.QColor("#ffd21f"))
             p.setFont(QtGui.QFont("Sans Serif", 10, QtGui.QFont.Bold))
             p.drawText(QtCore.QRectF(20, 44, self.width() - 40, 96), QtCore.Qt.AlignCenter,
-                       T("Narrow signals only (CW, SSB, FT8, SSTV… in a future version): DATV is not allowed in the NB transponder"))
+                       T("Narrow signals only: DATV is not allowed in the NB transponder · click the RX spectrum to listen (SSB/CW)"))
         if not supported:
             p.fillRect(QtCore.QRectF(20, 44, self.width() - 40, 96), QtGui.QColor(0, 0, 0, 120))
             p.setPen(QtGui.QColor("#ffd21f"))

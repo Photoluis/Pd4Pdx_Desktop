@@ -1,4 +1,4 @@
-"""HackRF One (Great Scott Gadgets): presence on the USB and narrow-mode TX (CW, later SSTV/SSDV).
+"""HackRF One (Great Scott Gadgets): presence on the USB, narrow-mode TX (CW, SSTV, SSDV) and DATV TX (HackrfTx).
 
 The device is driven by a helper process (hackrf_pipe.py) that gets interleaved int8 IQ on its stdin: libhackrf runs
 outside the GUI. Range 1-6000 MHz; TX gain = IF VGA 0..47 dB + RF amplifier (~+11 dB, off by default).
@@ -127,3 +127,89 @@ class HackrfSender(threading.Thread):
         self.join(timeout=5)
         if self.proc is not None and self.proc.poll() is None:
             self.proc.kill()
+
+
+class HackrfTx:
+    """DVB-S/S2 IQ to the HackRF, same interface as pluto.PlutoTx (used by pluto.transmit for tx_dvbs.py --hackrf).
+    write(complex samples) blocks at the pace of the DAC (back-pressure of the helper's stdin); uri 'file:PATH' =
+    complex64 IQ to a file, no RF. Level: gain_db 0 .. -47 dB below the maximum (TX VGA), + RF amp if `amp`.
+    The level is set at the start (the helper has no live control): set_gain only records it.
+    The HackRF has a carrier leak at the LO, here in the middle of the DATV channel (as any zero-IF transmitter)."""
+    NAME = "HACKRF"
+    PEAK = 127 / 1.5                          # shaper peaks 1.02 (integer sps) .. 1.43 (FracShaper, 1000 kS): no clipping
+
+    def __init__(self, freq_hz, rate, gain_db=-20.0, uri="hackrf", amp=False, log=print):
+        self.rate, self.file, self.proc = rate, None, None
+        self.block = 1 << 16
+        self.pending = np.zeros(0, np.complex64)
+        self.sent = 0
+        self.gain_db = max(-float(VGA_MAX), min(0.0, float(gain_db)))
+        self.error = ""
+        if not RANGE_MHZ[0] * 1e6 <= freq_hz <= RANGE_MHZ[1] * 1e6:
+            raise ValueError(f"HackRF: {freq_hz / 1e6:.3f} MHz outside 1..6000 MHz")
+        if uri.startswith("file:"):
+            self.file = open(uri[5:], "wb")
+            return
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        self.proc = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "hackrf_pipe.py"), str(int(freq_hz)),
+                                      str(int(rate)), str(gain_split(self.gain_db)), "1" if amp else "0"],
+                                     stdin=subprocess.PIPE, stderr=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                     creationflags=flags)
+        self.log = log
+
+        def status():
+            for raw in self.proc.stderr:
+                line = raw.decode(errors="replace").strip()
+                if line.startswith("ERR"):
+                    self.error = self.error or line[4:]
+                elif line.startswith(("OK", "UNDERRUN")):
+                    self.log("  HackRF " + line.lower() if line.startswith("UNDERRUN") else "  HackRF " + line[3:])
+        threading.Thread(target=status, daemon=True).start()
+
+    def set_gain(self, gain_db):
+        self.gain_db = max(-float(VGA_MAX), min(0.0, float(gain_db)))
+        return self.gain_db
+
+    def foreign_change(self):
+        """Why the TX cannot go on (helper error or ended), None = all well."""
+        if self.proc is None:
+            return None
+        if self.error:
+            return self.error
+        if self.proc.poll() is not None:
+            return "HackRF helper ended"
+        return None
+
+    def write(self, x):
+        self.pending = np.concatenate([self.pending, x]) if len(self.pending) else x
+        while len(self.pending) >= self.block:
+            blk, self.pending = self.pending[:self.block], self.pending[self.block:]
+            if self.file:
+                self.file.write(blk.astype(np.complex64).tobytes())
+            else:
+                v = np.empty(2 * len(blk), np.float32)
+                v[0::2], v[1::2] = blk.real * self.PEAK, blk.imag * self.PEAK
+                try:
+                    self.proc.stdin.write(np.clip(np.round(v), -127, 127).astype(np.int8).tobytes())
+                except (OSError, ValueError):
+                    self.error = self.error or "HackRF helper closed the stream"
+                    return
+            self.sent += len(blk)
+
+    def close(self):
+        """End: the helper sends what is queued, switches the RF amp off and closes the HackRF."""
+        if self.file:
+            self.file.close()
+            self.file = None
+            return
+        if self.proc is None:
+            return
+        try:
+            self.proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            self.proc.wait(timeout=4)
+        except Exception:
+            self.proc.kill()
+        self.proc = None

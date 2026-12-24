@@ -34,7 +34,7 @@ import theme
 import win_job
 import boards
 from audio_meter import AudioMeter
-from rx_band import RxBandWidget, PanoramaSweep, PlutoSweep, SdrplayWide, SimSweep, DL_OFFSET
+from rx_band import RxBandWidget, PanoramaSweep, PlutoSweep, SdrplayWide, HackrfWide, SimSweep, DL_OFFSET
 import batc_wb
 import i18n
 from i18n import T
@@ -48,7 +48,7 @@ ZOOM_CHOICES = (100, 110, 125, 150, 175, 200, 225, 250)
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.24.1"
+EDITION_VERSION = "0.26.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -417,6 +417,9 @@ class MainWindow(W.QMainWindow):
         tools.addSeparator()
         tools.addAction(T("SSTV (RX · TX · gallery)") + "…", self.open_sstv)
         tools.addAction(T("HSmodem (DJ0ABR) · NB pictures") + "…", self.open_hsmodem)
+        tools.addSeparator()
+        tools.addAction(T("Satellites (tracking · rotator · MONITOR SDR · SSTV AUTO)") + "…", self.open_sats)
+        tools.addAction(T("QO-100 NB SDR receiver (SSB · CW)") + "…", lambda: self.listen_nb(10489.750))
         heading = W.QHBoxLayout()
         self.logo = W.QLabel()              # the Pd4Pdx logo with DESKTOP in place of EDITION (tools/make_logo.py)
         logo = QtGui.QPixmap(str(Path(__file__).with_name("pd4pdx_logo.png")))
@@ -439,22 +442,18 @@ class MainWindow(W.QMainWindow):
         self.board_keys = W.QButtonGroup(self)
         self.board_keys.setExclusive(True)
         for key in BOARD_LABELS:
-            b = DeviceTile(key, "PLUTO" if key == "pluto" else key.replace("esp32", "").upper(), "tx")
+            b = DeviceTile(key, {"pluto": "PLUTO", "hackrf": "HACKRF"}.get(key, key.replace("esp32", "").upper()), "tx")
             b.setToolTip(T(BOARD_LABELS[key]))
             b.clicked.connect(lambda _=False, k=key: self.set_board(k))
             self.board_keys.addButton(b)
             heading.addWidget(b)
             b.board = key
-        # v0.24.0: HackRF One = narrow-mode TX (CW now): not a DATV board, a click opens CW TX with the HackRF
-        self.hackrf_tile = DeviceTile("hackrf", "HACKRF", "tx")
-        self.hackrf_tile.setCheckable(False)
-        self.hackrf_tile.clicked.connect(self.open_cw_hackrf)
-        heading.addWidget(self.hackrf_tile)
+        # v0.25.0: the HackRF One is a DATV TX board like the Pluto (tx_dvbs.py --hackrf); CW/SSTV from the Tools menu
         heading.addSpacing(16)
         heading.addWidget(SideLabel("RX", RX_COLOR))
         self.rx_keys = W.QButtonGroup(self)
         self.rx_keys.setExclusive(True)
-        for key, name in (("rtl", "RTL"), ("pluto", "PLUTO"), ("sdrplay", "SDRplay"), ("sim", "SIM")):
+        for key, name in (("rtl", "RTL"), ("pluto", "PLUTO"), ("sdrplay", "SDRplay"), ("hackrf", "HACKRF"), ("sim", "SIM")):
             b = DeviceTile(key, name, "rx")
             b.clicked.connect(lambda _=False, k=key: self.choose_rx(k))
             self.rx_keys.addButton(b)
@@ -792,10 +791,12 @@ class MainWindow(W.QMainWindow):
         self.sweep_timer.setInterval(200)
         self.sweep_timer.timeout.connect(self.poll_sweep)
         self.rx_band.tune_requested.connect(self.rx_tune)
+        self.rx_band.nb_listen.connect(self.listen_nb)
         self.rx_band.scan_toggled.connect(self.toggle_scan)
         self.rx_band.link.setChecked(str(self.store.value("rx_link", "false")).lower() == "true" if self.store else False)
         self.rx_band.link_toggled.connect(lambda on: self.store and self.store.setValue("rx_link", on))
         self.rx_panel.before_start = self.stop_scan_if_same
+        self.rx_panel.busy_check = self.hackrf_busy
         # spectrum hand-over rules (10/12): PLAY back after the RX signal ends, Pluto TX = own downlink only
         self.pan_resume, self.pan_tx_parked = False, False
         # BATC online spectrum (v0.15.0): internet probe in a thread, fallback to the local receiver for 60 s
@@ -863,7 +864,18 @@ class MainWindow(W.QMainWindow):
             values["pluto"] = self.pluto_uri()
             values["pluto_gain"] = self.pluto_attenuation()
             values["port"] = ""
+        elif getattr(self, "board", "") == "hackrf":         # TX with the HackRF One (tx_dvbs.py --hackrf)
+            values["hackrf"] = "hackrf"
+            values["hackrf_gain"] = self.hackrf_level()
+            values["hackrf_amp"] = self.store is not None and str(self.store.value("hackrf_amp", "false")).lower() == "true"
+            values["port"] = ""
         return Settings(**values)
+
+    def hackrf_level(self):
+        """HackRF TX level below the maximum = base level of the Settings + the Level slider (0 .. -47 dB, TX VGA)."""
+        base = float(self.store.value("hackrf_tx_gain", -20.0)) if self.store else -20.0
+        level = self.widgets["level_db"].value() if hasattr(self, "widgets") and "level_db" in self.widgets else 0.0
+        return max(-47.0, min(0.0, base + level))
 
     def pluto_attenuation(self):
         """Pluto TX attenuation = base level of the Settings + the Level slider (12/12: the slider moves the Pluto too)."""
@@ -876,6 +888,8 @@ class MainWindow(W.QMainWindow):
             return
         if getattr(self, "board", "") == "pluto":
             text = T("attenuation") + f" {self.pluto_attenuation():.1f} dB"
+        elif getattr(self, "board", "") == "hackrf":
+            text = "HackRF " + f"{self.hackrf_level():.0f} dB"
         else:
             text = T("Level") + f" {self.widgets['level_db'].value():+.1f} dB"
         self.preview.spectrum.level_text = text
@@ -1026,6 +1040,12 @@ class MainWindow(W.QMainWindow):
                                         None if str(gain) == "auto" else float(gain), self.pluto_uri(), **rng)
                 if park is not None:
                     self.sweep.park(park[0])              # own downlink only, the rest at the noise floor
+            elif source == "hackrf":
+                st = self.store
+                self.sweep = HackrfWide(float(st.value("lnb_lo", 9750.0)) if st else 9750.0,
+                                        int(float(st.value("hackrf_lna", 24))) if st else 24,
+                                        int(float(st.value("hackrf_vga", 20))) if st else 20,
+                                        bool(st) and str(st.value("hackrf_rx_amp", "false")).lower() == "true", **rng)
             elif source == "sdrplay":
                 gain = self.store.value("sdrplay_gain", "auto") if self.store else "auto"
                 self.sweep = SdrplayWide(float(self.store.value("lnb_lo", 9750.0)) if self.store else 9750.0,
@@ -1058,7 +1078,7 @@ class MainWindow(W.QMainWindow):
         key, rx = self.pan_key(), self.rx_panel.source.currentData()
         wb = not (hasattr(self, "rx_band") and self.rx_band.nb())
         if key == "auto":
-            if rx in ("rtl", "pluto") and wb and self.batc_ok and time.time() >= self.batc_down_until:
+            if rx in ("rtl", "pluto", "hackrf") and wb and self.batc_ok and time.time() >= self.batc_down_until:
                 return "batc"
             return rx
         if key == "batc" and not wb:
@@ -1075,6 +1095,15 @@ class MainWindow(W.QMainWindow):
         def run():
             self.batc_ok = batc_wb.reachable()
         threading.Thread(target=run, daemon=True).start()
+
+    HACKRF_HALF_DUPLEX = "HackRF One: half duplex, it is transmitting (PTT STOP first)"
+
+    def hackrf_busy(self, key):
+        """The HackRF cannot receive while it transmits DATV (one RF path, half duplex)."""
+        if key == "hackrf" and getattr(self, "board", "") == "hackrf" and \
+                self.controller.state in ("starting", "running"):
+            return T(self.HACKRF_HALF_DUPLEX)
+        return ""
 
     def stop_scan_if_same(self):
         """Before an RX START: the sweep stops only if it uses the same receiver (the panorama then turns grey as
@@ -1182,7 +1211,7 @@ class MainWindow(W.QMainWindow):
 
     def sync_band_source(self, *_):
         key = self.rx_panel.source.currentData()
-        self.rx_band.set_live_source({"rtl": "RTL", "pluto": "Pluto", "sim": "SIM", "sdrplay": "SDRplay"}.get(key, str(key)))
+        self.rx_band.set_live_source({"rtl": "RTL", "pluto": "Pluto", "sim": "SIM", "sdrplay": "SDRplay", "hackrf": "HackRF"}.get(key, str(key)))
 
     def poll_sweep(self):
         sw = self.sweep
@@ -1468,6 +1497,7 @@ class MainWindow(W.QMainWindow):
         import cw_window
         if getattr(self, "cw_win", None) is None:
             self.cw_win = cw_window.CwWindow(self.store, qrz=self.qrz)
+            i18n.translate_tree(self.cw_win)                 # v0.26.0: 12 languages
             self.cw_win.resize(900, 420)
         self.cw_win.show()
         self.cw_win.raise_()
@@ -1483,6 +1513,7 @@ class MainWindow(W.QMainWindow):
         import cw_rx_window
         if getattr(self, "cw_rx_win", None) is None:
             self.cw_rx_win = cw_rx_window.CwRxWindow(self.store)
+            i18n.translate_tree(self.cw_rx_win)                 # v0.26.0: 12 languages
             self.cw_rx_win.resize(900, 420)
         self.cw_rx_win.show()
         self.cw_rx_win.raise_()
@@ -1491,9 +1522,28 @@ class MainWindow(W.QMainWindow):
         import sstv_window
         if getattr(self, "sstv_win", None) is None:
             self.sstv_win = sstv_window.SstvWindow(self.store, getattr(self, "sounds", None))
+            i18n.translate_tree(self.sstv_win)                 # v0.26.0: 12 languages
             self.sstv_win.resize(1400, 860)
         self.sstv_win.show()
         self.sstv_win.raise_()
+
+    def open_sats(self):
+        import sat_window
+        if getattr(self, "sat_win", None) is None:
+            self.sat_win = sat_window.SatWindow(self.store, getattr(self, "sounds", None), self.sstv_for_auto)
+            self.sat_win.resize(1500, 900)
+        self.sat_win.show()
+        self.sat_win.raise_()
+        return self.sat_win
+
+    def sstv_for_auto(self):
+        self.open_sstv()
+        return self.sstv_win
+
+    def listen_nb(self, dl_mhz):
+        """QO-100 NB: the SDR receiver of the Satellites window (MONITOR SDR) in USB on dl_mhz, LO of the LNB."""
+        w = self.open_sats()
+        w.listen(dl_mhz, "USB", "QO-100 NB", float(self.store.value("lnb_lo", 9750.0)) if self.store else 9750.0)
 
     def open_hsmodem(self):
         import hsmodem_window
@@ -1552,7 +1602,7 @@ class MainWindow(W.QMainWindow):
             lay.addRow(line)
 
         for key, title in (("general", T("General")), ("tx", T("Transmission (TX)")), ("rx", T("Reception (RX)")),
-                           ("rtl", "RTL-SDR"), ("pluto", "ADALM-Pluto"), ("sdrplay", "SDRplay RSP"),
+                           ("rtl", "RTL-SDR"), ("pluto", "ADALM-Pluto"), ("hackrf", "HackRF One"), ("sdrplay", "SDRplay RSP"),
                            ("lmx", "LMX2595 (USBDAALBFER)"), ("sounds", T("Sounds"))):
             page(key, title)
         nav.currentRowChanged.connect(stack.setCurrentIndex)
@@ -1564,8 +1614,8 @@ class MainWindow(W.QMainWindow):
         section(P["sdrplay"], "RSPdx")
         section(P["sounds"], T("System sounds"))
         lang = W.QComboBox()
-        lang.addItem("Italiano", "it")
-        lang.addItem("English", "en")
+        for code, name in i18n.LANGUAGES:            # v0.26.0: 12 languages
+            lang.addItem(name, code)
         lang.setCurrentIndex(lang.findData(i18n.LANG))
         zoom = W.QComboBox()
         current_zoom = int(store.value("zoom", 100))
@@ -1621,7 +1671,8 @@ class MainWindow(W.QMainWindow):
         pan = W.QComboBox()
         for key, label in (("auto", T("Automatic (SDRplay wide, else BATC online, else the RX)")),
                            ("rx", T("Same as the RX")), ("batc", T("BATC online (internet)")), ("rtl", "RTL-SDR"),
-                           ("pluto", "ADALM-Pluto"), ("sdrplay", "SDRplay (10 MS/s)"), ("sim", T("Simulation"))):
+                           ("pluto", "ADALM-Pluto"), ("sdrplay", "SDRplay (10 MS/s)"), ("hackrf", "HackRF (10 MS/s)"),
+                           ("sim", T("Simulation"))):
             pan.addItem(label, key)
         pan.setCurrentIndex(max(0, pan.findData(str(store.value("pan_source", "auto")))))
         pan.setToolTip(T("With the same receiver the spectrum stops while the RX decodes (one tuner); with a second "
@@ -1679,6 +1730,42 @@ class MainWindow(W.QMainWindow):
         prg.setCurrentIndex(max(0, prg.findData(str(store.value("pluto_rx_gain", "auto")))))
         prg.currentIndexChanged.connect(lambda _i: store.setValue("pluto_rx_gain", prg.currentData()))
         P["pluto"].addRow(T("RX gain"), prg)
+        section(P["hackrf"], T("Reception (RX)"))
+        hlna = W.QComboBox()
+        for v in range(0, 41, 8):
+            hlna.addItem(f"{v} dB", v)
+        hlna.setCurrentIndex(max(0, hlna.findData(int(float(store.value("hackrf_lna", 24))))))
+        hlna.currentIndexChanged.connect(lambda _i: store.setValue("hackrf_lna", hlna.currentData()))
+        P["hackrf"].addRow(T("LNA gain"), hlna)
+        hvga = W.QSpinBox()
+        hvga.setRange(0, 62)
+        hvga.setSingleStep(2)
+        hvga.setSuffix(" dB")
+        hvga.setValue(int(float(store.value("hackrf_vga", 20))))
+        hvga.valueChanged.connect(lambda v: store.setValue("hackrf_vga", v))
+        P["hackrf"].addRow(T("VGA gain"), hvga)
+        hramp = W.QCheckBox(T("RX preamplifier (~+11 dB): only for weak signals, never with a strong LNB output"))
+        hramp.setChecked(str(store.value("hackrf_rx_amp", "false")).lower() == "true")
+        hramp.toggled.connect(lambda on: store.setValue("hackrf_rx_amp", "true" if on else "false"))
+        P["hackrf"].addRow(T("RF amp"), hramp)
+        section(P["hackrf"], T("Transmission (TX)"))
+        htg = W.QDoubleSpinBox()
+        htg.setRange(-47.0, 0.0)
+        htg.setSingleStep(1.0)
+        htg.setDecimals(0)
+        htg.setSuffix(" dB")
+        htg.setValue(float(store.value("hackrf_tx_gain", -20.0)))
+        htg.setToolTip(T("HackRF TX level below the maximum (TX VGA 0..47 dB); the Level slider of the TX adds to it"))
+        htg.valueChanged.connect(lambda v: store.setValue("hackrf_tx_gain", v))
+        P["hackrf"].addRow(T("TX level"), htg)
+        hamp = W.QCheckBox(T("RF amplifier (~+11 dB): only with an attenuator or a matched load on the output"))
+        hamp.setChecked(str(store.value("hackrf_amp", "false")).lower() == "true")
+        hamp.toggled.connect(lambda on: store.setValue("hackrf_amp", "true" if on else "false"))
+        P["hackrf"].addRow(T("RF amp"), hamp)
+        hnote = W.QLabel(T("DATV TX 1-6000 MHz, 25-2000 kS, 2.4 MS/s; the level is applied at PTT (no live change). "
+                           "The HackRF has a carrier leak at the centre of the DATV channel."))
+        hnote.setWordWrap(True)
+        P["hackrf"].addRow(hnote)
         section(P["pluto"], T("Transmission (TX)"))
         ptg = W.QDoubleSpinBox()
         ptg.setRange(-89.75, 0.0)
@@ -1925,6 +2012,8 @@ class MainWindow(W.QMainWindow):
         """COM port of the selected board, or None when it is not connected (or not yet identified)."""
         if self.board == "pluto":
             return self.pluto_uri() if getattr(self, "pluto_found", None) else None
+        if self.board == "hackrf":
+            return "hackrf" if getattr(self, "hackrf_found", False) else None
         p = boards.port_of(self.ports, self.board)
         return p.device if p else None
 
@@ -1942,15 +2031,16 @@ class MainWindow(W.QMainWindow):
         if not force and sig == getattr(self, "_ports_sig", None):
             return
         self._ports_sig, self.ports = sig, ports
-        if hasattr(self, "hackrf_tile"):
-            import hackrf
-            hk = rxp.get("hackrf")
-            lib = hackrf.library_found()
-            self.hackrf_tile.set_state(("CW" if lib else T("driver?")) if hk else "—", absent=False,
-                                       tip="HackRF One — " + T("CW TX (Tools menu), 1-6000 MHz") + " — " +
-                                       (T("connected") if hk else T("not connected")) +
-                                       ("" if lib else " · libhackrf: sdr/hackrf"))
+        import hackrf
+        hk, hk_lib = bool(rxp.get("hackrf")), hackrf.library_found()
+        self.hackrf_found = hk and hk_lib
         for b in self.board_keys.buttons():
+            if b.board == "hackrf":
+                b.set_state(("✓" if hk_lib else T("driver?")) if hk else "—", absent=not self.hackrf_found,
+                            tip=T("TX with") + " " + T(BOARD_LABELS["hackrf"]) + " — DATV · " +
+                            T("CW and SSTV from the Tools menu") + " — " +
+                            (T("connected") if hk else T("not connected")) + ("" if hk_lib else " · libhackrf: sdr/hackrf"))
+                continue
             if b.board == "pluto":
                 b.set_state("✓" if found else "—", absent=not found,
                             tip=T("TX with") + " " + T(BOARD_LABELS["pluto"]) + " — " +
@@ -1970,6 +2060,8 @@ class MainWindow(W.QMainWindow):
                       T(BOARD_LABELS["pluto"]) + " — " + T("it can receive while it transmits (full duplex)")),
             "sdrplay": (("✓" if sdrplay_ok else T("API?")) if rxp.get("sdrplay") else "—",
                         not sdrplay_ok, "SDRplay RSP — " + (T("through the SDRplay API 3.x") if sdrplay_ok else T(__import__("rx_iq").SDRPLAY_NEEDS_API))),
+            "hackrf": (("✓" if hk_lib else T("driver?")) if hk else "—", not self.hackrf_found,
+                       "HackRF One — " + T("receiver 1-6000 MHz, through the LNB (LNB LO in Settings)")),
             "sim": ("—", False, T("Simulation DVB-S2 (no RF)")),
         }
         for b in self.rx_keys.buttons():
@@ -2131,6 +2223,9 @@ class MainWindow(W.QMainWindow):
             self.update_choices()                                         # SR list of the board
 
     def check_board(self, settings):
+        if self.board == "hackrf" and ((self.rx_panel.running() and self.rx_panel.source.currentData() == "hackrf")
+                                       or (self.sweep is not None and getattr(self, "sweep_source", "") == "hackrf")):
+            raise ValueError(T("HackRF One: half duplex, it is receiving (RX STOP / spectrum STOP first)"))
         port = self.board_port()
         if port is None:
             raise ValueError(T(BOARD_LABELS[self.board]) + ": " + T("not connected or not identified (🔌 menu)"))
@@ -2464,7 +2559,8 @@ def main():
         except (OSError, AttributeError):
             pass
     store = QtCore.QSettings("SP8ESA", "ESP32-DATV")
-    system_lang = "it" if QtCore.QLocale.system().name().startswith("it") else "en"
+    system_lang = QtCore.QLocale.system().name()[:2]
+    system_lang = system_lang if system_lang in dict(i18n.LANGUAGES) else "en"
     i18n.set_language(str(store.value("lang", system_lang)))
     try:
         zoom = int(store.value("zoom", 100))

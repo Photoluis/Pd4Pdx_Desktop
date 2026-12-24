@@ -391,14 +391,18 @@ def read_level(path, last_mtime):
 
 
 def transmit(src, enc, mod, fec, sr, freq_mhz, gain_db, uri, seconds=0, stop_file=None, log=print, level_file=None,
-             spectrum=None):
-    """TX loop of tx_dvbs.py --pluto: TS -> encoder -> symbols -> RRC -> Pluto (or file).
-    level_file: written by the GUI when the Level slider moves on air -> new TX attenuation at once (12/12)."""
+             spectrum=None, make_tx=None):
+    """TX loop of tx_dvbs.py --pluto / --hackrf: TS -> encoder -> symbols -> RRC -> Pluto or HackRF (or file).
+    level_file: written by the GUI when the Level slider moves on air -> new TX attenuation at once (12/12).
+    make_tx(freq_hz, rate, gain_db): another transmitter with the PlutoTx interface (hackrf.HackrfTx)."""
     rate = tx_rate(sr)
     sps = rate / sr
     shaper = Shaper(int(round(sps))) if abs(sps - round(sps)) < 1e-9 else FracShaper(sr, rate)
-    tx = PlutoTx(freq_mhz * 1e6, rate, gain_db, uri)
-    log(f"PLUTO TX {freq_mhz:.6f} MHz, {sr} Bd x {sps:g} = {rate / 1e6:.3f} MS/s, attenuation {gain_db:g} dB"
+    tx = make_tx(freq_mhz * 1e6, rate, gain_db) if make_tx else PlutoTx(freq_mhz * 1e6, rate, gain_db, uri)
+    name = getattr(tx, "NAME", "PLUTO")
+    to_file = tx.file is not None
+    log(f"{name} TX {freq_mhz:.6f} MHz, {sr} Bd x {sps:g} = {rate / 1e6:.3f} MS/s, "
+        + (f"level {gain_db:g} dB" if make_tx else f"attenuation {gain_db:g} dB")
         + (f", IQ to {uri[5:]} (no RF)" if tx.file else f", {uri}"))
     t0 = t_rep = t_chk = t_lvl = time.time()
     lvl_mtime = os.path.getmtime(level_file) if level_file and os.path.exists(level_file) else None
@@ -408,12 +412,16 @@ def transmit(src, enc, mod, fec, sr, freq_mhz, gain_db, uri, seconds=0, stop_fil
                 t_lvl = time.time()
                 db, lvl_mtime = read_level(level_file, lvl_mtime)
                 if db is not None:
-                    log(f"  PLUTO level {tx.set_gain(db):.2f} dB (live)")
+                    log(f"  {name} level {tx.set_gain(db):.2f} dB (live)" if not make_tx else
+                        f"  {name} level {tx.set_gain(db):.2f} dB at the next PTT (no live control)")
                     if spectrum is not None:
                         spectrum.set_level(tx.gain_db)
             if time.time() - t_chk > 1.0:
                 t_chk = time.time()
                 why = tx.foreign_change()
+                if why and make_tx:
+                    log(f"{name} TX STOPPED: {why}")
+                    break
                 if why:
                     log("PLUTO TX STOPPED: another program changed the Pluto (" + why + "). The Pluto has one clock "
                         "for RX and TX: do not receive with another program on the same Pluto while transmitting.")
@@ -431,11 +439,12 @@ def transmit(src, enc, mod, fec, sr, freq_mhz, gain_db, uri, seconds=0, stop_fil
             if spectrum is not None:
                 spectrum.feed_iq(iq, rate)                                # the very samples of the DAC
             if time.time() - t_rep > 2:
-                log(f"  PLUTO {tx.sent / rate:.1f} s sent, TS packets: {src.pkts} from the source, {src.nulls} null")
+                log(f"  {name} {tx.sent / rate:.1f} s sent, TS packets: {src.pkts} from the source, {src.nulls} null")
                 t_rep = time.time()
     finally:
         tx.close()
-        log("PLUTO TX END (LO off, attenuation -89.75 dB)" if not tx.file else "PLUTO IQ file closed")
+        log(f"{name} IQ file closed" if to_file else
+            "HACKRF TX END (RF amp off, device closed)" if make_tx else "PLUTO TX END (LO off, attenuation -89.75 dB)")
     return rate
 
 

@@ -1,0 +1,357 @@
+#en	de	fr	es	pt	nl	pl	cs	ru	ja	zh
+On	Ein	Marche	Encendido	Ligado	Aan	Wł.	Zap.	Вкл	オン	开
+in	in	dans	en	em	over	za	za	через	後	后
+no	nein	non	no	não	nee	nie	ne	нет	いいえ	否
+yes	ja	oui	sí	sim	ja	tak	ano	да	はい	是
+Key	Taste	Touche	Tecla	Tecla	Toets	Klawisz	Klávesa	Клавиша	キー	按键
+LOW	NIEDRIG	BAS	BAJO	BAIXO	LAAG	NISKI	NÍZKÁ	НИЗК.	低	低
+Log	Protokoll	Journal	Registro	Registo	Logboek	Dziennik	Záznam	Журнал	ログ	日志
+Mod	Mod.	Mod.	Mod.	Mod.	Mod.	Mod.	Mod.	Мод.	変調	调制
+New	Neu	Nouveau	Nuevo	Novo	Nieuw	Nowy	Nový	Новый	新規	新建
+end	Ende	fin	fin	fim	einde	koniec	konec	конец	終了	结束
+off	aus	arrêt	apagado	desligado	uit	wył.	vyp.	выкл	オフ	关
+top	oben	haut	arriba	cima	boven	góra	nahoře	верх	上	上
+API?	API?	API ?	¿API?	API?	API?	API?	API?	API?	API?	API?
+Auto	Auto	Auto	Auto	Auto	Auto	Auto	Auto	Авто	自動	自动
+BELL	GLOCKE	CLOCHE	CAMPANA	SINO	BEL	DZWONEK	ZVONEK	ЗВОНОК	ベル	铃声
+Dark	Dunkel	Sombre	Oscuro	Escuro	Donker	Ciemny	Tmavý	Тёмная	ダーク	深色
+Dial	Skala	Cadran	Dial	Dial	Afstemming	Skala	Stupnice	Шкала	ダイヤル	刻度
+Gain	Verstärkung	Gain	Ganancia	Ganho	Versterking	Wzmocnienie	Zisk	Усиление	ゲイン	增益
+Look	Aussehen	Apparence	Aspecto	Aspeto	Uiterlijk	Wygląd	Vzhled	Вид	外観	外观
+Mode	Betriebsart	Mode	Modo	Modo	Modus	Tryb	Režim	Режим	モード	模式
+NONE	KEINE	AUCUN	NINGUNO	NENHUM	GEEN	BRAK	ŽÁDNÝ	НЕТ	なし	无
+Name	Name	Nom	Nombre	Nome	Naam	Nazwa	Název	Имя	名前	名称
+Play	Abspielen	Lire	Reproducir	Reproduzir	Afspelen	Odtwórz	Přehrát	Воспроизвести	再生	播放
+Port	Port	Port	Puerto	Porta	Poort	Port	Port	Порт	ポート	端口
+Save	Speichern	Enregistrer	Guardar	Guardar	Opslaan	Zapisz	Uložit	Сохранить	保存	保存
+Size	Größe	Taille	Tamaño	Tamanho	Grootte	Rozmiar	Velikost	Размер	サイズ	尺寸
+Stop	Stopp	Arrêt	Parar	Parar	Stop	Stop	Stop	Стоп	停止	停止
+TEST	TEST	TEST	PRUEBA	TESTE	TEST	TEST	TEST	ТЕСТ	テスト	测试
+Test	Testbild	Mire	Carta de ajuste	Padrão de teste	Testbeeld	Plansza	Monoskop	Тест	テスト	测试
+Type	Typ	Type	Tipo	Tipo	Type	Typ	Typ	Тип	種類	类型
+Used	Belegt	Occupé	En uso	Em uso	Bezet	Zajęty	Obsazeno	Занят	使用中	占用
+User	Benutzer	Utilisateur	Usuario	Utilizador	Gebruiker	Użytkownik	Uživatel	Пользователь	ユーザー	用户
+View	Ansicht	Affichage	Ver	Ver	Beeld	Widok	Zobrazit	Вид	表示	视图
+Zoom	Zoom	Zoom	Zoom	Zoom	Zoom	Powiększenie	Zvětšení	Масштаб	ズーム	缩放
+line	Zeile	ligne	línea	linha	lijn	linia	řádek	строка	ライン	行
+pass	Überflug	passage	pase	passagem	overgang	przelot	přelet	пролёт	パス	过境
+sync	Sync	sync	sincronía	sincronismo	sync	synchr.	synchr.	синхр.	同期	同步
+ALARM	ALARM	ALARME	ALARMA	ALARME	ALARM	ALARM	ALARM	ТРЕВОГА	警報	警报
+Audio	Audio	Audio	Audio	Áudio	Audio	Audio	Zvuk	Звук	音声	音频
+Board	Platine	Carte	Placa	Placa	Bord	Płytka	Deska	Плата	ボード	板卡
+Check	Prüfen	Vérifier	Comprobar	Verificar	Controleren	Sprawdź	Ověřit	Проверить	確認	检查
+Close	Schließen	Fermer	Cerrar	Fechar	Sluiten	Zamknij	Zavřít	Закрыть	閉じる	关闭
+ERROR	FEHLER	ERREUR	ERROR	ERRO	FOUT	BŁĄD	CHYBA	ОШИБКА	エラー	错误
+Frame	Rahmen	Trame	Trama	Trama	Frame	Ramka	Rámec	Кадр	フレーム	帧
+Level	Pegel	Niveau	Nivel	Nível	Niveau	Poziom	Úroveň	Уровень	レベル	电平
+Light	Hell	Clair	Claro	Claro	Licht	Jasny	Světlý	Светлая	ライト	浅色
+Lines	Zeilen	Lignes	Líneas	Linhas	Lijnen	Linie	Řádky	Строки	ライン	行数
+Modes	Betriebsarten	Modes	Modos	Modos	Modi	Tryby	Režimy	Режимы	モード	模式
+Saved	Gespeichert	Enregistré	Guardado	Guardado	Opgeslagen	Zapisano	Uloženo	Сохранено	保存済み	已保存
+Setup	Einrichtung	Réglages	Configuración	Configuração	Instellen	Ustawienia	Nastavení	Настройка	設定	设置
+Short	Kurz	Courte	Corta	Curta	Kort	Krótka	Krátký	Короткий	ショート	短
+Start	Start	Démarrer	Iniciar	Iniciar	Start	Start	Start	Пуск	開始	开始
+TX on	TX ein	TX actif	TX activa	TX ligado	TX aan	TX wł.	TX zap.	TX вкл	TX オン	发射开
+Theme	Design	Thème	Tema	Tema	Thema	Motyw	Motiv	Тема	テーマ	主题
+Tools	Werkzeuge	Outils	Herramientas	Ferramentas	Extra	Narzędzia	Nástroje	Инструменты	ツール	工具
+audio	Audio	audio	audio	áudio	audio	audio	zvuk	звук	音声	音频
+black	schwarz	noir	negro	preto	zwart	czarny	černá	чёрный	黒	黑
+bytes	Bytes	octets	bytes	bytes	bytes	bajty	bajty	байт	バイト	字节
+clock	Takt	horloge	reloj	relógio	klok	zegar	hodiny	такт	クロック	时钟
+first	zuerst	d'abord	primero	primeiro	eerst	najpierw	nejprve	сначала	最初	首先
+level	Pegel	niveau	nivel	nível	niveau	poziom	úroveň	уровень	レベル	电平
+lines	Zeilen	lignes	líneas	linhas	lijnen	linie	řádky	строки	ライン	行
+no RF	kein HF	pas de RF	sin RF	sem RF	geen RF	bez RF	bez VF	без ВЧ	RFなし	无射频
+saved	gespeichert	enregistré	guardado	guardado	opgeslagen	zapisano	uloženo	сохранено	保存済み	已保存
+video	Video	vidéo	vídeo	vídeo	video	wideo	video	видео	映像	视频
+white	weiß	blanc	blanco	branco	wit	biały	bílá	белый	白	白
+Beacon	Bake	Balise	Baliza	Baliza	Baken	Radiolatarnia	Maják	Маяк	ビーコン	信标
+Browse	Durchsuchen	Parcourir	Examinar	Procurar	Bladeren	Przeglądaj	Procházet	Обзор	参照	浏览
+Camera	Kamera	Caméra	Cámara	Câmara	Camera	Kamera	Kamera	Камера	カメラ	摄像头
+Custom	Benutzerdefiniert	Personnalisé	Personalizado	Personalizado	Aangepast	Własne	Vlastní	Своя	カスタム	自定义
+DOUBLE	DOPPELT	DOUBLE	DOBLE	DUPLO	DUBBEL	PODWÓJNY	DVOJITÝ	ДВОЙНОЙ	ダブル	双音
+Delete	Löschen	Supprimer	Eliminar	Eliminar	Verwijderen	Usuń	Smazat	Удалить	削除	删除
+Device	Gerät	Périphérique	Dispositivo	Dispositivo	Apparaat	Urządzenie	Zařízení	Устройство	デバイス	设备
+Format	Format	Format	Formato	Formato	Formaat	Format	Formát	Формат	形式	格式
+Listen	Hören	Écouter	Escuchar	Ouvir	Luisteren	Słuchaj	Poslech	Слушать	受信音	收听
+Max EL	Max. EL	EL max	EL máx.	EL máx.	Max. EL	Maks. EL	Max. EL	Макс. EL	最大EL	最大仰角
+Normal	Normal	Normale	Normal	Normal	Normaal	Normalna	Normální	Обычный	通常	正常
+On air	Auf Sendung	En émission	En el aire	No ar	In de lucht	Na antenie	Ve vysílání	В эфире	送信中	发射中
+Output	Ausgang	Sortie	Salida	Saída	Uitgang	Wyjście	Výstup	Выход	出力	输出
+Pilots	Piloten	Pilotes	Pilotos	Pilotos	Piloten	Piloty	Piloty	Пилоты	パイロット	导频
+Player	Player	Lecteur	Reproductor	Leitor	Speler	Odtwarzacz	Přehrávač	Плеер	プレーヤー	播放器
+RF amp	HF-Verst.	Ampli RF	Amp. RF	Amp. RF	RF-versterker	Wzm. RF	VF zesil.	ВЧ усил.	RFアンプ	射频放大
+Search	Suchen	Rechercher	Buscar	Procurar	Zoeken	Szukaj	Hledat	Поиск	検索	搜索
+Signal	Signal	Signal	Señal	Sinal	Signaal	Sygnał	Signál	Сигнал	信号	信号
+Sounds	Töne	Sons	Sonidos	Sons	Geluiden	Dźwięki	Zvuky	Звуки	サウンド	声音
+Source	Quelle	Source	Fuente	Fonte	Bron	Źródło	Zdroj	Источник	ソース	信号源
+Stream	Stream	Flux	Flujo	Fluxo	Stream	Strumień	Stream	Поток	ストリーム	码流
+TX off	TX aus	TX arrêté	TX apagada	TX desligado	TX uit	TX wył.	TX vyp.	TX выкл	TX オフ	发射关
+Text 1	Text 1	Texte 1	Texto 1	Texto 1	Tekst 1	Tekst 1	Text 1	Текст 1	テキスト1	文字1
+Text 2	Text 2	Texte 2	Texto 2	Texto 2	Tekst 2	Tekst 2	Text 2	Текст 2	テキスト2	文字2
+Time s	Zeit s	Durée s	Tiempo s	Tempo s	Tijd s	Czas s	Čas s	Время с	時間 s	时间 s
+Volume	Lautstärke	Volume	Volumen	Volume	Volume	Głośność	Hlasitost	Громкость	音量	音量
+WHOOSH	RAUSCHEN	SOUFFLE	SOPLO	SOPRO	RUIS	SZUM	ŠUM	ШУМ	シュッ	嗖声
+absent	fehlt	absent	ausente	ausente	afwezig	brak	chybí	нет	なし	缺失
+bottom	unten	bas	abajo	baixo	onder	dół	dole	низ	下	下
+packet	Paket	paquet	paquete	pacote	pakket	pakiet	paket	пакет	パケット	数据包
+window	Fenster	fenêtre	ventana	janela	venster	okno	okno	окно	ウィンドウ	窗口
+Address	Adresse	Adresse	Dirección	Endereço	Adres	Adres	Adresa	Адрес	アドレス	地址
+Antenna	Antenne	Antenne	Antena	Antena	Antenne	Antena	Anténa	Антенна	アンテナ	天线
+CONNECT	VERBINDEN	CONNECTER	CONECTAR	LIGAR	VERBINDEN	POŁĄCZ	PŘIPOJIT	ПОДКЛЮЧИТЬ	接続	连接
+Cam FPS	Kamera-FPS	FPS caméra	FPS cámara	FPS câmara	Camera-FPS	FPS kamery	FPS kamery	FPS камеры	カメラFPS	摄像头帧率
+Carrier	Träger	Porteuse	Portadora	Portadora	Draaggolf	Nośna	Nosná	Несущая	キャリア	载波
+Digital	Digital	Numérique	Digital	Digital	Digitaal	Cyfrowe	Digitální	Цифровые	デジタル	数字
+Encoder	Encoder	Encodeur	Codificador	Codificador	Encoder	Koder	Kodér	Кодер	エンコーダ	编码器
+GALLERY	GALERIE	GALERIE	GALERÍA	GALERIA	GALERIJ	GALERIA	GALERIE	ГАЛЕРЕЯ	ギャラリー	图库
+General	Allgemein	Général	General	Geral	Algemeen	Ogólne	Obecné	Общие	一般	常规
+IQ file	IQ-Datei	Fichier IQ	Archivo IQ	Ficheiro IQ	IQ-bestand	Plik IQ	Soubor IQ	Файл IQ	IQファイル	IQ文件
+Locator	Locator	Locator	Localizador	Locator	Locator	Lokator	Lokátor	Локатор	ロケーター	网格坐标
+Null TS	Leerer TS	TS vide	TS vacío	TS vazio	Lege TS	Pusty TS	Prázdný TS	Пустой TS	空のTS	空TS
+Picture	Bild	Image	Imagen	Imagem	Beeld	Obraz	Obrázek	Изображение	画像	图像
+ROTATOR	ROTOR	ROTATOR	ROTOR	ROTOR	ROTOR	ROTATOR	ROTÁTOR	ПОВОРОТКА	ローテーター	转台
+RX STOP	RX STOPP	RX ARRÊT	RX PARAR	RX PARAR	RX STOP	RX STOP	RX STOP	RX СТОП	RX 停止	接收停止
+RX gain	RX-Verst.	Gain RX	Ganancia RX	Ganho RX	RX-versterking	Wzmocn. RX	Zisk RX	Усиление RX	RXゲイン	接收增益
+RX lock	RX-Sync	Verrouillage RX	Enganche RX	Sincronismo RX	RX-lock	Synchr. RX	Zámek RX	Захват RX	RXロック	接收锁定
+RX with	RX mit	RX avec	RX con	RX com	RX met	RX z	RX s	RX с	RX 使用	接收使用
+Refresh	Aktualisieren	Actualiser	Actualizar	Atualizar	Vernieuwen	Odśwież	Obnovit	Обновить	更新	刷新
+Reverse	Umgekehrt	Inversé	Invertido	Invertido	Omgekeerd	Odwrócony	Obrácený	Инверсия	反転	反向
+Rotator	Rotor	Rotator	Rotor	Rotor	Rotor	Rotator	Rotátor	Поворотка	ローテーター	转台
+Silence	Stille	Silence	Silencio	Silêncio	Stilte	Cisza	Ticho	Тишина	無音	静音
+Station	Station	Station	Estación	Estação	Station	Stacja	Stanice	Станция	局	电台
+Stopped	Angehalten	Arrêté	Parado	Parado	Gestopt	Zatrzymany	Zastaveno	Остановлен	停止中	已停止
+TS copy	TS-Kopie	Copie TS	Copia TS	Cópia TS	TS-kopie	Kopia TS	Kopie TS	Копия TS	TSコピー	TS副本
+TS file	TS-Datei	Fichier TS	Archivo TS	Ficheiro TS	TS-bestand	Plik TS	Soubor TS	Файл TS	TSファイル	TS文件
+TX with	TX mit	TX avec	TX con	TX com	TX met	TX z	TX s	TX с	TX 使用	发射使用
+WAITING	WARTEN	ATTENTE	ESPERA	ESPERA	WACHTEN	OCZEKIWANIE	ČEKÁNÍ	ОЖИДАНИЕ	待機	等待
+also TX	auch TX	aussi TX	también TX	também TX	ook TX	też TX	i TX	и TX	TXも	同时发射
+dropped	verworfen	perdus	descartados	descartados	verloren	odrzucone	zahozeno	отброшено	破棄	丢弃
+in view	sichtbar	visible	visible	visível	in zicht	widoczny	viditelný	виден	可視	可见
+minimum	Minimum	minimum	mínimo	mínimo	minimum	minimum	minimum	минимум	最小	最小
+missing	fehlend	manquants	faltan	em falta	ontbrekend	brakujące	chybí	нет	不足	缺失
+no data	keine Daten	pas de données	sin datos	sem dados	geen gegevens	brak danych	žádná data	нет данных	データなし	无数据
+packets	Pakete	paquets	paquetes	pacotes	pakketten	pakiety	pakety	пакеты	パケット	数据包
+stopped	angehalten	arrêté	parado	parado	gestopt	zatrzymany	zastaveno	остановлен	停止	已停止
+Cal file	Kalibrierdatei	Fichier d'étalonnage	Archivo de calibración	Ficheiro de calibração	Kalibratiebestand	Plik kalibracji	Kalibrační soubor	Файл калибровки	校正ファイル	校准文件
+Cameras…	Kameras…	Caméras…	Cámaras…	Câmaras…	Camera's…	Kamery…	Kamery…	Камеры…	カメラ…	摄像头…
+Duration	Dauer	Durée	Duración	Duração	Duur	Czas	Trvání	Длительность	時間	时长
+LNA gain	LNA-Verst.	Gain LNA	Ganancia LNA	Ganho LNA	LNA-versterking	Wzmocn. LNA	Zisk LNA	Усиление LNA	LNAゲイン	LNA增益
+Language	Sprache	Langue	Idioma	Idioma	Taal	Język	Jazyk	Язык	言語	语言
+Password	Passwort	Mot de passe	Contraseña	Palavra-passe	Wachtwoord	Hasło	Heslo	Пароль	パスワード	密码
+Pictures	Bilder	Images	Imágenes	Imagens	Beelden	Obrazy	Obrázky	Изображения	画像	图像
+Position	Position	Position	Posición	Posição	Positie	Pozycja	Poloha	Положение	位置	位置
+RX START	RX START	RX DÉMARRER	RX INICIAR	RX INICIAR	RX START	RX START	RX START	RX ПУСК	RX 開始	接收开始
+Receiver	Empfänger	Récepteur	Receptor	Recetor	Ontvanger	Odbiornik	Přijímač	Приёмник	受信機	接收机
+Save log	Protokoll speichern	Enregistrer le journal	Guardar registro	Guardar registo	Logboek opslaan	Zapisz dziennik	Uložit záznam	Сохранить журнал	ログ保存	保存日志
+Settings	Einstellungen	Paramètres	Ajustes	Definições	Instellingen	Ustawienia	Nastavení	Настройки	設定	设置
+Spectrum	Spektrum	Spectre	Espectro	Espetro	Spectrum	Widmo	Spektrum	Спектр	スペクトラム	频谱
+TS limit	TS-Grenze	Limite TS	Límite TS	Limite TS	TS-limiet	Limit TS	Limit TS	Предел TS	TS上限	TS上限
+TX board	TX-Platine	Carte TX	Placa TX	Placa TX	TX-bord	Płytka TX	Deska TX	Плата TX	TXボード	发射板
+TX level	TX-Pegel	Niveau TX	Nivel TX	Nível TX	TX-niveau	Poziom TX	Úroveň TX	Уровень TX	TXレベル	发射电平
+Texts at	Texte	Textes	Textos	Textos	Teksten	Teksty	Texty	Текст	文字位置	文字位置
+USB port	USB-Port	Port USB	Puerto USB	Porta USB	USB-poort	Port USB	Port USB	Порт USB	USBポート	USB端口
+VGA gain	VGA-Verst.	Gain VGA	Ganancia VGA	Ganho VGA	VGA-versterking	Wzmocn. VGA	Zisk VGA	Усиление VGA	VGAゲイン	VGA增益
+Width px	Breite px	Largeur px	Ancho px	Largura px	Breedte px	Szerokość px	Šířka px	Ширина px	幅 px	宽度 px
+bad stop	falsches Stopp	mauvais stop	parada errónea	paragem errada	foute stop	zły stop	chybný stop	ошибка стопа	ストップ異常	停止位错误
+complete	vollständig	complet	completo	completo	compleet	kompletny	kompletní	полностью	完了	完整
+elements	Bahnelemente	éléments	elementos	elementos	elementen	elementy	elementy	элементы	軌道要素	轨道根数
+on in RX	ein bei RX	actif en RX	activo en RX	ligado em RX	aan bij RX	wł. przy RX	zap. při RX	вкл при RX	RX時オン	接收时开
+pictures	Bilder	images	imágenes	imagens	beelden	obrazy	obrázky	изображения	画像	图像
+All bands	Alle Bänder	Toutes bandes	Todas las bandas	Todas as bandas	Alle banden	Wszystkie pasma	Všechna pásma	Все диапазоны	全バンド	全部频段
+All modes	Alle Betriebsarten	Tous modes	Todos los modos	Todos os modos	Alle modi	Wszystkie tryby	Všechny režimy	Все режимы	全モード	全部模式
+Beacon CW	CW-Bake	Balise CW	Baliza CW	Baliza CW	CW-baken	Latarnia CW	Maják CW	Маяк CW	CWビーコン	CW信标
+Clear log	Protokoll leeren	Effacer le journal	Borrar registro	Limpar registo	Logboek wissen	Wyczyść dziennik	Vymazat záznam	Очистить журнал	ログ消去	清除日志
+Interface	Oberfläche	Interface	Interfaz	Interface	Interface	Interfejs	Rozhraní	Интерфейс	インターフェース	界面
+LISTENING	HÖREN	ÉCOUTE	ESCUCHANDO	A OUVIR	LUISTEREN	NASŁUCH	POSLECH	ПРОСЛУШИВАНИЕ	受信待ち	收听中
+LNA state	LNA-Stufe	État LNA	Estado LNA	Estado LNA	LNA-stand	Stan LNA	Stav LNA	Ступень LNA	LNA状態	LNA状态
+NO SIGNAL	KEIN SIGNAL	PAS DE SIGNAL	SIN SEÑAL	SEM SINAL	GEEN SIGNAAL	BRAK SYGNAŁU	ŽÁDNÝ SIGNÁL	НЕТ СИГНАЛА	信号なし	无信号
+PA enable	PA freigeben	Activer PA	Activar PA	Ativar PA	PA inschakelen	Włącz PA	Povolit PA	Включить PA	PA有効	启用功放
+RECEIVING	EMPFANG	RÉCEPTION	RECIBIENDO	A RECEBER	ONTVANGEN	ODBIÓR	PŘÍJEM	ПРИЁМ	受信中	接收中
+RF output	HF-Ausgang	Sortie RF	Salida RF	Saída RF	RF-uitgang	Wyjście RF	Výstup VF	ВЧ выход	RF出力	射频输出
+Reference	Referenz	Référence	Referencia	Referência	Referentie	Wzorzec	Reference	Опорная	基準	参考
+Satellite	Satellit	Satellite	Satélite	Satélite	Satelliet	Satelita	Družice	Спутник	衛星	卫星
+Scanning…	Abtasten…	Balayage…	Explorando…	A varrer…	Scannen…	Skanowanie…	Skenování…	Сканирование…	スキャン中…	扫描中…
+Starting…	Starte…	Démarrage…	Iniciando…	A iniciar…	Starten…	Uruchamianie…	Spouštění…	Запуск…	起動中…	启动中…
+Stop test	Test stoppen	Arrêter le test	Parar prueba	Parar teste	Test stoppen	Zatrzymaj test	Zastavit test	Остановить тест	テスト停止	停止测试
+Stopping…	Stoppe…	Arrêt…	Parando…	A parar…	Stoppen…	Zatrzymywanie…	Zastavování…	Остановка…	停止中…	停止中…
+TEST main	TEST Haupt	TEST principal	PRUEBA principal	TESTE principal	TEST hoofd	TEST główny	TEST hlavní	ТЕСТ основной	テスト メイン	测试 主码流
+Test card	Testbild	Mire	Carta de ajuste	Padrão de teste	Testbeeld	Plansza	Monoskop	Испытательная таблица	テストパターン	测试卡
+VIS found	VIS gefunden	VIS trouvé	VIS encontrado	VIS encontrado	VIS gevonden	Znaleziono VIS	VIS nalezen	VIS найден	VIS検出	检测到VIS
+WAV file…	WAV-Datei…	Fichier WAV…	Archivo WAV…	Ficheiro WAV…	WAV-bestand…	Plik WAV…	Soubor WAV…	Файл WAV…	WAVファイル…	WAV文件…
+connected	verbunden	connecté	conectado	ligado	verbonden	połączony	připojeno	подключено	接続済み	已连接
+follow ON	Folgen EIN	suivi MARCHE	seguir SÍ	seguir LIGADO	volgen AAN	śledzenie WŁ.	sledování ZAP	слежение ВКЛ	追従 オン	跟踪 开
+not found	nicht gefunden	introuvable	no encontrado	não encontrado	niet gevonden	nie znaleziono	nenalezeno	не найдено	見つかりません	未找到
+searching	suche	recherche	buscando	a procurar	zoeken	szukanie	hledání	поиск	探索中	搜索中
+too short	zu kurz	trop court	demasiado corto	demasiado curto	te kort	za krótki	příliš krátký	слишком коротко	短すぎ	太短
+updating…	aktualisiere…	mise à jour…	actualizando…	a atualizar…	bijwerken…	aktualizacja…	aktualizace…	обновление…	更新中…	更新中…
+0 = direct	0 = direkt	0 = direct	0 = directo	0 = direto	0 = direct	0 = bezpośrednio	0 = přímo	0 = напрямую	0 = 直接	0 = 直接
+Audio file	Audiodatei	Fichier audio	Archivo de audio	Ficheiro de áudio	Audiobestand	Plik audio	Zvukový soubor	Аудиофайл	音声ファイル	音频文件
+Connection	Verbindung	Connexion	Conexión	Ligação	Verbinding	Połączenie	Připojení	Подключение	接続	连接
+DISCONNECT	TRENNEN	DÉCONNECTER	DESCONECTAR	DESLIGAR	VERBREKEN	ROZŁĄCZ	ODPOJIT	ОТКЛЮЧИТЬ	切断	断开
+Full speed	Volle Geschwindigkeit	Pleine vitesse	Velocidad máxima	Velocidade máxima	Volle snelheid	Pełna prędkość	Plná rychlost	Полная скорость	最高速	全速
+Minimum EL	Minimale EL	EL minimale	EL mínima	EL mínima	Minimale EL	Minimalna EL	Minimální EL	Мин. EL	最小EL	最小仰角
+Outer ring	Außenring	Anneau extérieur	Anillo exterior	Anel exterior	Buitenring	Pierścień zewn.	Vnější kruh	Внешнее кольцо	外側リング	外环
+RX monitor	RX-Monitor	Moniteur RX	Monitor RX	Monitor RX	RX-monitor	Monitor RX	Monitor RX	Монитор RX	RXモニター	接收监视
+RX stopped	RX angehalten	RX arrêté	RX parada	RX parada	RX gestopt	RX zatrzymany	RX zastaven	RX остановлен	RX停止	接收已停止
+SATELLITES	SATELLITEN	SATELLITES	SATÉLITES	SATÉLITES	SATELLIETEN	SATELITY	DRUŽICE	СПУТНИКИ	衛星	卫星
+Satellites	Satelliten	Satellites	Satélites	Satélites	Satellieten	Satelity	Družice	Спутники	衛星	卫星
+Simulation	Simulation	Simulation	Simulación	Simulação	Simulatie	Symulacja	Simulace	Симуляция	シミュレーション	模拟
+Started by	Gestartet von	Lancé par	Iniciado por	Iniciado por	Gestart door	Uruchomione przez	Spuštěno	Запущено	起動元	启动者
+Until Stop	Bis Stopp	Jusqu'à l'arrêt	Hasta parar	Até parar	Tot stop	Do zatrzymania	Do zastavení	До остановки	停止まで	直到停止
+Video file	Videodatei	Fichier vidéo	Archivo de vídeo	Ficheiro de vídeo	Videobestand	Plik wideo	Videosoubor	Видеофайл	動画ファイル	视频文件
+follow OFF	Folgen AUS	suivi ARRÊT	seguir NO	seguir DESLIGADO	volgen UIT	śledzenie WYŁ.	sledování VYP	слежение ВЫКЛ	追従 オフ	跟踪 关
+no picture	kein Bild	pas d'image	sin imagen	sem imagem	geen beeld	brak obrazu	bez obrazu	нет изображения	画像なし	无图像
+to correct	zu korrigieren	à corriger	a corregir	a corrigir	te corrigeren	do korekty	k opravě	исправить	要修正	待校正
+Audio level	Audiopegel	Niveau audio	Nivel de audio	Nível de áudio	Audioniveau	Poziom audio	Úroveň zvuku	Уровень звука	音声レベル	音频电平
+BPSK beacon	BPSK-Bake	Balise BPSK	Baliza BPSK	Baliza BPSK	BPSK-baken	Latarnia BPSK	Maják BPSK	Маяк BPSK	BPSKビーコン	BPSK信标
+Beacon BPSK	BPSK-Bake	Balise BPSK	Baliza BPSK	Baliza BPSK	BPSK-baken	Latarnia BPSK	Maják BPSK	Маяк BPSK	BPSKビーコン	BPSK信标
+Next passes	Nächste Überflüge	Prochains passages	Próximos pases	Próximas passagens	Volgende overgangen	Następne przeloty	Další přelety	Ближайшие пролёты	次のパス	下次过境
+Open folder	Ordner öffnen	Ouvrir le dossier	Abrir carpeta	Abrir pasta	Map openen	Otwórz folder	Otevřít složku	Открыть папку	フォルダを開く	打开文件夹
+PSK SYMBOLS	PSK-SYMBOLE	SYMBOLES PSK	SÍMBOLOS PSK	SÍMBOLOS PSK	PSK-SYMBOLEN	SYMBOLE PSK	SYMBOLY PSK	СИМВОЛЫ PSK	PSKシンボル	PSK符号
+Page / menu	Seite / Menü	Page / menu	Página / menú	Página / menu	Pagina / menu	Strona / menu	Stránka / menu	Страница / меню	ページ / メニュー	页面 / 菜单
+Restart now	Jetzt neu starten	Redémarrer	Reiniciar ahora	Reiniciar agora	Nu herstarten	Uruchom ponownie	Restartovat nyní	Перезапустить	今すぐ再起動	立即重启
+Save audio…	Audio speichern…	Enregistrer l'audio…	Guardar audio…	Guardar áudio…	Audio opslaan…	Zapisz audio…	Uložit zvuk…	Сохранить звук…	音声を保存…	保存音频…
+Serial port	Serielle Schnittstelle	Port série	Puerto serie	Porta série	Seriële poort	Port szeregowy	Sériový port	Последовательный порт	シリアルポート	串口
+Slot change	Slot-Wechsel	Changement de canal	Cambio de canal	Mudança de canal	Kanaalwissel	Zmiana kanału	Změna kanálu	Смена канала	スロット変更	频道切换
+Source test	Quellentest	Test de la source	Prueba de fuente	Teste da fonte	Brontest	Test źródła	Test zdroje	Тест источника	ソーステスト	信号源测试
+THREE TONES	DREI TÖNE	TROIS TONS	TRES TONOS	TRÊS TONS	DRIE TONEN	TRZY TONY	TŘI TÓNY	ТРИ ТОНА	3トーン	三音
+TX: stopped	TX: angehalten	TX : arrêtée	TX: parada	TX: parada	TX: gestopt	TX: zatrzymana	TX: zastaveno	TX: остановлен	TX: 停止	发射: 已停止
+attenuation	Dämpfung	atténuation	atenuación	atenuação	verzwakking	tłumienie	útlum	ослабление	減衰	衰减
+audio ended	Audio beendet	audio terminé	audio terminado	áudio terminado	audio beëindigd	koniec audio	zvuk skončil	звук закончен	音声終了	音频结束
+audio level	Audiopegel	niveau audio	nivel de audio	nível de áudio	audioniveau	poziom audio	úroveň zvuku	уровень звука	音声レベル	音频电平
+main stream	Hauptstream	flux principal	flujo principal	fluxo principal	hoofdstream	strumień główny	hlavní stream	основной поток	メインストリーム	主码流
+no data for	keine Daten seit	pas de données depuis	sin datos desde hace	sem dados há	geen gegevens sinds	brak danych od	žádná data	нет данных	データなし	无数据
+no elements	keine Bahnelemente	pas d'éléments	sin elementos	sem elementos	geen elementen	brak elementów	bez elementů	нет элементов	軌道要素なし	无轨道根数
+signal lost	Signal verloren	signal perdu	señal perdida	sinal perdido	signaal verloren	utracono sygnał	signál ztracen	сигнал потерян	信号消失	信号丢失
+writing IQ…	schreibe IQ…	écriture IQ…	escribiendo IQ…	a escrever IQ…	IQ schrijven…	zapis IQ…	zápis IQ…	запись IQ…	IQ書込中…	写入IQ…
+Audio device	Audiogerät	Périphérique audio	Dispositivo de audio	Dispositivo de áudio	Audioapparaat	Urządzenie audio	Zvukové zařízení	Аудиоустройство	音声デバイス	音频设备
+Audio output	Audioausgang	Sortie audio	Salida de audio	Saída de áudio	Audio-uitgang	Wyjście audio	Zvukový výstup	Аудиовыход	音声出力	音频输出
+Decode again	Erneut dekodieren	Décoder à nouveau	Decodificar de nuevo	Descodificar de novo	Opnieuw decoderen	Dekoduj ponownie	Znovu dekódovat	Декодировать снова	再デコード	重新解码
+Load profile	Profil laden	Charger un profil	Cargar perfil	Carregar perfil	Profiel laden	Wczytaj profil	Načíst profil	Загрузить профиль	プロファイル読込	载入配置
+RX lock lost	RX-Sync verloren	Verrouillage RX perdu	Enganche RX perdido	Sincronismo RX perdido	RX-lock verloren	Utracono synchr. RX	Zámek RX ztracen	Захват RX потерян	RXロック喪失	接收失锁
+Rebuild JPEG	JPEG neu erstellen	Reconstruire JPEG	Reconstruir JPEG	Reconstruir JPEG	JPEG herbouwen	Odbuduj JPEG	Obnovit JPEG	Собрать JPEG	JPEG再構築	重建JPEG
+SSDV picture	SSDV-Bild	Image SSDV	Imagen SSDV	Imagem SSDV	SSDV-beeld	Obraz SSDV	Obrázek SSDV	Изображение SSDV	SSDV画像	SSDV图像
+STOP PROGRAM	PROGRAMM STOPPEN	ARRÊTER LE PROGRAMME	PARAR PROGRAMA	PARAR PROGRAMA	PROGRAMMA STOPPEN	ZATRZYMAJ PROGRAM	ZASTAVIT PROGRAM	ОСТАНОВИТЬ ПРОГРАММУ	プログラム停止	停止程序
+Save profile	Profil speichern	Enregistrer le profil	Guardar perfil	Guardar perfil	Profiel opslaan	Zapisz profil	Uložit profil	Сохранить профиль	プロファイル保存	保存配置
+Scan stopped	Abtastung gestoppt	Balayage arrêté	Exploración parada	Varrimento parado	Scan gestopt	Skanowanie zatrzymane	Skenování zastaveno	Сканирование остановлено	スキャン停止	扫描已停止
+Service name	Dienstname	Nom du service	Nombre del servicio	Nome do serviço	Servicenaam	Nazwa usługi	Název služby	Имя службы	サービス名	节目名称
+TX · RX FREE	TX · RX FREI	TX · RX LIBRES	TX · RX LIBRES	TX · RX LIVRES	TX · RX VRIJ	TX · RX WOLNE	TX · RX VOLNÉ	TX · RX НЕЗАВИСИМО	TX · RX 独立	发射 · 接收 独立
+not recorded	nicht aufgezeichnet	non enregistré	no grabado	não gravado	niet opgenomen	nie nagrano	nezaznamenáno	не записано	未記録	未记录
+transmitters	Sender	émetteurs	transmisores	transmissores	zenders	nadajniki	vysílače	передатчики	送信機	发射机
+unknown chip	unbekannter Chip	puce inconnue	chip desconocido	chip desconhecido	onbekende chip	nieznany układ	neznámý čip	неизвестный чип	不明なチップ	未知芯片
+Antenna input	Antenneneingang	Entrée antenne	Entrada de antena	Entrada de antena	Antenne-ingang	Wejście antenowe	Anténní vstup	Антенный вход	アンテナ入力	天线输入
+Auto (device)	Auto (Gerät)	Auto (appareil)	Auto (dispositivo)	Auto (dispositivo)	Auto (apparaat)	Auto (urządzenie)	Auto (zařízení)	Авто (устройство)	自動 (デバイス)	自动 (设备)
+BATC bandplan	BATC-Bandplan	Plan de bande BATC	Plan de banda BATC	Plano de banda BATC	BATC-bandplan	Plan pasma BATC	Kmitočtový plán BATC	Бэндплан BATC	BATCバンドプラン	BATC频段规划
+Follow signal	Signal folgen	Suivre le signal	Seguir la señal	Seguir o sinal	Signaal volgen	Śledź sygnał	Sledovat signál	Следить за сигналом	信号追従	跟踪信号
+Load picture…	Bild laden…	Charger une image…	Cargar imagen…	Carregar imagem…	Beeld laden…	Wczytaj obraz…	Načíst obrázek…	Загрузить изображение…	画像を読込…	载入图像…
+PLAY TX AUDIO	TX-AUDIO ABSPIELEN	LIRE L'AUDIO TX	REPRODUCIR AUDIO TX	REPRODUZIR ÁUDIO TX	TX-AUDIO AFSPELEN	ODTWÓRZ AUDIO TX	PŘEHRÁT ZVUK TX	ИГРАТЬ ЗВУК TX	TX音声再生	播放发射音频
+SIGNAL LOCKED	SIGNAL ERFASST	SIGNAL VERROUILLÉ	SEÑAL ENGANCHADA	SINAL SINCRONIZADO	SIGNAAL VERGRENDELD	SYGNAŁ ZŁAPANY	SIGNÁL ZACHYCEN	СИГНАЛ ЗАХВАЧЕН	信号ロック	信号锁定
+START PROGRAM	PROGRAMM STARTEN	LANCER LE PROGRAMME	INICIAR PROGRAMA	INICIAR PROGRAMA	PROGRAMMA STARTEN	URUCHOM PROGRAM	SPUSTIT PROGRAM	ЗАПУСТИТЬ ПРОГРАММУ	プログラム開始	启动程序
+STOP TRACKING	NACHFÜHRUNG STOPPEN	ARRÊTER LE SUIVI	PARAR SEGUIMIENTO	PARAR SEGUIMENTO	VOLGEN STOPPEN	ZATRZYMAJ ŚLEDZENIE	ZASTAVIT SLEDOVÁNÍ	ОСТАНОВИТЬ СЛЕЖЕНИЕ	追尾停止	停止跟踪
+Start anyway?	Trotzdem starten?	Démarrer quand même ?	¿Iniciar de todos modos?	Iniciar mesmo assim?	Toch starten?	Uruchomić mimo to?	Přesto spustit?	Всё равно запустить?	それでも開始しますか?	仍然开始?
+System sounds	Systemklänge	Sons système	Sonidos del sistema	Sons do sistema	Systeemgeluiden	Dźwięki systemowe	Systémové zvuky	Системные звуки	システム音	系统声音
+WRITE IQ FILE	IQ-DATEI SCHREIBEN	ÉCRIRE LE FICHIER IQ	ESCRIBIR ARCHIVO IQ	ESCREVER FICHEIRO IQ	IQ-BESTAND SCHRIJVEN	ZAPISZ PLIK IQ	ZAPSAT SOUBOR IQ	ЗАПИСАТЬ ФАЙЛ IQ	IQファイル書込	写入IQ文件
+Wi-Fi address	WLAN-Adresse	Adresse Wi-Fi	Dirección Wi-Fi	Endereço Wi-Fi	Wifi-adres	Adres Wi-Fi	Adresa Wi-Fi	Адрес Wi-Fi	Wi-Fiアドレス	Wi-Fi地址
+Wideband data	Breitbanddaten	Données large bande	Datos de banda ancha	Dados de banda larga	Breedbanddata	Dane szerokopasmowe	Širokopásmová data	Широкополосные данные	広帯域データ	宽带数据
+XO correction	XO-Korrektur	Correction XO	Corrección XO	Correção XO	XO-correctie	Korekta XO	Korekce XO	Коррекция XO	XO補正	XO校正
+not connected	nicht verbunden	non connecté	no conectado	não ligado	niet verbonden	niepodłączony	nepřipojeno	не подключено	未接続	未连接
+picture saved	Bild gespeichert	image enregistrée	imagen guardada	imagem guardada	beeld opgeslagen	obraz zapisany	obrázek uložen	изображение сохранено	画像を保存	图像已保存
+unknown board	unbekannte Platine	carte inconnue	placa desconocida	placa desconhecida	onbekend bord	nieznana płytka	neznámá deska	неизвестная плата	不明なボード	未知板卡
+Band plan view	Bandplan-Ansicht	Vue du plan de bande	Vista del plan de banda	Vista do plano de banda	Bandplanweergave	Widok planu pasma	Zobrazení plánu	Вид бэндплана	バンドプラン表示	频段规划视图
+Callsign (QRZ)	Rufzeichen (QRZ)	Indicatif (QRZ)	Indicativo (QRZ)	Indicativo (QRZ)	Roepnaam (QRZ)	Znak (QRZ)	Značka (QRZ)	Позывной (QRZ)	コールサイン (QRZ)	呼号 (QRZ)
+Change folder…	Ordner ändern…	Changer de dossier…	Cambiar carpeta…	Mudar pasta…	Map wijzigen…	Zmień folder…	Změnit složku…	Сменить папку…	フォルダ変更…	更改文件夹…
+Next AOS (UTC)	Nächster AOS (UTC)	Prochain AOS (UTC)	Próximo AOS (UTC)	Próximo AOS (UTC)	Volgende AOS (UTC)	Następny AOS (UTC)	Další AOS (UTC)	След. AOS (UTC)	次のAOS (UTC)	下次AOS (UTC)
+None (TX only)	Keiner (nur TX)	Aucun (TX seul)	Ninguno (solo TX)	Nenhum (só TX)	Geen (alleen TX)	Brak (tylko TX)	Žádný (jen TX)	Нет (только TX)	なし (TXのみ)	无 (仅发射)
+ON AIR (Pluto)	AUF SENDUNG (Pluto)	EN ÉMISSION (Pluto)	EN EL AIRE (Pluto)	NO AR (Pluto)	IN DE LUCHT (Pluto)	NA ANTENIE (Pluto)	VE VYSÍLÁNÍ (Pluto)	В ЭФИРЕ (Pluto)	送信中 (Pluto)	发射中 (Pluto)
+ON AIR (audio)	AUF SENDUNG (Audio)	EN ÉMISSION (audio)	EN EL AIRE (audio)	NO AR (áudio)	IN DE LUCHT (audio)	NA ANTENIE (audio)	VE VYSÍLÁNÍ (zvuk)	В ЭФИРЕ (звук)	送信中 (音声)	发射中 (音频)
+Picture viewer	Bildbetrachter	Visionneuse	Visor de imágenes	Visualizador	Fotoviewer	Przeglądarka	Prohlížeč obrázků	Просмотр	画像ビューア	图片查看器
+RF output 6 cm	HF-Ausgang 6 cm	Sortie RF 6 cm	Salida RF 6 cm	Saída RF 6 cm	RF-uitgang 6 cm	Wyjście RF 6 cm	Výstup VF 6 cm	ВЧ выход 6 см	RF出力 6 cm	射频输出 6 cm
+RX — NO SIGNAL	RX — KEIN SIGNAL	RX — PAS DE SIGNAL	RX — SIN SEÑAL	RX — SEM SINAL	RX — GEEN SIGNAAL	RX — BRAK SYGNAŁU	RX — ŽÁDNÝ SIGNÁL	RX — НЕТ СИГНАЛА	RX — 信号なし	接收 — 无信号
+Received (UTC)	Empfangen (UTC)	Reçu (UTC)	Recibido (UTC)	Recebido (UTC)	Ontvangen (UTC)	Odebrano (UTC)	Přijato (UTC)	Принято (UTC)	受信 (UTC)	接收时间 (UTC)
+Receiver error	Empfängerfehler	Erreur du récepteur	Error del receptor	Erro do recetor	Ontvangerfout	Błąd odbiornika	Chyba přijímače	Ошибка приёмника	受信機エラー	接收机错误
+Reception (RX)	Empfang (RX)	Réception (RX)	Recepción (RX)	Receção (RX)	Ontvangst (RX)	Odbiór (RX)	Příjem (RX)	Приём (RX)	受信 (RX)	接收 (RX)
+S/N (estimate)	S/N (Schätzung)	S/B (estimation)	S/R (estimación)	S/R (estimativa)	S/R (schatting)	S/N (szacunek)	S/Š (odhad)	С/Ш (оценка)	S/N (推定)	信噪比 (估计)
+Same as the RX	Wie der RX	Comme le RX	Igual que el RX	Igual ao RX	Zelfde als RX	Jak RX	Jako RX	Как RX	RXと同じ	与接收相同
+TEST secondary	TEST Zweitstream	TEST secondaire	PRUEBA secundario	TESTE secundário	TEST secundair	TEST dodatkowy	TEST vedlejší	ТЕСТ доп.	テスト サブ	测试 子码流
+Video decoding	Videodekodierung	Décodage vidéo	Decodificación de vídeo	Descodificação de vídeo	Videodecodering	Dekodowanie wideo	Dekódování videa	Декодирование видео	映像デコード	视频解码
+Windows player	Windows-Player	Lecteur Windows	Reproductor de Windows	Leitor do Windows	Windows-speler	Odtwarzacz Windows	Přehrávač Windows	Плеер Windows	Windowsプレーヤー	Windows播放器
+no SSTV signal	kein SSTV-Signal	pas de signal SSTV	sin señal SSTV	sem sinal SSTV	geen SSTV-signaal	brak sygnału SSTV	žádný signál SSTV	нет сигнала SSTV	SSTV信号なし	无SSTV信号
+no re-encoding	ohne Neukodierung	sans réencodage	sin recodificar	sem recodificar	zonder hercodering	bez ponownego kodowania	bez překódování	без перекодирования	再エンコードなし	不重新编码
+not identified	nicht erkannt	non identifié	no identificado	não identificado	niet herkend	niezidentyfikowany	neidentifikováno	не опознано	未識別	未识别
+Apply / Restart	Übernehmen / Neustart	Appliquer / Redémarrer	Aplicar / Reiniciar	Aplicar / Reiniciar	Toepassen / Herstart	Zastosuj / Restart	Použít / Restart	Применить / Перезапуск	適用 / 再起動	应用 / 重启
+Automatic (AGC)	Automatisch (AGC)	Automatique (CAG)	Automático (AGC)	Automático (AGC)	Automatisch (AGC)	Automatyczne (ARW)	Automaticky (AGC)	Автоматически (АРУ)	自動 (AGC)	自动 (AGC)
+CW RX (decoder)	CW RX (Dekoder)	CW RX (décodeur)	CW RX (decodificador)	CW RX (descodificador)	CW RX (decoder)	CW RX (dekoder)	CW RX (dekodér)	CW RX (декодер)	CW RX (デコーダ)	CW 接收 (解码器)
+Direct (no LNB)	Direkt (ohne LNB)	Direct (sans LNB)	Directo (sin LNB)	Direto (sem LNB)	Direct (zonder LNB)	Bezpośrednio (bez LNB)	Přímo (bez LNB)	Напрямую (без LNB)	直接 (LNBなし)	直接 (无LNB)
+External player	Externer Player	Lecteur externe	Reproductor externo	Leitor externo	Externe speler	Odtwarzacz zewnętrzny	Externí přehrávač	Внешний плеер	外部プレーヤー	外部播放器
+From the camera	Von der Kamera	De la caméra	De la cámara	Da câmara	Van de camera	Z kamery	Z kamery	С камеры	カメラから	来自摄像头
+ON AIR (HackRF)	AUF SENDUNG (HackRF)	EN ÉMISSION (HackRF)	EN EL AIRE (HackRF)	NO AR (HackRF)	IN DE LUCHT (HackRF)	NA ANTENIE (HackRF)	VE VYSÍLÁNÍ (HackRF)	В ЭФИРЕ (HackRF)	送信中 (HackRF)	发射中 (HackRF)
+PREVIEW — NO TX	VORSCHAU — KEIN TX	APERÇU — PAS DE TX	VISTA PREVIA — SIN TX	PRÉ-VISUALIZAÇÃO — SEM TX	VOORBEELD — GEEN TX	PODGLĄD — BEZ TX	NÁHLED — BEZ TX	ПРОСМОТР — БЕЗ TX	プレビュー — 送信なし	预览 — 不发射
+PROGRAM monitor	PROGRAMM-Monitor	Moniteur PROGRAMME	Monitor PROGRAMA	Monitor PROGRAMA	PROGRAMMA-monitor	Monitor PROGRAMU	Monitor PROGRAMU	Монитор ПРОГРАММЫ	プログラムモニター	节目监视
+Program started	Programm gestartet	Programme lancé	Programa iniciado	Programa iniciado	Programma gestart	Program uruchomiony	Program spuštěn	Программа запущена	プログラム開始	程序已启动
+Program stopped	Programm gestoppt	Programme arrêté	Programa parado	Programa parado	Programma gestopt	Program zatrzymany	Program zastaven	Программа остановлена	プログラム停止	程序已停止
+RF output 13 cm	HF-Ausgang 13 cm	Sortie RF 13 cm	Salida RF 13 cm	Saída RF 13 cm	RF-uitgang 13 cm	Wyjście RF 13 cm	Výstup VF 13 cm	ВЧ выход 13 см	RF出力 13 cm	射频输出 13 cm
+RF transmission	HF-Aussendung	Émission RF	Transmisión RF	Transmissão RF	RF-uitzending	Nadawanie RF	Vysílání VF	ВЧ передача	RF送信	射频发射
+RX audio volume	RX-Lautstärke	Volume audio RX	Volumen de audio RX	Volume de áudio RX	RX-volume	Głośność RX	Hlasitost RX	Громкость RX	RX音量	接收音量
+Receiver change	Empfängerwechsel	Changement de récepteur	Cambio de receptor	Mudança de recetor	Ontvangerwissel	Zmiana odbiornika	Změna přijímače	Смена приёмника	受信機変更	切换接收机
+local frequency	lokale Frequenz	fréquence locale	frecuencia local	frequência local	lokale frequentie	częstotliwość lokalna	místní kmitočet	местная частота	ローカル周波数	本地频率
+Also without VIS	Auch ohne VIS	Aussi sans VIS	También sin VIS	Também sem VIS	Ook zonder VIS	Także bez VIS	I bez VIS	И без VIS	VISなしでも	无VIS也解码
+Audio to HSmodem	Audio zu HSmodem	Audio vers HSmodem	Audio a HSmodem	Áudio para HSmodem	Audio naar HSmodem	Audio do HSmodem	Zvuk do HSmodem	Звук в HSmodem	HSmodemへ音声	音频送至HSmodem
+Choose a picture	Bild wählen	Choisir une image	Elegir una imagen	Escolher imagem	Kies een beeld	Wybierz obraz	Vyberte obrázek	Выберите изображение	画像を選択	选择图像
+Choose a rotator	Rotor wählen	Choisir un rotator	Elegir un rotor	Escolher rotor	Kies een rotor	Wybierz rotator	Vyberte rotátor	Выберите поворотку	ローテーターを選択	选择转台
+DL now (Doppler)	DL jetzt (Doppler)	DL actuel (Doppler)	DL ahora (Doppler)	DL agora (Doppler)	DL nu (Doppler)	DL teraz (Doppler)	DL nyní (Doppler)	DL сейчас (Доплер)	現在のDL (ドップラー)	当前下行 (多普勒)
+Find tones again	Töne neu suchen	Rechercher les tons	Buscar tonos de nuevo	Procurar tons de novo	Tonen opnieuw zoeken	Szukaj tonów ponownie	Znovu najít tóny	Найти тоны снова	トーン再検出	重新寻找音调
+LNB and spectrum	LNB und Spektrum	LNB et spectre	LNB y espectro	LNB e espetro	LNB en spectrum	LNB i widmo	LNB a spektrum	LNB и спектр	LNBとスペクトラム	LNB与频谱
+Service provider	Anbieter	Fournisseur	Proveedor	Fornecedor	Aanbieder	Dostawca	Poskytovatel	Провайдер	提供者	提供者
+Sound card clock	Takt der Soundkarte	Horloge de la carte son	Reloj de la tarjeta de sonido	Relógio da placa de som	Klok van de geluidskaart	Zegar karty dźwiękowej	Hodiny zvukové karty	Такт звуковой карты	サウンドカードのクロック	声卡时钟
+Stop TX on close	TX beim Schließen stoppen	Arrêter la TX à la fermeture	Parar TX al cerrar	Parar TX ao fechar	TX stoppen bij sluiten	Zatrzymaj TX przy zamknięciu	Zastavit TX při zavření	Остановить TX при закрытии	終了時にTX停止	关闭时停止发射
+Tracking from EL	Nachführung ab EL	Suivi à partir d'EL	Seguimiento desde EL	Seguimento a partir de EL	Volgen vanaf EL	Śledzenie od EL	Sledování od EL	Слежение с EL	追尾開始EL	跟踪起始仰角
+Video and player	Video und Player	Vidéo et lecteur	Vídeo y reproductor	Vídeo e leitor	Video en speler	Wideo i odtwarzacz	Video a přehrávač	Видео и плеер	映像とプレーヤー	视频与播放器
+click to receive	zum Empfangen klicken	cliquer pour recevoir	clic para recibir	clique para receber	klik om te ontvangen	kliknij, aby odebrać	klikněte pro příjem	щёлкните для приёма	クリックで受信	点击接收
+secondary stream	Zweitstream	flux secondaire	flujo secundario	fluxo secundário	secundaire stream	strumień dodatkowy	vedlejší stream	дополнительный поток	サブストリーム	子码流
+set your locator	Locator eingeben	indiquez votre locator	indique su localizador	indique o seu locator	stel uw locator in	ustaw swój lokator	nastavte lokátor	укажите локатор	ロケーターを設定	请设置网格坐标
+Check TX settings	TX-Einstellungen prüfen	Vérifier les réglages TX	Comprobar ajustes TX	Verificar definições TX	TX-instellingen controleren	Sprawdź ustawienia TX	Zkontrolujte nastavení TX	Проверьте настройки TX	TX設定を確認	检查发射设置
+Dark / light look	Dunkles / helles Aussehen	Apparence sombre / claire	Aspecto oscuro / claro	Aspeto escuro / claro	Donker / licht uiterlijk	Wygląd ciemny / jasny	Tmavý / světlý vzhled	Тёмный / светлый вид	ダーク / ライト	深色 / 浅色
+Forget this board	Platine vergessen	Oublier cette carte	Olvidar esta placa	Esquecer esta placa	Dit bord vergeten	Zapomnij płytkę	Zapomenout desku	Забыть эту плату	このボードを削除	忘记此板卡
+SSTV RX (decoder)	SSTV RX (Dekoder)	SSTV RX (décodeur)	SSTV RX (decodificador)	SSTV RX (descodificador)	SSTV RX (decoder)	SSTV RX (dekoder)	SSTV RX (dekodér)	SSTV RX (декодер)	SSTV RX (デコーダ)	SSTV 接收 (解码器)
+Transmission (TX)	Sendung (TX)	Émission (TX)	Transmisión (TX)	Transmissão (TX)	Uitzending (TX)	Nadawanie (TX)	Vysílání (TX)	Передача (TX)	送信 (TX)	发射 (TX)
+WAV at full speed	WAV mit voller Geschwindigkeit	WAV à pleine vitesse	WAV a máxima velocidad	WAV à velocidade máxima	WAV op volle snelheid	WAV z pełną prędkością	WAV plnou rychlostí	WAV на полной скорости	WAVを最高速で	全速处理WAV
+outside this view	außerhalb dieser Ansicht	hors de cette vue	fuera de esta vista	fora desta vista	buiten deze weergave	poza tym widokiem	mimo toto zobrazení	вне этого вида	この表示の範囲外	超出此视图
+Choose a satellite	Satellit wählen	Choisir un satellite	Elegir un satélite	Escolher um satélite	Kies een satelliet	Wybierz satelitę	Vyberte družici	Выберите спутник	衛星を選択	选择卫星
+Digital · wideband	Digital · Breitband	Numérique · large bande	Digital · banda ancha	Digital · banda larga	Digitaal · breedband	Cyfrowe · szerokopasmowe	Digitální · širokopásmové	Цифровые · широкая полоса	デジタル · 広帯域	数字 · 宽带
+Path (main stream)	Pfad (Hauptstream)	Chemin (flux principal)	Ruta (flujo principal)	Caminho (fluxo principal)	Pad (hoofdstream)	Ścieżka (strumień główny)	Cesta (hlavní stream)	Путь (основной поток)	パス (メイン)	路径 (主码流)
+RX: RTL correction	RX: RTL-Korrektur	RX : correction RTL	RX: corrección RTL	RX: correção RTL	RX: RTL-correctie	RX: korekta RTL	RX: korekce RTL	RX: коррекция RTL	RX: RTL補正	接收: RTL校正
+RX: video decoding	RX: Videodekodierung	RX : décodage vidéo	RX: decodificación de vídeo	RX: descodificação de vídeo	RX: videodecodering	RX: dekodowanie wideo	RX: dekódování videa	RX: декодирование видео	RX: 映像デコード	接收: 视频解码
+SDRplay: LNA state	SDRplay: LNA-Stufe	SDRplay : état LNA	SDRplay: estado LNA	SDRplay: estado LNA	SDRplay: LNA-stand	SDRplay: stan LNA	SDRplay: stav LNA	SDRplay: ступень LNA	SDRplay: LNA状態	SDRplay: LNA状态
+Silence (no audio)	Stille (kein Audio)	Silence (pas d'audio)	Silencio (sin audio)	Silêncio (sem áudio)	Stilte (geen audio)	Cisza (bez audio)	Ticho (bez zvuku)	Тишина (без звука)	無音 (音声なし)	静音 (无音频)
+Simulation (no RF)	Simulation (kein HF)	Simulation (pas de RF)	Simulación (sin RF)	Simulação (sem RF)	Simulatie (geen RF)	Symulacja (bez RF)	Simulace (bez VF)	Симуляция (без ВЧ)	シミュレーション (RFなし)	模拟 (无射频)
+TRACKING (rotator)	NACHFÜHRUNG (Rotor)	SUIVI (rotator)	SEGUIMIENTO (rotor)	SEGUIMENTO (rotor)	VOLGEN (rotor)	ŚLEDZENIE (rotator)	SLEDOVÁNÍ (rotátor)	СЛЕЖЕНИЕ (поворотка)	追尾 (ローテーター)	跟踪 (转台)
+TX PROGRAM monitor	TX-PROGRAMM-Monitor	Moniteur PROGRAMME TX	Monitor PROGRAMA TX	Monitor PROGRAMA TX	TX-PROGRAMMA-monitor	Monitor PROGRAMU TX	Monitor PROGRAMU TX	Монитор ПРОГРАММЫ TX	TXプログラムモニター	发射节目监视
+TX error · see log	TX-Fehler · siehe Protokoll	Erreur TX · voir le journal	Error TX · ver registro	Erro TX · ver registo	TX-fout · zie logboek	Błąd TX · zob. dziennik	Chyba TX · viz záznam	Ошибка TX · см. журнал	TXエラー · ログ参照	发射错误 · 查看日志
+Text and telemetry	Text und Telemetrie	Texte et télémesure	Texto y telemetría	Texto e telemetria	Tekst en telemetrie	Tekst i telemetria	Text a telemetrie	Текст и телеметрия	テキストとテレメトリ	文字与遥测
+WAITING FOR VIDEO…	WARTE AUF VIDEO…	ATTENTE DE LA VIDÉO…	ESPERANDO VÍDEO…	À ESPERA DE VÍDEO…	WACHTEN OP VIDEO…	OCZEKIWANIE NA WIDEO…	ČEKÁNÍ NA VIDEO…	ОЖИДАНИЕ ВИДЕО…	映像待ち…	等待视频…
+transmission ended	Sendung beendet	émission terminée	transmisión terminada	transmissão terminada	uitzending beëindigd	nadawanie zakończone	vysílání skončilo	передача окончена	送信終了	发射结束
+Credits and license	Mitwirkende und Lizenz	Crédits et licence	Créditos y licencia	Créditos e licença	Credits en licentie	Autorzy i licencja	Autoři a licence	Авторы и лицензия	クレジットとライセンス	致谢与许可
+Reference frequency	Referenzfrequenz	Fréquence de référence	Frecuencia de referencia	Frequência de referência	Referentiefrequentie	Częstotliwość wzorcowa	Referenční kmitočet	Опорная частота	基準周波数	参考频率
+Source test (no TX)	Quellentest (kein TX)	Test de la source (pas de TX)	Prueba de fuente (sin TX)	Teste da fonte (sem TX)	Brontest (geen TX)	Test źródła (bez TX)	Test zdroje (bez TX)	Тест источника (без TX)	ソーステスト (送信なし)	信号源测试 (不发射)
+Symbol rate in kS/s	Symbolrate in kS/s	Débit symbole en kS/s	Tasa de símbolos en kS/s	Taxa de símbolos em kS/s	Symboolsnelheid in kS/s	Szybkość symboli w kS/s	Symbolová rychlost v kS/s	Символьная скорость, кС/с	シンボルレート kS/s	符号率 kS/s
+Test source (no TX)	Testquelle (kein TX)	Source de test (pas de TX)	Fuente de prueba (sin TX)	Fonte de teste (sem TX)	Testbron (geen TX)	Źródło testowe (bez TX)	Testovací zdroj (bez TX)	Тестовый источник (без TX)	テストソース (送信なし)	测试信号源 (不发射)
+Testing the camera…	Kamera wird getestet…	Test de la caméra…	Probando la cámara…	A testar a câmara…	Camera testen…	Test kamery…	Test kamery…	Проверка камеры…	カメラをテスト中…	正在测试摄像头…
+Frequency correction	Frequenzkorrektur	Correction de fréquence	Corrección de frecuencia	Correção de frequência	Frequentiecorrectie	Korekta częstotliwości	Korekce kmitočtu	Коррекция частоты	周波数補正	频率校正
+Sound of every event	Klang jedes Ereignisses	Son de chaque événement	Sonido de cada evento	Som de cada evento	Geluid per gebeurtenis	Dźwięk każdego zdarzenia	Zvuk každé události	Звук каждого события	各イベントの音	每个事件的声音
+Next SSTV passes (UTC)	Nächste SSTV-Überflüge (UTC)	Prochains passages SSTV (UTC)	Próximos pases SSTV (UTC)	Próximas passagens SSTV (UTC)	Volgende SSTV-overgangen (UTC)	Następne przeloty SSTV (UTC)	Další přelety SSTV (UTC)	Ближайшие пролёты SSTV (UTC)	次のSSTVパス (UTC)	下次SSTV过境 (UTC)
+Track with the rotator	Mit dem Rotor nachführen	Suivre avec le rotator	Seguir con el rotor	Seguir com o rotor	Volgen met de rotor	Śledź rotatorem	Sledovat rotátorem	Следить поворотным устройством	ローテーターで追尾	使用转台跟踪
+Pictures of this program	Bilder dieses Programms	Images de ce programme	Imágenes de este programa	Imagens deste programa	Beelden van dit programma	Obrazy tego programu	Obrázky tohoto programu	Изображения программы	このプログラムの画像	本程序的图像
+Connect the rotator first	Zuerst den Rotor verbinden	Connectez d'abord le rotator	Conecte primero el rotor	Ligue primeiro o rotor	Verbind eerst de rotor	Najpierw połącz rotator	Nejprve připojte rotátor	Сначала подключите поворотку	先にローテーターを接続	请先连接转台
+Move when the error is over	Bewegen ab einem Fehler von	Bouger quand l'écart dépasse	Mover cuando el error supere	Mover quando o erro passar	Bewegen als de fout groter is dan	Ruch, gdy błąd przekroczy	Pohnout při chybě nad	Двигать при ошибке более	誤差がこれを超えたら移動	误差超过时转动
+Update elements and transmitters	Bahnelemente und Sender aktualisieren	Mettre à jour éléments et émetteurs	Actualizar elementos y transmisores	Atualizar elementos e transmissores	Elementen en zenders bijwerken	Aktualizuj elementy i nadajniki	Aktualizovat elementy a vysílače	Обновить элементы и передатчики	軌道要素と送信機を更新	更新轨道根数与发射机
+Next satellite without SSTV after	Nächster Satellit ohne SSTV nach	Satellite suivant sans SSTV après	Siguiente satélite sin SSTV tras	Satélite seguinte sem SSTV após	Volgende satelliet zonder SSTV na	Następny satelita bez SSTV po	Další družice bez SSTV po	Следующий спутник без SSTV через	SSTVがなければ次の衛星へ	无SSTV时切换到下一颗卫星
+QO-100 NB SDR receiver (SSB · CW)	QO-100 NB SDR-Empfänger (SSB · CW)	Récepteur SDR QO-100 NB (SSB · CW)	Receptor SDR QO-100 NB (SSB · CW)	Recetor SDR QO-100 NB (SSB · CW)	QO-100 NB SDR-ontvanger (SSB · CW)	Odbiornik SDR QO-100 NB (SSB · CW)	Přijímač SDR QO-100 NB (SSB · CW)	SDR приёмник QO-100 NB (SSB · CW)	QO-100 NB SDR受信機 (SSB · CW)	QO-100 窄带SDR接收机 (SSB · CW)
+Satellites (tracking · rotator · MONITOR SDR · SSTV AUTO)	Satelliten (Nachführung · Rotor · MONITOR SDR · SSTV AUTO)	Satellites (suivi · rotator · MONITOR SDR · SSTV AUTO)	Satélites (seguimiento · rotor · MONITOR SDR · SSTV AUTO)	Satélites (seguimento · rotor · MONITOR SDR · SSTV AUTO)	Satellieten (volgen · rotor · MONITOR SDR · SSTV AUTO)	Satelity (śledzenie · rotator · MONITOR SDR · SSTV AUTO)	Družice (sledování · rotátor · MONITOR SDR · SSTV AUTO)	Спутники (слежение · поворотка · MONITOR SDR · SSTV AUTO)	衛星 (追尾 · ローテーター · MONITOR SDR · SSTV AUTO)	卫星 (跟踪 · 转台 · MONITOR SDR · SSTV AUTO)
+SSTV (RX · TX · gallery)	SSTV (RX · TX · Galerie)	SSTV (RX · TX · galerie)	SSTV (RX · TX · galería)	SSTV (RX · TX · galeria)	SSTV (RX · TX · galerij)	SSTV (RX · TX · galeria)	SSTV (RX · TX · galerie)	SSTV (RX · TX · галерея)	SSTV (RX · TX · ギャラリー)	SSTV (接收 · 发射 · 图库)
+CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW TX (LMX2595 · Pluto · HackRF)	CW 发射 (LMX2595 · Pluto · HackRF)
+Video	Video	Vidéo	Vídeo	Vídeo	Video	Wideo	Video	Видео	映像	视频
+File	Datei	Fichier	Archivo	Ficheiro	Bestand	Plik	Soubor	Файл	ファイル	文件
+Help	Hilfe	Aide	Ayuda	Ajuda	Help	Pomoc	Nápověda	Справка	ヘルプ	帮助
+Quit	Beenden	Quitter	Salir	Sair	Afsluiten	Zakończ	Ukončit	Выход	終了	退出
+Restart	Neustart	Redémarrer	Reiniciar	Reiniciar	Herstarten	Uruchom ponownie	Restartovat	Перезапуск	再起動	重启
+The language is applied after a restart	Die Sprache gilt nach einem Neustart	La langue s'applique après un redémarrage	El idioma se aplica tras reiniciar	O idioma aplica-se após reiniciar	De taal geldt na een herstart	Język zadziała po ponownym uruchomieniu	Jazyk se použije po restartu	Язык применится после перезапуска	言語は再起動後に反映されます	语言在重启后生效

@@ -216,6 +216,29 @@ class PlutoSweep(PanoramaSweep):
         return self.spectrum(sdr.read(self.nfft * 48), center)
 
 
+class HackrfWide(PanoramaSweep):
+    NAME = "HackRF"
+    """No sweep: the HackRF takes the whole WB transponder at once (10 MS/s, baseband filter 7.5 MHz), centred on
+    10495 MHz (NB view: 10492, the NB and the beacon inside). The DC spike of the zero-IF receiver is patched."""
+
+    CENTER, CENTER_NB = 10495.0, 10492.0
+
+    def __init__(self, lnb_lo_mhz, lna=24, vga=20, amp=False, low=PAN_LOW, high=PAN_HIGH):
+        nb = high - low < 1.0
+        super().__init__(lnb_lo_mhz, None, rate=10e6, nfft=65536 if nb else 2048, half_mhz=4.4, low=low, high=high)
+        self.lna, self.vga, self.amp = lna, vga, amp
+        self.center = self.CENTER_NB if nb else self.CENTER
+        self.centers = [self.center]
+        self.avg = 16 if nb else 48
+
+    def open(self):
+        import rx_iq
+        return rx_iq.HackrfSource((self.center - self.lo) * 1e6, self.rate, self.lna, self.vga, self.amp)
+
+    def measure(self, sdr, center):
+        return self.spectrum(sdr.read(self.nfft * self.avg), center)
+
+
 class SdrplayWide(PanoramaSweep):
     NAME = "SDRplay"
     """No sweep: the RSPdx takes the whole transponder at once (10 MS/s, IF filter 8 MHz; measured 10/12: 100 %
@@ -280,6 +303,7 @@ class SimSweep(PanoramaSweep):
 class RxBandWidget(W.QWidget):
     """Receive spectrum + waterfall aligned with the band plan above it (same x scale: bandplan.x(uplink))."""
     tune_requested = QtCore.pyqtSignal(float, int)        # downlink MHz, SR S/s
+    nb_listen = QtCore.pyqtSignal(float)                  # v0.26.0: NB click = SDR receiver (SSB) on this DL
     scan_toggled = QtCore.pyqtSignal(bool)
     link_toggled = QtCore.pyqtSignal(bool)
 
@@ -540,7 +564,9 @@ class RxBandWidget(W.QWidget):
     def mousePressEvent(self, event):
         x = event.pos().x()
         if event.button() == QtCore.Qt.LeftButton and self.xd(self.low) <= x <= self.xd(self.high) and self.nb():
-            event.accept()                                # NB: spectrum only for now (no NB receiver yet)
+            f = self.dl_at(x)                             # v0.26.0: the NB SDR receiver (USB) on the click
+            self.nb_listen.emit(round(f, 4))
+            event.accept()
             return
         if event.button() == QtCore.Qt.LeftButton and self.xd(self.low) <= x <= self.xd(self.high):
             f = self.dl_at(x)
@@ -561,7 +587,7 @@ class RxBandWidget(W.QWidget):
             f = self.dl_at(x)
             if self.nb():
                 W.QToolTip.showText(event.globalPos(), f"DL {f:.4f} MHz · UL {f - DL_OFFSET:.4f} MHz\n" +
-                                    T("NB: spectrum only (NB reception in a future version)"), self)
+                                    T("click: listen with the NB SDR receiver (SSB / CW)"), self)
                 return super().mouseMoveEvent(event)
             hit = detect_signal(self.freqs, self.trace(), f)
             tip = f"DL {f:.3f} MHz"

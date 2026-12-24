@@ -184,15 +184,34 @@ class RxTab(W.QWidget):
         self.dial.setSingleStep(0.00001)
         self.dial.setSuffix(" MHz")
         self.dial.setKeyboardTracking(False)
-        self.dial.setToolTip(T("Downlink dial frequency (suppressed carrier) · LNB LO from the Settings"))
+        self.dial.setToolTip(T("Dial frequency (suppressed carrier) as on the air: the receiver tunes to dial - LO"))
         self.dial.setValue(float(win.setting("sstv_sdr_dial", 10489.87)))
         self.dial.setMinimumWidth(170)
+        self.lo = W.QDoubleSpinBox()
+        self.lo.setDecimals(3)
+        self.lo.setRange(0.0, 30000.0)
+        self.lo.setSingleStep(1.0)
+        self.lo.setSuffix(" MHz")
+        self.lo.setSpecialValueText(T("0 = direct"))
+        self.lo.setKeyboardTracking(False)
+        self.lo.setToolTip(T("LO of this window: LNB or converter in front of the receiver (QO-100: 9750 or 9739). "
+                             "0 = direct reception (2 m, 70 cm, HF). Independent of the LNB LO of the DATV RX."))
+        self.lo.setValue(float(win.setting("sstv_sdr_lo", win.setting("lnb_lo", 9750.0))))
+        self.lo.setMinimumWidth(120)
         self.dmode = W.QComboBox()
         for m in sdr_audio.MODES:
             self.dmode.addItem(m, m)
         self.dmode.setCurrentIndex(max(0, self.dmode.findData(win.setting("sstv_sdr_mode", "USB"))))
-        for t, wdg in ((T("Receiver"), self.receiver), (T("Dial"), self.dial), (T("Mode"), self.dmode)):
-            sr.addWidget(W.QLabel(t))
+        self.preset = W.QComboBox()
+        for key, label, *_ in sdr_audio.RX_PRESETS:
+            self.preset.addItem(T(label), key)
+        self.preset.setToolTip(T("Frequency presets: QO-100 through the LNB or direct reception"))
+        self.sync_preset()
+        self.preset.activated.connect(lambda _i: self.apply_preset())
+        for t, wdg in ((T("Receiver"), self.receiver), ("", self.preset), (T("Dial"), self.dial), ("LO", self.lo),
+                       (T("Mode"), self.dmode)):
+            if t:
+                sr.addWidget(W.QLabel(t))
             sr.addWidget(wdg)
         sr.addStretch(1)
         lay.addWidget(self.sdr_row)
@@ -202,6 +221,7 @@ class RxTab(W.QWidget):
         self.live = LiveOut(self)
         self.source.currentIndexChanged.connect(lambda _i: self.show_sdr())
         self.dial.valueChanged.connect(self.dial_changed)
+        self.lo.valueChanged.connect(self.lo_changed)
         self.dmode.currentIndexChanged.connect(lambda _i: self.mode_changed())
         info = W.QHBoxLayout()
         self.state = big(W.QLabel(T("stopped")))
@@ -246,14 +266,16 @@ class RxTab(W.QWidget):
         self.fast.setEnabled(not on)
 
     def sdr_name(self):
-        return f"SDR {self.receiver.currentText().split(' ')[0]} {self.dial.value():.6f} {self.dmode.currentData()}"
+        lo = f" LO {self.lo.value():g}" if self.lo.value() > 0 else ""
+        return f"SDR {self.receiver.currentText().split(' ')[0]} {self.dial.value():.6f} {self.dmode.currentData()}{lo}"
 
     def open_sdr(self):
         kind, dial, mode = self.receiver.currentData(), self.dial.value(), self.dmode.currentData()
         self.win.save_setting("sstv_sdr_kind", kind)
         self.win.save_setting("sstv_sdr_dial", dial)
         self.win.save_setting("sstv_sdr_mode", mode)
-        self.sdr = sdr_audio.SdrAudio(kind, dial, mode, self.win.store)
+        self.win.save_setting("sstv_sdr_lo", self.lo.value())
+        self.sdr = sdr_audio.SdrAudio(kind, dial, mode, self.win.store, lo_mhz=self.lo.value())
         self.rf.setup(self.sdr.mid, dial, mode)
         self.src_label = self.sdr_name()
 
@@ -262,8 +284,57 @@ class RxTab(W.QWidget):
             self.sdr.close()
         self.sdr = None
 
+    def sync_preset(self):
+        """Shows the preset that the dial / LO / mode are (or Direct / Custom)."""
+        key = sdr_audio.match_rx_preset(self.lo.value(), self.dial.value(), self.dmode.currentData(), self.win.store)
+        self.preset.setCurrentIndex(max(0, self.preset.findData(key)))
+
+    def apply_preset(self):
+        key = self.preset.currentData()
+        p = {k: (lo, dial, mode) for k, _l, lo, dial, mode in sdr_audio.RX_PRESETS}[key]
+        lo, dial, mode = p
+        if lo is None:                                  # Custom: nothing to set
+            return
+        lo = sdr_audio.preset_lo(lo, self.win.store)
+        if dial is None and lo == 0 and self.dial.value() > 6000:
+            dial = 144.500                              # Direct from a QO-100 dial: a sensible start
+        reopen = self.sdr is not None and abs(lo - self.lo.value()) > 1e-9
+        for w in (self.lo, self.dial, self.dmode):
+            w.blockSignals(True)
+        self.lo.setValue(lo)
+        if dial is not None:
+            self.dial.setValue(dial)
+        if mode is not None:
+            self.dmode.setCurrentIndex(max(0, self.dmode.findData(mode)))
+        for w in (self.lo, self.dial, self.dmode):
+            w.blockSignals(False)
+        self.win.save_setting("sstv_sdr_lo", self.lo.value())
+        self.win.save_setting("sstv_sdr_mode", self.dmode.currentData())
+        if reopen:
+            self.reopen_sdr()
+        self.dial_changed(self.dial.value())
+        self.mode_changed()
+        self.sync_preset()
+
+    def lo_changed(self, v):
+        self.win.save_setting("sstv_sdr_lo", v)
+        self.sync_preset()
+        if self.sdr is not None:                        # another LO = another hardware frequency: open again
+            self.reopen_sdr()
+            if self.sdr is not None:
+                self.rf.setup(self.sdr.mid, self.dial.value(), self.dmode.currentData())
+
+    def reopen_sdr(self):
+        self.close_sdr()
+        try:
+            self.open_sdr()
+        except Exception as e:
+            self.state.setText(f"SDR: {e}")
+            self.stop()
+
     def dial_changed(self, v):
         self.win.save_setting("sstv_sdr_dial", v)
+        self.sync_preset()
         if self.sdr is None:
             return
         if not self.sdr.set_dial(v):                     # outside the hardware window: open it again there
@@ -280,6 +351,7 @@ class RxTab(W.QWidget):
     def mode_changed(self):
         mode = self.dmode.currentData()
         self.win.save_setting("sstv_sdr_mode", mode)
+        self.sync_preset()
         if self.sdr is not None:
             self.sdr.set_mode(mode)
             self.rf.setup(self.sdr.mid, self.dial.value(), mode)
@@ -985,6 +1057,7 @@ class TxTab(W.QWidget):
         self.output = W.QComboBox()
         self.output.addItem(T("Sound card (to a radio)"), "audio")
         self.output.addItem(T("ADALM-Pluto SSB (uplink)"), "pluto")
+        self.output.addItem(T("HackRF One SSB (uplink)"), "hackrf")
         self.output.addItem(T("IQ file of the Pluto (test, no RF)"), "file")
         self.output.setCurrentIndex(max(0, self.output.findData(win.setting("sstvtx_output", "audio"))))
         form.addRow(T("Output"), self.output)
@@ -1008,9 +1081,18 @@ class TxTab(W.QWidget):
         self.att.setSuffix(" dB")
         self.att.setValue(float(win.setting("sstvtx_att", win.setting("pluto_tx_gain", -20.0))))
         self.att.setToolTip(T("Pluto TX attenuation (0 = maximum power)"))
-        for wdg in (self.up, self.side, self.att):
+        self.up_preset = W.QComboBox()
+        for key, label, *_ in sdr_audio.TX_PRESETS:
+            self.up_preset.addItem(T(label), key)
+        self.up_preset.setToolTip(T("Uplink presets (the Pluto transmits directly on 70-6000 MHz)"))
+        self.up_preset.activated.connect(lambda _i: self.apply_up_preset())
+        self.up.valueChanged.connect(lambda _v: self.sync_up_preset())
+        self.side.currentIndexChanged.connect(lambda _i: self.sync_up_preset())
+        self.sync_up_preset()
+        for wdg in (self.up_preset, self.up, self.side, self.att):
             pr.addWidget(wdg)
-        form.addRow(T("Pluto"), self.pluto_row)
+        self.sdr_label = W.QLabel(T("Pluto"))
+        form.addRow(self.sdr_label, self.pluto_row)
         self.output.currentIndexChanged.connect(lambda _i: self.show_output())
         self.volume = W.QSlider(QtCore.Qt.Horizontal)
         self.volume.setRange(0, 100)
@@ -1036,6 +1118,7 @@ class TxTab(W.QWidget):
         note.setObjectName("monitorInfo")
         form.addRow(note)
         self.time = W.QLabel("")
+        self.time.setStyleSheet("font-size:18px; font-weight:bold; color:#ff5a4c")
         form.addRow(self.time)
         box = W.QWidget()
         box.setLayout(form)
@@ -1066,8 +1149,38 @@ class TxTab(W.QWidget):
         self.compose()
         self.show_output()
 
+    def sync_up_preset(self):
+        key = "custom"
+        for k, _l, f, side in sdr_audio.TX_PRESETS:
+            if f is not None and abs(f - self.up.value()) < 1e-6 and side == self.side.currentText():
+                key = k
+        self.up_preset.setCurrentIndex(max(0, self.up_preset.findData(key)))
+
+    def apply_up_preset(self):
+        p = {k: (f, side) for k, _l, f, side in sdr_audio.TX_PRESETS}[self.up_preset.currentData()]
+        if p[0] is not None:
+            self.up.setValue(p[0])
+            self.side.setCurrentText(p[1])
+
     def show_output(self):
         out = self.output.currentData()
+        prev = getattr(self, "_att_kind", None)
+        kind = "hackrf" if out == "hackrf" else "pluto"
+        if prev != kind:                                 # level: Pluto attenuation or HackRF TX VGA, kept apart
+            if prev is not None:
+                self.win.save_setting("sstvtx_hk_level" if prev == "hackrf" else "sstvtx_att", self.att.value())
+            self._att_kind = kind
+            if kind == "hackrf":
+                self.att.setRange(-47.0, 0.0)
+                self.att.setValue(float(self.win.setting("sstvtx_hk_level", self.win.setting("hackrf_tx_gain", -20.0))))
+                self.att.setToolTip(T("HackRF level below the maximum (TX VGA 0..47 dB); RF amp in the Settings"))
+                self.up.setRange(1.0, 6000.0)
+            else:
+                self.att.setRange(-89.75, 0.0)
+                self.att.setValue(float(self.win.setting("sstvtx_att", self.win.setting("pluto_tx_gain", -20.0))))
+                self.att.setToolTip(T("Pluto TX attenuation (0 = maximum power)"))
+                self.up.setRange(70.0, 6000.0)
+        self.sdr_label.setText("HackRF" if kind == "hackrf" else T("Pluto"))
         self.win.save_setting("sstvtx_output", out)
         self.pluto_row.setVisible(out != "audio")
         self.device.setEnabled(out == "audio")
@@ -1077,7 +1190,7 @@ class TxTab(W.QWidget):
     def idle_text(self):
         out = self.output.currentData()
         return "▶ " + (T("PLAY TX AUDIO") if out == "audio" else T("TX PLUTO") if out == "pluto" else
-                       T("WRITE IQ FILE"))
+                       T("TX HACKRF") if out == "hackrf" else T("WRITE IQ FILE"))
 
     def current_mode(self):
         return sstv.BY_NAME[self.mode.currentData()]
@@ -1151,6 +1264,15 @@ class TxTab(W.QWidget):
 
     def tx_seconds(self):
         return len(self.make_track()) / FS
+
+    def progress_text(self, seconds):
+        """v0.26.0: what is on the air now: line of the SSTV picture or SSDV packet."""
+        f = self.fraction(seconds)
+        if self.is_ssdv():
+            n = max(1, len(getattr(self, "packets", b"")) // 256)
+            return f"{T('packet')} {min(n, int(f * n) + 1)} / {n}"
+        h = self.target_size()[1]
+        return f"{T('line')} {min(h, int(f * h) + (1 if f < 1 else 0))} / {h}"
 
     def fraction(self, seconds):
         if self.is_ssdv():
@@ -1252,7 +1374,7 @@ class TxTab(W.QWidget):
         out = self.output.currentData()
         w = self.win
         for k, v in (("sstvtx_up", self.up.value()), ("sstvtx_side", self.side.currentText()),
-                     ("sstvtx_att", self.att.value())):
+                     ("sstvtx_hk_level" if out == "hackrf" else "sstvtx_att", self.att.value())):
             w.save_setting(k, v)
         try:
             track = self.make_track()
@@ -1260,15 +1382,18 @@ class TxTab(W.QWidget):
             self.time.setText(str(e))
             return
         name = self.tx_name()
-        if out == "pluto":
+        if out in ("pluto", "hackrf"):
+            amp = out == "hackrf" and str(w.setting("hackrf_amp", "false")).lower() == "true"
             ans = W.QMessageBox.warning(
                 self, T("RF transmission"),
-                T("Transmit this picture with the ADALM-Pluto?") + f"\n\n{name} · {self.tx_seconds():.0f} s · "
-                f"{self.up.value():.6f} MHz {self.side.currentText()} · {self.att.value():g} dB",
+                (T("Transmit this picture with the HackRF One?") if out == "hackrf" else
+                 T("Transmit this picture with the ADALM-Pluto?")) + f"\n\n{name} · {self.tx_seconds():.0f} s · "
+                f"{self.up.value():.6f} MHz {self.side.currentText()} · {self.att.value():g} dB" +
+                (" · RF amp ON" if amp else ""),
                 W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
             if ans != W.QMessageBox.Yes:
                 return
-            uri = str(w.setting("pluto_uri", sdr_tx.pluto.DEFAULT_URI))
+            uri = "hackrf" if out == "hackrf" else str(w.setting("pluto_uri", sdr_tx.pluto.DEFAULT_URI))
         else:
             path = W.QFileDialog.getSaveFileName(self, T("IQ file"), str(w.folder() / f"TX_{name.replace(' ', '')}"
                                                  f"_{sdr_tx.RATE / 1e6:g}MSps.cf32"), "IQ complex64 (*.cf32)",
@@ -1277,18 +1402,25 @@ class TxTab(W.QWidget):
                 return
             uri = "file:" + path
         tones = sdr_tx.ToneIq(track, FS, lsb=self.side.currentText() == "LSB")
-        self.sender = sdr_tx.PlutoSender(tones, self.up.value(), self.att.value(), uri, log=lambda *_: None)
+        if out == "hackrf":
+            import hackrf
+            self.sender = hackrf.HackrfSender(tones, self.up.value(), self.att.value(),
+                                              str(w.setting("hackrf_amp", "false")).lower() == "true", uri,
+                                              log=lambda *_: None)
+        else:
+            self.sender = sdr_tx.PlutoSender(tones, self.up.value(), self.att.value(), uri, log=lambda *_: None)
         self.sender.start()
         self.bump_id = self.is_ssdv()
         self.audio_now = self.make_audio()
         self.fed = 0
         self.scope.clear()
-        self.play_button.setText("● " + (T("ON AIR (Pluto)") if out == "pluto" else T("writing IQ…")))
+        self.play_button.setText("● " + (T("ON AIR (Pluto)") if out == "pluto" else T("ON AIR (HackRF)")
+                                         if out == "hackrf" else T("writing IQ…")))
         self.picture.sweep = 0.0
         self.picture.update()
         self.clock.setInterval(40)
         self.clock.start()
-        if out == "pluto":
+        if out in ("pluto", "hackrf"):
             w.sound("tx_on")
 
     def show_time(self):
@@ -1303,16 +1435,17 @@ class TxTab(W.QWidget):
                 err = s.error
                 self.sender = None
                 self.stopped()
-                self.time.setText(f"Pluto: {err}" if err else T("transmission ended"))
-                if self.output.currentData() == "pluto":
+                dev = "HackRF" if self.output.currentData() == "hackrf" else "Pluto"
+                self.time.setText(f"{dev}: {err}" if err else T("transmission ended"))
+                if self.output.currentData() in ("pluto", "hackrf"):
                     self.win.sound("tx_off")
                 return
-            self.time.setText(f"{a:.0f} / {b:.0f} s")
+            self.time.setText(f"{a:.0f} / {b:.0f} s · " + self.progress_text(a))
             self.picture.sweep = self.fraction(a)
             self.picture.update()
             return
         a, b = self.player.progress()
-        self.time.setText(f"{a:.0f} / {b:.0f} s" if b else "")
+        self.time.setText(f"{a:.0f} / {b:.0f} s · " + self.progress_text(a) if b else "")
         if b:
             self.picture.sweep = self.fraction(a)
             self.picture.update()

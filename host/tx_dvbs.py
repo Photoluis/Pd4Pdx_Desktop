@@ -405,6 +405,9 @@ def build_parser():
     ap.add_argument("--port")
     ap.add_argument("--pluto", help="transmit with an ADALM-Pluto instead of the ESP32: URI (ip:192.168.3.1, usb:...) or file:PATH = IQ to a file, no RF")
     ap.add_argument("--pluto-gain", type=float, default=-20.0, help="Pluto TX attenuation [dB], 0 .. -89.75")
+    ap.add_argument("--hackrf", help="transmit with a HackRF One: 'hackrf' or file:PATH = IQ to a file, no RF")
+    ap.add_argument("--hackrf-gain", type=float, default=-20.0, help="HackRF level [dB] below the maximum, 0 .. -47 (TX VGA)")
+    ap.add_argument("--hackrf-amp", action="store_true", help="HackRF RF amplifier on (~+11 dB)")
     return ap
 
 
@@ -489,13 +492,15 @@ def resolve_transmission(a):
 def resolve_any(a):
     """resolve_transmission for the ESP32 boards; with --pluto no ESP loop limits (the Pluto DAC rate is chosen by
     pluto.tx_sps), 25..2000 kS, any band of the Pluto (70..6000 MHz)."""
-    if not getattr(a, "pluto", None):
+    hackrf = getattr(a, "hackrf", None)
+    if not getattr(a, "pluto", None) and not hackrf:
         return resolve_transmission(a)
     validate_service_metadata(a.service_name, a.service_provider)
+    name, low = ("HackRF", 1) if hackrf else ("Pluto", 70)
     if not 25000 <= a.baud <= 2000000:
-        raise ValueError("Pluto: symbol rate 25000..2000000 Bd")
-    if not 70 <= a.freq <= 6000:
-        raise ValueError("Pluto: frequency 70..6000 MHz")
+        raise ValueError(f"{name}: symbol rate 25000..2000000 Bd")
+    if not low <= a.freq <= 6000:
+        raise ValueError(f"{name}: frequency {low}..6000 MHz")
     if a.dvbs2:
         cap = dvbs2.ts_rate(a.baud, a.fec, a.frame, a.pilots, a.mod)
     else:
@@ -552,17 +557,22 @@ def main(argv=None):
             src.set_monitor(a.monitor_udp)
     except ValueError as e:
         raise SystemExit(str(e))
-    if a.pluto:                                    # ADALM-Pluto: IQ from the same encoders, RRC 0.35 in the host
+    if a.pluto or a.hackrf:                        # ADALM-Pluto / HackRF: IQ from the same encoders, RRC 0.35 in the host
         import pluto
         try:
             spec = None
+            gain, uri, make_tx = a.pluto_gain, a.pluto, None
+            if a.hackrf:
+                import hackrf
+                gain, uri = a.hackrf_gain, a.hackrf
+                make_tx = lambda f, r, g: hackrf.HackrfTx(f, r, g, a.hackrf, a.hackrf_amp)   # noqa: E731
             if a.spectrum_udp:
                 import tx_spectrum
                 spec = tx_spectrum.SpectrumSender(a.spectrum_udp, a.freq, a.baud, a.mod if a.dvbs2 else "qpsk",
-                                                  a.fec, "pluto", a.pluto_gain)
-            pluto.transmit(src, enc, a.mod if a.dvbs2 else "qpsk", a.fec, a.baud, a.freq, a.pluto_gain, a.pluto,
+                                                  a.fec, "hackrf" if a.hackrf else "pluto", gain)
+            pluto.transmit(src, enc, a.mod if a.dvbs2 else "qpsk", a.fec, a.baud, a.freq, gain, uri,
                            a.seconds, os.environ.get("ESP32_DATV_STOP_FILE"),
-                           level_file=os.environ.get("ESP32_DATV_LEVEL_FILE"), spectrum=spec)
+                           level_file=os.environ.get("ESP32_DATV_LEVEL_FILE"), spectrum=spec, make_tx=make_tx)
         except KeyboardInterrupt:
             pass
         finally:

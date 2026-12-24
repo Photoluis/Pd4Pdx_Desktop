@@ -16,8 +16,14 @@ import win_job
 win_job.kill_children_on_exit()       # children end with this process, also outside tx_gui.main (tests, tools)
 
 SOURCES = {"sim": "Simulation DVB-S2 (no RF)", "rtl": "RTL-SDR (RTL2832U)", "pluto": "ADALM-Pluto",
-           "sdrplay": "SDRplay RSP", "esp32c5": "ESP32-C5 13 cm (RX USB, coming)"}
+           "sdrplay": "SDRplay RSP", "hackrf": "HackRF One", "esp32c5": "ESP32-C5 13 cm (RX USB, coming)"}
 SDRPLAY_RANGE_MHZ = (0.001, 2000.0)
+HACKRF_RANGE_MHZ = (1.0, 6000.0)
+
+
+def hackrf_rate(sr):
+    """HackRF RX sample rate for a symbol rate (its minimum is 2 MS/s): 2.4 MS/s as the RTL above 400 kS."""
+    return 2.4e6 if sr > 400e3 else 2.0e6
 SDRPLAY_NEEDS_API = ("SDRplay: install the SDRplay API 3.x (sdrplay.com, Downloads, API): "
                      "SDRconnect alone does not give the IQ to other programs")
 SDRPLAY_API_DLLS = (r"C:\Program Files\SDRplay\API\x64\sdrplay_api.dll", "/usr/local/lib/libsdrplay_api.so.3")
@@ -38,7 +44,16 @@ def rtl_rate(sr):
 
 def if_frequency(downlink_mhz, lnb_lo_mhz):
     """Frequency the RTL tunes to: the downlink minus the LNB local oscillator (0 = no LNB)."""
-    return downlink_mhz - lnb_lo_mhz if lnb_lo_mhz else downlink_mhz
+    if not lnb_lo_mhz or downlink_mhz <= lnb_lo_mhz:     # v0.26.0: below the LO = a direct frequency, not a DL
+        return downlink_mhz
+    return downlink_mhz - lnb_lo_mhz
+
+
+def rx_downlink(freq_mhz, lnb_lo_mhz):
+    """v0.26.0: a QO-100 uplink frequency (2400-2450) typed or synced in the RX field with an LNB = its downlink."""
+    if lnb_lo_mhz and 2400.0 <= freq_mhz <= 2450.0:
+        return round(freq_mhz + 8089.5, 6)
+    return freq_mhz
 
 
 def rrc_taps(sps, span=8, beta=0.35):
@@ -533,3 +548,46 @@ class RxEngine(threading.Thread):
         self.stop_ev.set()
         if wait_s > 0 and self.is_alive() and threading.current_thread() is not self:
             self.join(wait_s)
+
+
+class HackrfSource(RtlSource):
+    """HackRF One read by a helper process (hackrf_rx_pipe.py: libhackrf asynchronous RX, int8 I/Q on a pipe).
+    Same interface as RtlSource: rate, read(n), lost, error, close(). Receive only."""
+
+    def __init__(self, freq_hz, rate, lna_db=24, vga_db=20, amp=False):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+        args = [sys.executable, "-u", "-B", str(Path(__file__).with_name("hackrf_rx_pipe.py")), "--freq", f"{freq_hz:.0f}",
+                "--rate", f"{rate:.0f}", "--lna", str(int(lna_db)), "--vga", str(int(vga_db))] + (["--amp"] if amp else [])
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     bufsize=0, creationflags=flags, env=env)
+        self.lock = threading.Condition()
+        self.chunks, self.have, self.lost = [], 0, 0
+        self.error, self.running = "", True
+        self.ready = threading.Event()
+        self.rate = float(rate)
+        threading.Thread(target=self._status, daemon=True).start()
+        if not self.ready.wait(self.START_S) or self.error:
+            msg = self.error or "HackRF helper did not start"
+            self.close()
+            raise IOError(msg)
+        self.max_bytes = int(self.rate * 2 * 2)
+        self.thread = threading.Thread(target=self._reader, daemon=True)
+        self.thread.start()
+
+    def read(self, n):
+        need = int(n) * 2
+        with self.lock:
+            while self.have < need:
+                if not self.running:
+                    raise IOError(self.error or "HackRF stopped")
+                self.lock.wait(1.0)
+            raw = b"".join(self.chunks)
+            out, rest = raw[:need], raw[need:]
+            self.chunks, self.have = ([rest] if rest else []), len(rest)
+        v = np.frombuffer(out, np.int8).astype(np.float32) / 128.0
+        return (v[0::2] + 1j * v[1::2]).astype(np.complex64)

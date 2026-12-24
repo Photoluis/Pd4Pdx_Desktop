@@ -1,0 +1,65 @@
+# Pd4Pdx Desktop by IZ7PDX
+
+*[English](README.md) · [Italiano](README_it.md) · [Deutsch](README_de.md) · [Français](README_fr.md) · [Español](README_es.md) · [Português](README_pt.md) · [Nederlands](README_nl.md) · [Polski](README_pl.md) · [Čeština](README_cs.md) · [Русский](README_ru.md) · 日本語 · [中文](README_zh.md)*
+
+![Pd4Pdx Desktop](docs/img/main_en.png)
+
+PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/11 と Linux**）。Pd4Pdx（Portsdown 4 - IZ7PDX Edition）のスタイルです。
+
+- **DATV TX** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** ボード、**ADALM-Pluto**、**HackRF One**。
+- **DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。
+- **狭帯域**：SSTV 送受信、RTTY による SSDV、CW デコーダ、CW 送信（LMX2595、Pluto、HackRF）、HSmodem 画像、**QO-100 NB SDR 受信機**（SSB / CW）。
+- **衛星**：49 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **MONITOR SDR**、**SSTV AUTO** プログラム。
+- インターフェースは **12 言語**（設定 → 言語）。
+
+バージョン **0.26.0** · 完全なドキュメントは[英語の README](README.md) にあります。
+
+## 衛星
+
+![Satellites](docs/img/satellites.png)
+
+検索とモード・バンドのフィルター付き一覧、あなたのロケーターでの現在の AZ/EL と次の AOS。選んだ衛星の位置、ドップラー、次のパス、ドップラー補正済みダウンリンク付きの送信機。*軌道要素と送信機を更新* で CelesTrak の軌道要素と SatNOGS の送信機を取得します。
+
+### MONITOR SDR
+
+![MONITOR SDR](docs/img/monitor_sdr.png)
+
+送信機をダブルクリックすると、受信機がドップラー補正と適切な復調（FM、USB、LSB、CW）でダウンリンクに同調します。**信号追従** は予測周波数の ±6 kHz（FM）または ±3 kHz（SSB/CW）内の最も強い信号を保持します。スペクトラムをクリックで再同調、ホイールで微調整。
+
+### ローテーター
+
+Prosistel D（Wi-Fi または USB、方位のみ）または Combi-Track（AZ + EL）：選んだ衛星の GOTO、STOP、追尾。AOS の 5 分前に AOS 方位へ事前移動します。コントローラーには位置の読み取り、GOTO、STOP のみを送ります。
+
+### SSTV AUTO
+
+![SSTV AUTO](docs/img/sstv_auto.png)
+
+次の SSTV 衛星を自動で受信し（ドップラー、必要ならローテーター）、SSTV が聞こえなければ次の衛星へ移り、画像をギャラリーに保存します。
+
+## QO-100 NB SDR 受信機
+
+![QO-100 NB](docs/img/nb_sdr.png)
+
+NB スペクトラムをクリックすると、LNB 経由でその場所を USB、LSB、CW、FM で受信します。
+
+## SSTV · SSDV
+
+| RX | TX | Gallery |
+|---|---|---|
+| ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
+
+サウンドカード、ファイル、SDR から受信（Martin、Scottie、Robot、PD。VIS は 0 dB まで、VIS なしでも可）、テレメトリ付きギャラリー、サウンドカード・Pluto・HackRF（SSB）で送信。送信中は送出中のライン（SSTV）またはパケット（SSDV）を表示します。
+
+## CW
+
+![CW TX](docs/img/cw_tx.png)
+
+CW デコーダと Pluto、HackRF、LMX2595 による CW 送信。送信中はテキストをリアルタイム表示します（送信済みの文字は黄色、送出中の文字は赤でモールス符号付き）。
+
+## インストール
+
+Windows 10/11：*Releases* から `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` をダウンロードして展開し、`Pd4Pdx_Desktop.bat` を実行。ドライバーは `Installa_driver.bat`。Linux：`bash install_linux.sh`。
+
+## ライセンス
+
+**SP8ESA の ESP32-DATV v0.1.1** に基づいています（PolyForm Noncommercial 1.0.0、Required Notice: Copyright (c) 2026 SP8ESA、`LICENSE` を参照）。第三者のコンポーネントはそれぞれのライセンスに従います（英語の README を参照）。アマチュア無線の用途に限り、免許の範囲内でご使用ください。

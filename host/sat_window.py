@@ -1,0 +1,1053 @@
+"""Satellites window (Tools -> Satellites): list, passes, transmitters with Doppler, antenna rotator, MONITOR SDR with
+signal following and the SSTV AUTO TRACKING PROGRAM (as the Pd4Pdx EXP v0120-v0125).
+
+- SATELLITES: the 49 satellites of the Pd4Pdx list, search / mode / band filters, AZ EL now, next AOS; for the chosen
+  one: position, Doppler, next passes and transmitters (SatNOGS DB). Double click on a transmitter = MONITOR SDR.
+- MONITOR SDR: receiver (RTL, Pluto, SDRplay, HackRF, SIM) on the downlink + Doppler of the satellite, demodulator
+  from the transmitter (FM / USB / LSB / CW), FOLLOW SIGNAL: the strongest signal in a window around the predicted
+  frequency (+-6 kHz FM, +-3 kHz SSB/CW) is followed (lock >= 6 dB over the floor, lost below 4 dB) - can be off.
+- ROTATOR: Prosistel D (Wi-Fi or USB, azimuth only) or Combi-Track (AZ + EL); TRACKING follows the chosen satellite
+  (pre-positioned on the AOS azimuth 5 minutes before). Nothing moves until TRACKING or GOTO is pressed.
+- SSTV AUTO: the next SSTV satellite in view is received in the SSTV window (tracking with the rotator if wanted),
+  pictures saved in the gallery; without SSTV for N minutes after the AOS -> the next satellite in the list.
+
+Receive only: nothing in this window transmits."""
+import datetime
+import math
+import threading
+import time
+
+import numpy as np
+from PyQt5 import QtCore, QtGui
+from PyQt5 import QtWidgets as W
+
+import rotor as R
+import sat_track as S
+import satellites
+import sdr_audio
+from i18n import T, translate_tree
+from sstv_widgets import LiveOut, RfScope
+
+CLASS_FILTERS = ("FM", "SSB", "CW", "SSTV", "SSDV", "APRS", "DATA", "DATV")
+MODES = ("FM", "USB", "LSB", "CW")
+CW_TONE = 700.0
+
+
+def fmt_dt(d):
+    return d.strftime("%d/%m %H:%M") if d else "—"
+
+
+def fmt_mhz(f):
+    return f"{f:.4f}" if f else "—"
+
+
+def big(label, px=18, bold=True):
+    f = label.font()
+    f.setPixelSize(px)
+    f.setBold(bold)
+    label.setFont(f)
+    return label
+
+
+class SatWindow(W.QWidget):
+    def __init__(self, store=None, sounds=None, open_sstv=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Pd4Pdx Desktop — " + T("Satellites"))
+        self.store, self.sounds, self.open_sstv = store, sounds, open_sstv
+        self.tle = satellites.read_tle()
+        self.txs = S.read_tx()
+        self.bodies = {}
+        self.next_pass = {}                          # name -> pass tuple (background thread)
+        self.sel = None                              # chosen satellite name
+        self.rot = None
+        self.tracking = None                         # name tracked with the rotator
+        self.last_goto = 0.0
+        self.mon = None                              # SdrAudio of the monitor
+        self.mon_sat = self.mon_row = None
+        self.follower = S.Follower()
+        self.rf_acc = []
+        self.auto = None
+        lay = W.QVBoxLayout(self)
+        top = W.QHBoxLayout()
+        self.loc = W.QLineEdit(str(self.setting("locator", "")))
+        self.loc.setPlaceholderText("JN00AA")
+        self.loc.setMaximumWidth(90)
+        self.loc.setToolTip(T("Your Maidenhead locator (4 or 6 characters): passes and Doppler are computed for it"))
+        self.loc.editingFinished.connect(self.locator_changed)
+        self.update_button = W.QPushButton(T("Update elements and transmitters"))
+        self.update_button.setToolTip(T("CelesTrak elements and SatNOGS DB transmitters (internet, ~10 s)"))
+        self.update_button.clicked.connect(self.update_data)
+        self.info = W.QLabel("")
+        top.addWidget(W.QLabel(T("Locator")))
+        top.addWidget(self.loc)
+        top.addWidget(self.update_button)
+        top.addWidget(self.info, 1)
+        lay.addLayout(top)
+        self.tabs = W.QTabWidget()
+        self.tabs.addTab(self.build_sats(), T("SATELLITES"))
+        self.tabs.addTab(self.build_monitor(), "MONITOR SDR")
+        self.tabs.addTab(self.build_rotor(), T("ROTATOR"))
+        self.tabs.addTab(self.build_auto(), "SSTV AUTO")
+        lay.addWidget(self.tabs, 1)
+        self.make_observer()
+        self.fill_list()
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start()
+        self.mon_timer = QtCore.QTimer(self)
+        self.mon_timer.setInterval(100)
+        self.mon_timer.timeout.connect(self.mon_poll)
+        self.refresh_passes()
+        translate_tree(self)
+        self.status_data()
+
+    # --- settings -----------------------------------------------------------------------------------------------
+    def setting(self, key, default):
+        return self.store.value(key, default) if self.store is not None else default
+
+    def save_setting(self, key, value):
+        if self.store is not None:
+            self.store.setValue(key, value)
+
+    def sound(self, event):
+        if self.sounds is not None:
+            try:
+                self.sounds.play(event)
+            except Exception:
+                pass
+
+    def make_observer(self):
+        try:
+            lat, lon = S.loc_to_ll(self.loc.text())
+            self.obs = S.observer(lat, lon)
+            self.obs_ok = True
+        except ValueError:
+            self.obs = S.observer(0.0, 0.0)
+            self.obs_ok = False
+
+    def locator_changed(self):
+        self.save_setting("locator", self.loc.text().strip().upper())
+        self.loc.setText(self.loc.text().strip().upper())
+        self.make_observer()
+        self.refresh_passes()
+
+    def status_data(self):
+        n = sum(len(v) for v in self.txs.values())
+        msg = f"{len(self.tle)} " + T("elements") + f" · {n} " + T("transmitters")
+        if not self.tle:
+            msg = T("No elements yet: press 'Update elements and transmitters'")
+        if not self.obs_ok:
+            msg += " · " + T("set your locator")
+        self.info.setText(msg)
+
+    def update_data(self):
+        self.update_button.setEnabled(False)
+        self.info.setText(T("updating…"))
+
+        def work():
+            err = []
+            try:
+                satellites.update()
+            except Exception as e:
+                err.append(f"CelesTrak: {e}")
+            try:
+                S.update_tx()
+            except Exception as e:
+                err.append(f"SatNOGS: {e}")
+            QtCore.QMetaObject.invokeMethod(self, "data_updated", QtCore.Qt.QueuedConnection,
+                                            QtCore.Q_ARG(str, " · ".join(err)))
+        threading.Thread(target=work, daemon=True).start()
+
+    @QtCore.pyqtSlot(str)
+    def data_updated(self, err):
+        self.update_button.setEnabled(True)
+        self.tle, self.txs, self.bodies = satellites.read_tle(), S.read_tx(), {}
+        self.fill_list()
+        self.refresh_passes()
+        self.status_data()
+        if err:
+            self.info.setText(self.info.text() + " · " + err)
+
+    def body(self, name):
+        if name not in self.bodies:
+            self.bodies[name] = S.body(name, self.tle)
+        return self.bodies[name]
+
+    # --- SATELLITES tab -----------------------------------------------------------------------------------------
+    def build_sats(self):
+        page = W.QWidget()
+        lay = W.QHBoxLayout(page)
+        left = W.QVBoxLayout()
+        f = W.QHBoxLayout()
+        self.search = W.QLineEdit()
+        self.search.setPlaceholderText(T("Search"))
+        self.cls = W.QComboBox()
+        self.cls.addItem(T("All modes"), "")
+        for c in CLASS_FILTERS:
+            self.cls.addItem(T(c) if c == "DATA" else c, c)
+        self.band = W.QComboBox()
+        self.band.addItem(T("All bands"), ())
+        for label, codes in S.BAND_FILTERS:
+            self.band.addItem(label, codes)
+        for w in (self.search, self.cls, self.band):
+            f.addWidget(w)
+        self.search.textChanged.connect(lambda _t: self.fill_list())
+        self.cls.currentIndexChanged.connect(lambda _i: self.fill_list())
+        self.band.currentIndexChanged.connect(lambda _i: self.fill_list())
+        left.addLayout(f)
+        self.table = W.QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels([T("Satellite"), T("Modes"), "AZ", "EL", T("Next AOS (UTC)")])
+        self.table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(W.QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.table.verticalHeader().hide()
+        self.table.horizontalHeader().setSectionResizeMode(1, W.QHeaderView.Stretch)
+        self.table.itemSelectionChanged.connect(self.choose)
+        left.addWidget(self.table, 1)
+        lay.addLayout(left, 5)
+        right = W.QVBoxLayout()
+        self.title = big(W.QLabel(T("Choose a satellite")), 22)
+        self.pos = big(W.QLabel(""), 16, False)
+        self.note = W.QLabel("")
+        self.note.setWordWrap(True)
+        right.addWidget(self.title)
+        right.addWidget(self.pos)
+        right.addWidget(self.note)
+        self.ptable = W.QTableWidget(0, 4)
+        self.ptable.setHorizontalHeaderLabels(["AOS (UTC)", "LOS", T("Max EL"), "AZ AOS → LOS"])
+        self.ptable.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.ptable.verticalHeader().hide()
+        self.ptable.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
+        self.ptable.setMaximumHeight(170)
+        right.addWidget(W.QLabel(T("Next passes")))
+        right.addWidget(self.ptable)
+        right.addWidget(W.QLabel(T("Transmitters (double click: MONITOR SDR on the downlink with Doppler)")))
+        self.ttable = W.QTableWidget(0, 5)
+        self.ttable.setHorizontalHeaderLabels([T("Type"), T("Mode"), "UL MHz", "DL MHz", T("DL now (Doppler)")])
+        self.ttable.setSelectionBehavior(W.QAbstractItemView.SelectRows)
+        self.ttable.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.ttable.verticalHeader().hide()
+        self.ttable.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
+        self.ttable.cellDoubleClicked.connect(lambda r, _c: self.monitor_row(r))
+        right.addWidget(self.ttable, 1)
+        keys = W.QHBoxLayout()
+        self.mon_key = W.QPushButton("📡 MONITOR SDR")
+        self.mon_key.clicked.connect(lambda: self.monitor_row(self.ttable.currentRow()))
+        self.trk_key = W.QPushButton(T("TRACKING (rotator)"))
+        self.trk_key.setCheckable(True)
+        self.trk_key.toggled.connect(self.toggle_tracking)
+        keys.addWidget(self.mon_key)
+        keys.addWidget(self.trk_key)
+        right.addLayout(keys)
+        lay.addLayout(right, 6)
+        return page
+
+    def sat_rows(self, name):
+        return self.txs.get(name.upper(), [])
+
+    def fill_list(self):
+        q = self.search.text().strip().upper()
+        cls, bands = self.cls.currentData(), self.band.currentData() or ()
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        for s in satellites.SATELLITES:
+            name = s[0]
+            rows = self.sat_rows(name)
+            cl, bd = S.tx_tags(rows)
+            if q and q not in name.upper():
+                continue
+            if cls and cls not in cl:
+                continue
+            if bands and not any(b in bd for b in bands):
+                continue
+            i = self.table.rowCount()
+            self.table.insertRow(i)
+            it = W.QTableWidgetItem(name)
+            it.setData(QtCore.Qt.UserRole, name)
+            self.table.setItem(i, 0, it)
+            self.table.setItem(i, 1, W.QTableWidgetItem(" ".join(cl) or s[3]))
+            for c in (2, 3, 4):
+                self.table.setItem(i, c, W.QTableWidgetItem(""))
+            if name == self.sel:
+                self.table.selectRow(i)
+        self.table.blockSignals(False)
+        self.update_list_positions()
+
+    def update_list_positions(self):
+        now = S.utcnow()
+        for i in range(self.table.rowCount()):
+            name = self.table.item(i, 0).data(QtCore.Qt.UserRole)
+            b = self.body(name)
+            if b is None or not self.obs_ok:
+                self.table.item(i, 2).setText("—")
+                continue
+            try:
+                st = S.state(b, self.obs, now)
+            except (ValueError, RuntimeError):
+                continue
+            self.table.item(i, 2).setText(f"{st['az']:.0f}")
+            el = self.table.item(i, 3)
+            el.setText(f"{st['el']:.0f}")
+            el.setForeground(QtGui.QColor("#32ff6e" if st["el"] > 0 else "#9aa4b5"))
+            p = self.next_pass.get(name)
+            self.table.item(i, 4).setText(("▲ " + T("in view") if p and p[0] <= now else fmt_dt(p[0]) +
+                                           f"  {p[2]:.0f}°") if p else "—")
+
+    def refresh_passes(self):
+        if not self.obs_ok or not self.tle:
+            return
+        obs_ll = (str(self.obs.lat), str(self.obs.lon))
+        names = [s[0] for s in satellites.SATELLITES]
+
+        def work():
+            res = {}
+            for n in names:
+                b = S.body(n, self.tle)
+                if b is None:
+                    continue
+                o = S.observer(*obs_ll)
+                try:
+                    p = S.passes(b, o, None, 24, 1)
+                except (ValueError, RuntimeError):
+                    p = []
+                if p:
+                    res[n] = p[0]
+            self.next_pass = res
+        threading.Thread(target=work, daemon=True).start()
+
+    def choose(self):
+        r = self.table.currentRow()
+        if r < 0:
+            return
+        self.sel = self.table.item(r, 0).data(QtCore.Qt.UserRole)
+        s = satellites.by_name(self.sel)
+        self.title.setText(self.sel)
+        self.note.setText(s[6] if s else "")
+        rows = self.sat_rows(self.sel)
+        self.ttable.setRowCount(0)
+        for r in rows:
+            i = self.ttable.rowCount()
+            self.ttable.insertRow(i)
+            for c, v in enumerate((T(S.tx_label(r[0], r[6], r[7])), r[5], fmt_mhz(S.centre(r[1], r[2])),
+                                   fmt_mhz(S.centre(r[3], r[4])), "")):
+                it = W.QTableWidgetItem(v)
+                if c == 1 and r[9]:
+                    it.setToolTip(r[9])
+                self.ttable.setItem(i, c, it)
+        if rows:
+            self.ttable.selectRow(0)
+        self.ptable.setRowCount(0)
+        b = self.body(self.sel)
+        if b is not None and self.obs_ok:
+            try:
+                ps = S.passes(b, S.observer(str(self.obs.lat), str(self.obs.lon)), None, 48, 6)
+            except (ValueError, RuntimeError):
+                ps = []
+            for aos, _tca, mx, los, az0, az1 in ps:
+                i = self.ptable.rowCount()
+                self.ptable.insertRow(i)
+                for c, v in enumerate((aos.strftime("%d/%m %H:%M:%S"), los.strftime("%H:%M:%S"), f"{mx:.1f}°",
+                                       f"{az0:.0f}° → {az1:.0f}°")):
+                    self.ptable.setItem(i, c, W.QTableWidgetItem(v))
+        self.trk_key.setText(T("TRACKING (rotator)") + f" · {self.sel}")
+        self.show_position()
+
+    def show_position(self):
+        if not self.sel:
+            return
+        b = self.body(self.sel)
+        if b is None:
+            self.pos.setText(T("No elements for this satellite: press 'Update elements and transmitters'"))
+            return
+        if not self.obs_ok:
+            self.pos.setText(T("Set your locator to compute the position"))
+            return
+        st = S.state(b, self.obs)
+        geo = abs(st["rate_kms"]) < 0.05 and st["alt_km"] > 30000
+        self.pos.setText(f"AZ {st['az']:.1f}°   EL {st['el']:.1f}°   {st['range_km']:.0f} km   "
+                         f"{st['rate_kms']:+.3f} km/s" + ("   GEO" if geo else ""))
+        rows = self.sat_rows(self.sel)
+        for i, r in enumerate(rows[:self.ttable.rowCount()]):
+            dl = S.centre(r[3], r[4])
+            if dl:
+                d = -st["rate_kms"] * 1000 / S.C * dl * 1e6
+                self.ttable.item(i, 4).setText(f"{dl + d / 1e6:.4f}  ({d / 1000:+.2f} kHz)")
+
+    # --- MONITOR SDR tab ----------------------------------------------------------------------------------------
+    def build_monitor(self):
+        page = W.QWidget()
+        lay = W.QVBoxLayout(page)
+        row = W.QHBoxLayout()
+        self.mrx = W.QComboBox()
+        for k, name in sdr_audio.RECEIVERS.items():
+            self.mrx.addItem(name, k)
+        self.mrx.setCurrentIndex(max(0, self.mrx.findData(self.setting("satmon_rx", "rtl"))))
+        self.mlo = W.QDoubleSpinBox()
+        self.mlo.setRange(0.0, 30000.0)
+        self.mlo.setDecimals(3)
+        self.mlo.setSuffix(" MHz")
+        self.mlo.setSpecialValueText(T("0 = direct"))
+        self.mlo.setValue(float(self.setting("satmon_lo", 0.0)))
+        self.mlo.setToolTip(T("LO of a converter in front of the receiver (0 = direct reception)"))
+        self.mmode = W.QComboBox()
+        for m in MODES:
+            self.mmode.addItem(m, m)
+        self.follow = W.QCheckBox(T("Follow signal"))
+        self.follow.setToolTip(T("Follow the strongest signal in a window around the predicted frequency "
+                                 "(+-6 kHz FM, +-3 kHz SSB/CW): lock at 6 dB over the floor, lost under 4 dB"))
+        self.follow.setChecked(str(self.setting("satmon_follow", "true")).lower() == "true")
+        self.follow.toggled.connect(lambda v: (self.save_setting("satmon_follow", v), self.follower.reset()))
+        self.vol = W.QSlider(QtCore.Qt.Horizontal)
+        self.vol.setRange(0, 100)
+        self.vol.setValue(int(self.setting("satmon_vol", 70)))
+        self.vol.setMaximumWidth(140)
+        self.vol.valueChanged.connect(lambda v: (self.save_setting("satmon_vol", v),
+                                                 self.live.out.setVolume(v / 100) if self.live.out else None))
+        self.mstart = W.QPushButton("▶ START")
+        self.mstart.setCheckable(True)
+        self.mstart.setMinimumWidth(120)
+        self.mstart.toggled.connect(self.toggle_monitor)
+        for t, w in ((T("Receiver"), self.mrx), ("LO", self.mlo), (T("Mode"), self.mmode), ("", self.follow),
+                     (T("Volume"), self.vol), ("", self.mstart)):
+            if t:
+                row.addWidget(W.QLabel(t))
+            row.addWidget(w)
+        lay.addLayout(row)
+        self.mtitle = big(W.QLabel(T("Double click a transmitter in SATELLITES")), 20)
+        self.mfreq = big(W.QLabel(""), 26)
+        self.mfreq.setStyleSheet("color:#32ff6e")
+        self.mstate = big(W.QLabel(""), 16, False)
+        for w in (self.mtitle, self.mfreq, self.mstate):
+            lay.addWidget(w)
+        self.mrf = RfScope()
+        self.mrf.tune.connect(self.manual_tune)
+        lay.addWidget(self.mrf, 1)
+        self.live = LiveOut(self)
+        self.mmode.currentIndexChanged.connect(lambda _i: self.reopen_monitor())
+        self.mlo.valueChanged.connect(lambda v: (self.save_setting("satmon_lo", v), self.reopen_monitor()))
+        self.mrx.currentIndexChanged.connect(lambda _i: (self.save_setting("satmon_rx", self.mrx.currentData()),
+                                                         self.reopen_monitor()))
+        self.manual = 0.0                          # Hz added by a click on the spectrum
+        return page
+
+    def monitor_row(self, r):
+        rows = self.sat_rows(self.sel or "")
+        if not 0 <= r < len(rows):
+            return
+        row = rows[r]
+        if not S.centre(row[3], row[4]):
+            self.mstate.setText(T("This transmitter has no downlink"))
+            return
+        self.mon_sat, self.mon_row = self.sel, row
+        self.manual = 0.0
+        if S.centre(row[3], row[4]) > 6000 and self.mlo.value() == 0:      # SHF downlink: through the LNB
+            self.mlo.blockSignals(True)
+            self.mlo.setValue(float(self.setting("lnb_lo", 9750.0)))
+            self.mlo.blockSignals(False)
+        elif S.centre(row[3], row[4]) < 6000 and self.mlo.value() > S.centre(row[3], row[4]):
+            self.mlo.blockSignals(True)
+            self.mlo.setValue(0.0)
+            self.mlo.blockSignals(False)
+        self.follower.reset()
+        self.mmode.blockSignals(True)
+        self.mmode.setCurrentIndex(max(0, self.mmode.findData(S.demod_of(row))))
+        self.mmode.blockSignals(False)
+        self.mtitle.setText(f"{self.sel} · {T(S.tx_label(row[0], row[6], row[7]))} · {row[5]} · DL "
+                            f"{fmt_mhz(S.centre(row[3], row[4]))} MHz")
+        self.tabs.setCurrentIndex(1)
+        if self.auto is not None and self.auto.running:
+            self.mstate.setText(T("SSTV AUTO is using the receiver: stop it first"))
+            return
+        if self.mstart.isChecked():
+            self.reopen_monitor()
+        else:
+            self.mstart.setChecked(True)
+
+    def listen(self, dl_mhz, mode="USB", label="", lo_mhz=None):
+        """Receiver on a frequency without a satellite list row (QO-100 NB click): no Doppler, follow off."""
+        self.mon_sat = "QO-100" if dl_mhz > 10000 else None
+        self.mon_row = ("DOWNLINK", 0.0, 0.0, dl_mhz, dl_mhz, mode, "SSB" if mode != "FM" else "FM", 0, 0, label)
+        self.manual = 0.0
+        self.follower.reset()
+        if lo_mhz is not None:
+            self.mlo.blockSignals(True)
+            self.mlo.setValue(lo_mhz)
+            self.mlo.blockSignals(False)
+        self.follow.setChecked(False)
+        self.mmode.blockSignals(True)
+        self.mmode.setCurrentIndex(max(0, self.mmode.findData(mode)))
+        self.mmode.blockSignals(False)
+        self.mtitle.setText(f"{label} · {dl_mhz:.4f} MHz · " + T("click on the spectrum to tune, wheel = fine"))
+        self.tabs.setCurrentIndex(1)
+        if self.auto is not None and self.auto.running:
+            self.mstate.setText(T("SSTV AUTO is using the receiver: stop it first"))
+            return
+        if self.mstart.isChecked():
+            self.open_monitor()
+        else:
+            self.mstart.setChecked(True)
+
+    def predicted(self):
+        """(nominal DL MHz, Doppler Hz, Doppler known)"""
+        dl = S.centre(self.mon_row[3], self.mon_row[4])
+        b = self.body(self.mon_sat)
+        if b is None or not self.obs_ok:
+            return dl, 0.0, False
+        st = S.state(b, self.obs, dl_mhz=dl)
+        return dl, st["dl_doppler_hz"], True
+
+    def audio_offset(self):
+        """Where the signal is from the dial for the demodulator: CW = 700 Hz tone, SSB centre, FM 0."""
+        m = self.mmode.currentData()
+        return {"CW": CW_TONE, "USB": 1500.0, "LSB": -1500.0}.get(m, 0.0)
+
+    def target_dial(self):
+        dl, dop, _k = self.predicted()
+        f = dl + (dop + self.manual + self.follower.offset) / 1e6
+        if self.mmode.currentData() == "CW":
+            f -= CW_TONE / 1e6
+        return f
+
+    def toggle_monitor(self, on):
+        if on:
+            if self.mon_row is None:
+                self.mstate.setText(T("Double click a transmitter in SATELLITES"))
+                self.set_mstart(False)
+                return
+            if self.auto is not None and self.auto.running:
+                self.mstate.setText(T("SSTV AUTO is using the receiver: stop it first"))
+                self.set_mstart(False)
+                return
+            self.open_monitor()
+        else:
+            self.close_monitor()
+            self.mstate.setText(T("stopped"))
+
+    def set_mstart(self, on):
+        self.mstart.blockSignals(True)
+        self.mstart.setChecked(on)
+        self.mstart.blockSignals(False)
+        self.mstart.setText("■ STOP" if on else "▶ START")
+
+    def open_monitor(self):
+        self.close_monitor()
+        mode = self.mmode.currentData()
+        dmode = "USB" if mode == "CW" else mode
+        band = (300.0, 1100.0) if mode == "CW" else (300.0, 3000.0)
+        try:
+            self.mon = sdr_audio.SdrAudio(self.mrx.currentData(), self.target_dial(), dmode, self.store, band=band,
+                                          lo_mhz=self.mlo.value())
+        except Exception as e:
+            self.mon = None
+            self.mstate.setText(f"SDR: {e}")
+            self.set_mstart(False)
+            return
+        self.mrf.setup(self.mon.mid, self.target_dial(), dmode)
+        self.live.start(volume=self.vol.value() / 100)
+        self.rf_acc, self.last_follow = [], 0.0
+        self.mon_timer.start()
+        self.set_mstart(True)
+        self.sound("lock")
+
+    def close_monitor(self):
+        self.mon_timer.stop()
+        if self.mon is not None:
+            self.mon.close()
+        self.mon = None
+        self.live.stop()
+        self.set_mstart(False)
+
+    def reopen_monitor(self):
+        if self.mon is not None:
+            self.open_monitor()
+
+    def manual_tune(self, mhz):
+        """Click on the spectrum: the cursor moves there (kept as an offset from the predicted frequency)."""
+        if self.mon_row is None:
+            return
+        self.manual += (mhz - self.target_dial()) * 1e6
+        self.follower.reset()
+
+    def mon_poll(self):
+        m = self.mon
+        if m is None:
+            return
+        if m.error or not m.running:
+            self.mstate.setText(f"SDR: {m.error or T('stopped')}")
+            self.close_monitor()
+            return
+        a = m.take()
+        if len(a):
+            self.live.write(a)
+        y = m.rf()
+        if len(y):
+            self.mrf.feed(y)
+            self.rf_acc.append(y)
+        now = time.time()
+        if now - self.last_follow < 0.5:
+            return
+        self.last_follow = now
+        x = np.concatenate(self.rf_acc) if self.rf_acc else np.zeros(0, np.complex64)
+        self.rf_acc = []
+        dl, dop, known = self.predicted()
+        if len(x) >= 4096:
+            spec = S.spectrum_db(x[-24000:], 1024)     # 16+ averages: noise peaks stay under 4 dB
+            # the spectrum is centred on the dial; the predicted signal is at predicted - dial (+ audio offset)
+            centre = (dl + (dop + self.manual) / 1e6 - m.dial) * 1e6
+            if self.mmode.currentData() == "CW":
+                centre = (dl + (dop + self.manual) / 1e6 - m.dial) * 1e6
+            elif self.mmode.currentData() in ("USB", "LSB"):
+                centre += self.audio_offset()
+            half = S.window_hz(self.mon_row[6], known)
+            self.follower.step(spec, m.mid, half, self.follow.isChecked(), centre_hz=centre)
+        f = self.target_dial()
+        if abs(f - m.dial) > 2e-6:
+            if not m.set_dial(f):
+                self.open_monitor()
+                return
+            self.mrf.setup(m.mid, f, "USB" if self.mmode.currentData() == "CW" else self.mmode.currentData())
+        lock = self.follower.locked
+        self.mfreq.setText(f"RX {f + (CW_TONE / 1e6 if self.mmode.currentData() == 'CW' else 0):.6f} MHz  "
+                           f"{self.mmode.currentData()}")
+        self.mstate.setText(
+            f"Doppler {dop / 1000:+.2f} kHz" + ("" if known else " (" + T("no elements") + ")") +
+            f" · {T('window')} ±{S.window_hz(self.mon_row[6], known) / 1000:g} kHz · " +
+            (T("SIGNAL LOCKED") if lock else T("searching")) + f" · {self.follower.snr:.1f} dB · " +
+            (T("follow ON") if self.follow.isChecked() else T("follow OFF")))
+        self.mstate.setStyleSheet("color:#32ff6e" if lock else "")
+
+    # --- ROTATOR tab --------------------------------------------------------------------------------------------
+    def build_rotor(self):
+        page = W.QWidget()
+        g = W.QGridLayout(page)
+        self.rkind = W.QComboBox()
+        for k, label in R.KINDS:
+            self.rkind.addItem(T(label), k)
+        self.rkind.setCurrentIndex(max(0, self.rkind.findData(self.setting("rotor_kind", "none"))))
+        self.raddr = W.QLineEdit(str(self.setting("rotor_address", "prosistel.local")))
+        self.rport = W.QComboBox()
+        self.rport.setEditable(True)
+        self.fill_ports()
+        self.rconnect = W.QPushButton(T("CONNECT"))
+        self.rconnect.setCheckable(True)
+        self.rconnect.toggled.connect(self.toggle_rotor)
+        self.rpos = big(W.QLabel(T("not connected")), 26)
+        self.gaz = W.QDoubleSpinBox()
+        self.gaz.setRange(0, 359.9)
+        self.gaz.setSuffix("°")
+        self.gel = W.QDoubleSpinBox()
+        self.gel.setRange(0, 90)
+        self.gel.setSuffix("°")
+        gbtn = W.QPushButton("GOTO")
+        gbtn.clicked.connect(lambda: self.rotor_goto(self.gaz.value(), self.gel.value()))
+        sbtn = W.QPushButton("STOP")
+        sbtn.setStyleSheet("background:#a02020;color:white")
+        sbtn.clicked.connect(self.rotor_stop)
+        self.minel = W.QSpinBox()
+        self.minel.setRange(-5, 30)
+        self.minel.setSuffix("°")
+        self.minel.setValue(int(self.setting("rotor_min_el", 0)))
+        self.minel.valueChanged.connect(lambda v: self.save_setting("rotor_min_el", v))
+        self.rstep = W.QDoubleSpinBox()
+        self.rstep.setRange(0.5, 15)
+        self.rstep.setSuffix("°")
+        self.rstep.setValue(float(self.setting("rotor_step", 2.0)))
+        self.rstep.valueChanged.connect(lambda v: self.save_setting("rotor_step", v))
+        self.rlog = W.QLabel("")
+        self.rlog.setWordWrap(True)
+        rows = ((T("Rotator"), self.rkind), (T("Wi-Fi address"), self.raddr), (T("USB port"), self.rport),
+                ("", self.rconnect), (T("Position"), self.rpos))
+        for i, (t, w) in enumerate(rows):
+            g.addWidget(W.QLabel(t), i, 0)
+            g.addWidget(w, i, 1, 1, 3)
+        i = len(rows)
+        g.addWidget(W.QLabel("GOTO AZ / EL"), i, 0)
+        g.addWidget(self.gaz, i, 1)
+        g.addWidget(self.gel, i, 2)
+        hb = W.QHBoxLayout()
+        hb.addWidget(gbtn)
+        hb.addWidget(sbtn)
+        g.addLayout(hb, i, 3)
+        g.addWidget(W.QLabel(T("Tracking from EL")), i + 1, 0)
+        g.addWidget(self.minel, i + 1, 1)
+        g.addWidget(W.QLabel(T("Move when the error is over")), i + 2, 0)
+        g.addWidget(self.rstep, i + 2, 1)
+        g.addWidget(self.rlog, i + 3, 0, 1, 4)
+        g.setRowStretch(i + 4, 1)
+        g.addWidget(W.QLabel(T("The rotator moves only with GOTO or TRACKING. Combi-Track: elevation 0-90°, "
+                               "no flip; Prosistel D: azimuth only.")), i + 5, 0, 1, 4)
+        self.rkind.currentIndexChanged.connect(lambda _i: self.save_setting("rotor_kind", self.rkind.currentData()))
+        return page
+
+    def fill_ports(self):
+        try:
+            from serial.tools import list_ports
+            ports = [p.device for p in list_ports.comports()]
+        except Exception:
+            ports = []
+        self.rport.clear()
+        self.rport.addItems(ports)
+        last = str(self.setting("rotor_port", ""))
+        if last:
+            if self.rport.findText(last) < 0:
+                self.rport.addItem(last)
+            self.rport.setCurrentText(last)
+
+    def toggle_rotor(self, on):
+        if self.rot is not None:
+            self.rot.close()
+            self.rot = None
+        if on:
+            kind = self.rkind.currentData()
+            self.save_setting("rotor_address", self.raddr.text().strip())
+            self.save_setting("rotor_port", self.rport.currentText().strip())
+            try:
+                self.rot = R.open_rotor(kind, self.raddr.text().strip(), self.rport.currentText().strip())
+            except Exception as e:
+                self.rlog.setText(f"{T('Rotator')}: {e}")
+                self.rot = None
+            if self.rot is None:
+                self.rconnect.blockSignals(True)
+                self.rconnect.setChecked(False)
+                self.rconnect.blockSignals(False)
+                if kind == "none":
+                    self.rlog.setText(T("Choose a rotator"))
+                return
+            self.rconnect.setText(T("DISCONNECT"))
+        else:
+            self.rconnect.setText(T("CONNECT"))
+            self.rpos.setText(T("not connected"))
+            if self.trk_key.isChecked():
+                self.trk_key.setChecked(False)
+
+    def rotor_goto(self, az, el=None):
+        if self.rot is None:
+            self.rlog.setText(T("Connect the rotator first"))
+            return False
+        ok = self.rot.goto(az, el if self.rot.has_el else None)
+        self.rlog.setText(f"GOTO AZ {az:.1f}" + (f" EL {el:.1f}" if self.rot.has_el and el is not None else "") +
+                          ("" if ok else " · " + self.rot.error))
+        self.last_goto = time.time()
+        return ok
+
+    def rotor_stop(self):
+        if self.trk_key.isChecked():
+            self.trk_key.setChecked(False)
+        if self.rot is not None:
+            self.rot.stop()
+            self.rlog.setText("STOP")
+
+    def toggle_tracking(self, on, name=None):
+        if on:
+            name = name or self.sel
+            if not name or self.rot is None:
+                self.rlog.setText(T("Choose a satellite and connect the rotator (ROTATOR tab)"))
+                self.trk_key.blockSignals(True)
+                self.trk_key.setChecked(False)
+                self.trk_key.blockSignals(False)
+                return False
+            self.tracking = name
+            self.trk_key.setText(T("STOP TRACKING") + f" · {name}")
+            self.sound("slot")
+        else:
+            self.tracking = None
+            self.trk_key.setText(T("TRACKING (rotator)") + (f" · {self.sel}" if self.sel else ""))
+        return True
+
+    def track_step(self):
+        b = self.body(self.tracking)
+        if b is None or self.rot is None or not self.obs_ok:
+            return
+        st = S.state(b, self.obs)
+        target = R.aim(st["az"], st["el"], self.rot.has_el, float(self.minel.value()))
+        if target is None:                                  # below: wait on the AOS azimuth (5 minutes before)
+            p = self.next_pass.get(self.tracking)
+            if p and 0 < (p[0] - S.utcnow()).total_seconds() < 300:
+                target = (p[4] % 360, 0.0 if self.rot.has_el else None)
+            else:
+                return
+        az, el = target
+        if R.needs_move(self.rot.az, self.rot.el, az, el, self.rstep.value()) and time.time() - self.last_goto > 2:
+            self.rotor_goto(az, el)
+
+    # --- SSTV AUTO tab ------------------------------------------------------------------------------------------
+    def build_auto(self):
+        page = W.QWidget()
+        lay = W.QVBoxLayout(page)
+        row = W.QHBoxLayout()
+        self.amin = W.QSpinBox()
+        self.amin.setRange(0, 60)
+        self.amin.setSuffix("°")
+        self.amin.setValue(int(self.setting("sstva_min_el", 15)))
+        self.anosig = W.QSpinBox()
+        self.anosig.setRange(1, 15)
+        self.anosig.setSuffix(" min")
+        self.anosig.setValue(int(self.setting("sstva_nosig_min", 5)))
+        self.arot = W.QCheckBox(T("Track with the rotator"))
+        self.arot.setChecked(str(self.setting("sstva_rotor", "false")).lower() == "true")
+        self.arx = W.QComboBox()
+        for k, name in sdr_audio.RECEIVERS.items():
+            self.arx.addItem(name, k)
+        self.arx.setCurrentIndex(max(0, self.arx.findData(self.setting("sstva_rx", "rtl"))))
+        self.astart = W.QPushButton("▶ " + T("START PROGRAM"))
+        self.astart.setCheckable(True)
+        self.astart.setMinimumWidth(180)
+        self.astart.toggled.connect(self.toggle_auto)
+        for t, w in ((T("Minimum EL"), self.amin), (T("Next satellite without SSTV after"), self.anosig),
+                     ("", self.arot), (T("Receiver"), self.arx), ("", self.astart)):
+            if t:
+                row.addWidget(W.QLabel(t))
+            row.addWidget(w)
+        for w, k in ((self.amin, "sstva_min_el"), (self.anosig, "sstva_nosig_min")):
+            w.valueChanged.connect(lambda v, k=k: self.save_setting(k, v))
+        self.arot.toggled.connect(lambda v: self.save_setting("sstva_rotor", v))
+        self.arx.currentIndexChanged.connect(lambda _i: self.save_setting("sstva_rx", self.arx.currentData()))
+        lay.addLayout(row)
+        self.astate = big(W.QLabel(T("Program stopped")), 20)
+        self.aimages = big(W.QLabel(""), 16, False)
+        lay.addWidget(self.astate)
+        lay.addWidget(self.aimages)
+        lay.addWidget(W.QLabel(T("Next SSTV passes (UTC)")))
+        self.aplan = W.QTableWidget(0, 5)
+        self.aplan.setHorizontalHeaderLabels([T("Satellite"), "AOS", "LOS", T("Max EL"), "DL MHz"])
+        self.aplan.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.aplan.verticalHeader().hide()
+        self.aplan.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
+        lay.addWidget(self.aplan, 1)
+        self.alog = W.QPlainTextEdit()
+        self.alog.setReadOnly(True)
+        self.alog.setMaximumHeight(140)
+        lay.addWidget(self.alog)
+        lay.addWidget(W.QLabel(T("The pictures go to the SSTV gallery. Receive only.")))
+        return page
+
+    def toggle_auto(self, on):
+        if on:
+            if not self.obs_ok or not self.tle:
+                self.astate.setText(T("Set your locator and update the elements first"))
+                self.astart.blockSignals(True)
+                self.astart.setChecked(False)
+                self.astart.blockSignals(False)
+                return
+            if self.mon is not None:
+                self.close_monitor()
+            self.auto = SstvAuto(self)
+            self.auto.start()
+            self.astart.setText("■ " + T("STOP PROGRAM"))
+        else:
+            if self.auto is not None:
+                self.auto.stop("stopped by the user")
+            self.auto = None
+            self.astart.setText("▶ " + T("START PROGRAM"))
+            self.astate.setText(T("Program stopped"))
+
+    def alog_line(self, text):
+        self.alog.appendPlainText(datetime.datetime.utcnow().strftime("%H:%M:%S ") + text)
+
+    def show_plan(self, plan):
+        self.aplan.setRowCount(0)
+        for aos, los, mx, name, dl in plan[:8]:
+            i = self.aplan.rowCount()
+            self.aplan.insertRow(i)
+            for c, v in enumerate((name, fmt_dt(aos), los.strftime("%H:%M"), f"{mx:.0f}°", f"{dl:.4f}")):
+                self.aplan.setItem(i, c, W.QTableWidgetItem(v))
+
+    # --- every second -------------------------------------------------------------------------------------------
+    def tick(self):
+        if self.isVisible() and self.tabs.currentIndex() == 0:
+            self.update_list_positions()
+            self.show_position()
+        if self.rot is not None:
+            self.rot.read() if isinstance(self.rot, R.ProsistelWifi) and int(time.time()) % 2 == 0 else None
+            if self.rot.online and self.rot.az is not None:
+                self.rpos.setText(f"AZ {self.rot.az:.1f}°" + (f"   EL {self.rot.el:.1f}°" if self.rot.el is not None
+                                                                else ""))
+            elif self.rot.error:
+                self.rpos.setText(self.rot.error)
+        if self.tracking:
+            self.track_step()
+        if self.auto is not None:
+            self.auto.tick()
+        if int(time.time()) % 600 == 0:
+            self.refresh_passes()
+
+    def closeEvent(self, e):
+        self.close_monitor()
+        if self.auto is not None:
+            self.auto.stop("window closed")
+            self.auto = None
+            self.astart.blockSignals(True)
+            self.astart.setChecked(False)
+            self.astart.blockSignals(False)
+            self.astart.setText("▶ " + T("START PROGRAM"))
+        if self.trk_key.isChecked():
+            self.trk_key.setChecked(False)
+        super().closeEvent(e)
+
+
+class SstvAuto:
+    """SSTV AUTO TRACKING PROGRAM: next SSTV pass -> SSTV window RX on the downlink with Doppler (and rotator),
+    pictures counted; no VIS/sync within NOSIG minutes after max(AOS, start) -> next satellite; end at LOS + 20 s."""
+
+    def __init__(self, win, now=None):
+        self.w = win
+        self.now = now or S.utcnow                 # clock (the tests pass a simulated one)
+        self.running = False
+        self.skip = set()
+        self.plan, self.plan_t = [], 0.0
+        self.cur = None                            # (aos, los, maxel, name, dl) in progress
+        self.images = 0
+        self.got = False
+        self.started = None
+        self.sstv = None
+
+    def log(self, text):
+        self.w.alog_line(text)
+
+    def start(self):
+        self.running = True
+        self.log(T("Program started"))
+        self.replan()
+
+    def replan(self):
+        w = self.w
+        self.plan = S.sstv_plan(S.observer(str(w.obs.lat), str(w.obs.lon)), self.now(), 12,
+                                float(w.amin.value()), self.skip, w.tle, w.txs)
+        self.plan_t = time.time()
+        w.show_plan(self.plan)
+
+    def picture(self, _path):
+        if self.cur is not None:
+            self.images += 1
+            self.got = True
+            self.log(f"{self.cur[3]}: " + T("picture saved"))
+            self.w.sound("slot")
+
+    def tick(self):
+        if not self.running:
+            return
+        w, now = self.w, self.now()
+        if self.cur is None:
+            if time.time() - self.plan_t > 60:
+                self.replan()
+            if not self.plan:
+                w.astate.setText(T("No SSTV pass in the next 12 hours"))
+                return
+            aos, los, mx, name, dl = self.plan[0]
+            wait = (aos - now).total_seconds()
+            if wait > S.LEAD_S:
+                w.astate.setText(f"{T('WAITING')} · {name} · AOS {aos.strftime('%H:%M')} UTC " +
+                                 T("in") + f" {int(wait // 60)} min · EL {mx:.0f}°")
+                return
+            self.begin(self.plan[0])
+            return
+        aos, los, mx, name, dl = self.cur
+        rx = self.sstv.rx if self.sstv is not None else None
+        if rx is None or rx.sdr is None:
+            self.end("receiver error" + (f": {rx.state.text()}" if rx is not None else ""))
+            return
+        b = w.body(name)
+        if b is not None:
+            st = S.state(b, w.obs, now, dl_mhz=dl)
+            f = round(dl + st["dl_doppler_hz"] / 1e6, 5)
+            if abs(f - rx.dial.value()) >= 0.0005:            # 500 Hz steps (FM)
+                rx.dial.setValue(f)
+            el = st["el"]
+        else:
+            el = 0.0
+        if rx.dec is not None and rx.dec.mode is not None:
+            self.got = True
+        state = T("RECEIVING") if rx.dec is not None and rx.dec.mode is not None else T("LISTENING")
+        w.astate.setText(f"{state} · {name} · EL {el:.0f}° · LOS {los.strftime('%H:%M')} UTC")
+        w.aimages.setText(f"{T('Pictures of this program')}: {self.images}")
+        limit = max(aos, self.started) + datetime.timedelta(minutes=w.anosig.value())
+        if not self.got and now > limit:
+            self.end(T("no SSTV signal") + f" ({w.anosig.value()} min)")
+        elif now > los + datetime.timedelta(seconds=S.END_AFTER_LOS_S):
+            self.end("LOS")
+
+    def begin(self, p):
+        w = self.w
+        aos, los, mx, name, dl = p
+        self.cur, self.got, self.started = p, False, max(self.now(), aos - datetime.timedelta(seconds=S.LEAD_S))
+        self.log(f"{name}: AOS {aos.strftime('%H:%M:%S')} LOS {los.strftime('%H:%M:%S')} EL {mx:.0f}° DL {dl:.4f}")
+        if w.open_sstv is None:
+            self.end("no SSTV window")
+            return
+        self.sstv = w.open_sstv()
+        rx = self.sstv.rx
+        try:
+            rx.saved.disconnect(self.picture)
+        except TypeError:
+            pass
+        rx.saved.connect(self.picture)
+        rx.source.setCurrentIndex(max(0, rx.source.findData("sdr")))
+        rx.receiver.setCurrentIndex(max(0, rx.receiver.findData(w.arx.currentData())))
+        for x in (rx.lo, rx.dial, rx.dmode):
+            x.blockSignals(True)
+        rx.lo.setValue(0.0)
+        b = w.body(name)
+        dop = S.state(b, w.obs, self.now(), dl_mhz=dl)["dl_doppler_hz"] if b is not None else 0.0
+        rx.dial.setValue(round(dl + dop / 1e6, 5))
+        rx.dmode.setCurrentIndex(max(0, rx.dmode.findData("FM")))
+        for x in (rx.lo, rx.dial, rx.dmode):
+            x.blockSignals(False)
+        rx.auto_sync.setChecked(True)
+        rx.start()
+        if rx.sdr is None:
+            self.end("receiver error: " + rx.state.text())
+            return
+        if w.arot.isChecked():
+            if w.rot is None:
+                self.log(T("Rotator not connected: fixed antenna"))
+            else:
+                if w.trk_key.isChecked():
+                    w.trk_key.setChecked(False)
+                w.toggle_tracking(True, name)
+                w.trk_key.blockSignals(True)
+                w.trk_key.setChecked(True)
+                w.trk_key.blockSignals(False)
+        w.sound("lock")
+
+    def end(self, why):
+        if self.cur is None:
+            return
+        name, aos = self.cur[3], self.cur[0]
+        self.log(f"{name}: " + T("end") + f" ({why}) · {T('pictures')} {self.images}")
+        self.skip.add((name, aos))
+        if self.sstv is not None:
+            try:
+                self.sstv.rx.stop()
+                self.sstv.rx.saved.disconnect(self.picture)
+            except (TypeError, RuntimeError):
+                pass
+        w = self.w
+        if w.tracking == name:
+            w.trk_key.blockSignals(True)
+            w.trk_key.setChecked(False)
+            w.trk_key.blockSignals(False)
+            w.toggle_tracking(False)
+        self.cur = None
+        self.replan()
+
+    def stop(self, why):
+        self.end(why)
+        self.running = False
+        self.log(T("Program stopped"))
+
+
+def main():
+    import sys
+    app = W.QApplication(sys.argv)
+    store = QtCore.QSettings("SP8ESA", "ESP32-DATV")
+    import i18n
+    i18n.set_language(str(store.value("lang", "en")))
+    w = SatWindow(store)
+    w.resize(1300, 820)
+    w.show()
+    sys.exit(app.exec_())
+
+
+if __name__ == "__main__":
+    main()

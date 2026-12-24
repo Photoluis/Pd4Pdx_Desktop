@@ -53,6 +53,42 @@ def elements(text):
     return out
 
 
+def char_schedule(text, wpm):
+    """v0.26.0: [(start_s, end_s, i0, i1, code)] for every sent character of `text` (i0:i1 = its place in the
+    text, prosigns included), in the same order and timing as elements(); for the live view of what is sent."""
+    unit = 1.2 / wpm
+    t = text.upper()
+    words, word, i = [], [], 0
+    while i < len(t):
+        if t[i] == "<" and ">" in t[i:]:
+            j = t.index(">", i) + 1
+            code = PROSIGNS.get(t[i:j])
+            if code:
+                word.append((i, j, code))
+            i = j
+            continue
+        if t[i].isspace():
+            if word:
+                words.append(word)
+                word = []
+        elif t[i] in MORSE:
+            word.append((i, i + 1, MORSE[t[i]]))
+        i += 1
+    if word:
+        words.append(word)
+    out, now = [], 0.0
+    for wi, w in enumerate(words):
+        if wi:
+            now += 7 * unit
+        for li, (i0, i1, code) in enumerate(w):
+            if li:
+                now += 3 * unit
+            units = sum(1 if e == "." else 3 for e in code) + (len(code) - 1)
+            out.append((now, now + units * unit, i0, i1, code))
+            now += units * unit
+    return out
+
+
 def duration_s(text, wpm):
     return sum(u for _on, u in elements(text)) * 1.2 / wpm
 

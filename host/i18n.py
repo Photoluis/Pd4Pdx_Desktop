@@ -1,5 +1,15 @@
-"""Italian / English for the GUI (IZ7PDX edition). English text is the key; unknown text stays English."""
+"""Languages of the GUI (v0.26.0: 12 languages, as PDX Beacon Studio). English text is the key; unknown text stays
+English. Italian is complete (IT below); the other 10 languages translate the menus, keys and labels
+(i18n_langs.tsv: en<TAB>de fr es pt nl pl cs ru ja zh), longer messages stay in English."""
+import os
+
 from PyQt5 import QtWidgets as W
+
+# code, name shown in Settings (in its own language)
+LANGUAGES = (("en", "English"), ("it", "Italiano"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"),
+             ("pt", "Português"), ("nl", "Nederlands"), ("pl", "Polski"), ("cs", "Čeština"), ("ru", "Русский"),
+             ("ja", "日本語"), ("zh", "中文"))
+_TSV_COLS = ("de", "fr", "es", "pt", "nl", "pl", "cs", "ru", "ja", "zh")
 
 LANG = "en"
 
@@ -332,6 +342,47 @@ IT = {
     "SDR receiver (SSB / FM demodulator)": "Ricevitore SDR (demodulatore SSB / FM)",
     "Play the audio on the speakers while it is decoded (file: real time; SDR: live)":
         "Riproduce l'audio sugli altoparlanti mentre lo decodifica (file: tempo reale; SDR: dal vivo)",
+    "QO-100 NB · LNB": "QO-100 NB · LNB",
+    "Direct (no LNB)": "Diretto (senza LNB)",
+    "ISS · ARISS 145.800 FM": "ISS · ARISS 145,800 FM",
+    "2 m · 144.500 USB": "2 m · 144,500 USB",
+    "70 cm · 432.500 USB": "70 cm · 432,500 USB",
+    "20 m · 14.230 USB": "20 m · 14,230 USB",
+    "Custom": "Personalizzata",
+    "QO-100 NB uplink · 2400.370 USB": "QO-100 NB uplink · 2400,370 USB",
+    "0 = direct": "0 = diretto",
+    "Dial frequency (suppressed carrier) as on the air: the receiver tunes to dial - LO":
+        "Frequenza di sintonia (portante soppressa) come in aria: il ricevitore va su sintonia - LO",
+    "LO of this window: LNB or converter in front of the receiver (QO-100: 9750 or 9739). 0 = direct reception (2 m, 70 cm, HF). Independent of the LNB LO of the DATV RX.":
+        "LO di questa finestra: LNB o convertitore davanti al ricevitore (QO-100: 9750 o 9739). 0 = ricezione diretta (2 m, 70 cm, HF). Indipendente dal LO del LNB dell'RX DATV.",
+    "Frequency presets: QO-100 through the LNB or direct reception":
+        "Preset di frequenza: QO-100 attraverso il LNB o ricezione diretta",
+    "Uplink presets (the Pluto transmits directly on 70-6000 MHz)":
+        "Preset di uplink (la Pluto trasmette direttamente su 70-6000 MHz)",
+    "HackRF One (TX, 1-6000 MHz)": "HackRF One (TX, 1-6000 MHz)",
+    "CW and SSTV from the Tools menu": "CW e SSTV dal menu Strumenti",
+    "HackRF TX level below the maximum (TX VGA 0..47 dB); the Level slider of the TX adds to it":
+        "Livello TX della HackRF sotto il massimo (TX VGA 0..47 dB); il cursore Livello del TX si somma",
+    "RF amplifier (~+11 dB): only with an attenuator or a matched load on the output":
+        "Amplificatore RF (~+11 dB): solo con un attenuatore o un carico adattato sull'uscita",
+    "RF amp": "Amplificatore RF",
+    "DATV TX 1-6000 MHz, 25-2000 kS, 2.4 MS/s; the level is applied at PTT (no live change). The HackRF has a carrier leak at the centre of the DATV channel.":
+        "TX DATV 1-6000 MHz, 25-2000 kS, 2,4 MS/s; il livello vale dal PTT (non cambia in onda). La HackRF ha una fuga di portante al centro del canale DATV.",
+    "HackRF: the IQ samples sent": "HackRF: i campioni IQ inviati",
+    "HackRF One SSB (uplink)": "HackRF One SSB (uplink)",
+    "HackRF level below the maximum (TX VGA 0..47 dB); RF amp in the Settings":
+        "Livello della HackRF sotto il massimo (TX VGA 0..47 dB); amplificatore RF nelle Impostazioni",
+    "TX HACKRF": "TX HACKRF",
+    "ON AIR (HackRF)": "IN ONDA (HackRF)",
+    "Transmit this picture with the HackRF One?": "Trasmettere questa immagine con la HackRF One?",
+    "HackRF frequency outside 1..6000 MHz": "Frequenza della HackRF fuori da 1..6000 MHz",
+    "receiver 1-6000 MHz, through the LNB (LNB LO in Settings)": "ricevitore 1-6000 MHz, attraverso il LNB (LO del LNB nelle Impostazioni)",
+    "LNA gain": "Guadagno LNA",
+    "VGA gain": "Guadagno VGA",
+    "RX preamplifier (~+11 dB): only for weak signals, never with a strong LNB output":
+        "Preamplificatore RX (~+11 dB): solo per segnali deboli, mai con l'uscita forte di un LNB",
+    "HackRF One: half duplex, it is transmitting (PTT STOP first)": "HackRF One: half duplex, sta trasmettendo (prima PTT STOP)",
+    "HackRF One: half duplex, it is receiving (RX STOP / spectrum STOP first)": "HackRF One: half duplex, sta ricevendo (prima RX STOP / STOP dello spettro)",
     "Receiver": "Ricevitore", "Dial": "Sintonia",
     "Downlink dial frequency (suppressed carrier) · LNB LO from the Settings":
         "Frequenza di sintonia del downlink (portante soppressa) · LO del LNB dalle Impostazioni",
@@ -370,24 +421,158 @@ IT = {
         "Rotella o ←/→: sintonia fine 10 kHz (Ctrl 1 kHz, Shift 100 kHz) · clic su un segnale: sintonizza",
     "the station sends a damaged or undecodable video": "la stazione trasmette un video corrotto o non decodificabile",
     "not connected or not identified (🔌 menu)": "non collegata o non identificata (menu 🔌)",
+    # v0.26.0: satellites, rotator, MONITOR SDR, SSTV AUTO, NB SDR
+    "in": "tra",
+    "RX": "RX",
+    "VLC": "VLC",
+    "end": "fine",
+    "line": "riga",
+    "Type": "Tipo",
+    "SWAP": "SWAP",
+    "pass": "passaggio",
+    "Pluto": "Pluto",
+    "Modes": "Modi",
+    "window": "finestra",
+    "packet": "pacchetto",
+    "Max EL": "EL max",
+    "Search": "Cerca",
+    "in view": "in vista",
+    "Rotator": "Rotore",
+    "driver?": "driver?",
+    "Locator": "Locatore",
+    "ROTATOR": "ROTORE",
+    "WAITING": "ATTESA",
+    "CONNECT": "COLLEGA",
+    "pictures": "immagini",
+    "Position": "Posizione",
+    "elements": "elementi",
+    "USB port": "Porta USB",
+    "follow ON": "segui ON",
+    "searching": "ricerca",
+    "RECEIVING": "RICEZIONE",
+    "LISTENING": "ASCOLTO",
+    "updating…": "aggiornamento…",
+    "All bands": "Tutte le bande",
+    "DISCONNECT": "SCOLLEGA",
+    "follow OFF": "segui OFF",
+    "Minimum EL": "EL minima",
+    "SATELLITES": "SATELLITI",
+    "Satellites": "Satelliti",
+    "no elements": "nessun elemento",
+    "Next passes": "Prossimi passaggi",
+    "transmitters": "trasmettitori",
+    "STOP PROGRAM": "FERMA PROGRAMMA",
+    "SIGNAL LOCKED": "SEGNALE AGGANCIATO",
+    "STOP TRACKING": "FERMA TRACKING",
+    "Wi-Fi address": "Indirizzo Wi-Fi",
+    "START PROGRAM": "AVVIA PROGRAMMA",
+    "picture saved": "immagine salvata",
+    "Follow signal": "Segui il segnale",
+    "Next AOS (UTC)": "Prossimo AOS (UTC)",
+    "no SSTV signal": "nessun segnale SSTV",
+    "Program stopped": "Programma fermo",
+    "Program started": "Programma avviato",
+    "Choose a rotator": "Scegli un rotore",
+    "set your locator": "imposta il tuo locatore",
+    "Tracking from EL": "Tracking da EL",
+    "DL now (Doppler)": "DL ora (Doppler)",
+    "TRACKING (rotator)": "TRACKING (rotore)",
+    "Choose a satellite": "Scegli un satellite",
+    "Track with the rotator": "Segui con il rotore",
+    "waiting for the repeat": "attesa della ripetizione",
+    "Next SSTV passes (UTC)": "Prossimi passaggi SSTV (UTC)",
+    "end of the transmission": "fine della trasmissione",
+    "Pictures of this program": "Immagini di questo programma",
+    "Connect the rotator first": "Collega prima il rotore",
+    "Move when the error is over": "Muovi quando l'errore supera",
+    "This transmitter has no downlink": "Questo trasmettitore non ha downlink",
+    "Update elements and transmitters": "Aggiorna elementi e trasmettitori",
+    "Next satellite without SSTV after": "Satellite seguente senza SSTV dopo",
+    "No SSTV pass in the next 12 hours": "Nessun passaggio SSTV nelle prossime 12 ore",
+    "QO-100 NB SDR receiver (SSB · CW)": "Ricevitore SDR QO-100 NB (SSB · CW)",
+    "Rotator not connected: fixed antenna": "Rotore non collegato: antenna fissa",
+    "Double click a transmitter in SATELLITES": "Doppio clic su un trasmettitore in SATELLITI",
+    "Set your locator to compute the position": "Imposta il locatore per calcolare la posizione",
+    "click on the spectrum to tune, wheel = fine": "clic sullo spettro per sintonizzare, rotella = fine",
+    "Set your locator and update the elements first": "Imposta il locatore e aggiorna prima gli elementi",
+    "SSTV AUTO is using the receiver: stop it first": "SSTV AUTO usa il ricevitore: fermalo prima",
+    "click: listen with the NB SDR receiver (SSB / CW)": "clic: ascolta con il ricevitore SDR NB (SSB / CW)",
+    "The pictures go to the SSTV gallery. Receive only.": "Le immagini vanno nella galleria SSTV. Solo ricezione.",
+    "Choose a satellite and connect the rotator (ROTATOR tab)": "Scegli un satellite e collega il rotore (scheda ROTORE)",
+    "Satellites (tracking · rotator · MONITOR SDR · SSTV AUTO)": "Satelliti (tracking · rotore · MONITOR SDR · SSTV AUTO)",
+    "No elements yet: press 'Update elements and transmitters'": "Ancora nessun elemento: premi 'Aggiorna elementi e trasmettitori'",
+    "CelesTrak elements and SatNOGS DB transmitters (internet, ~10 s)": "Elementi CelesTrak e trasmettitori SatNOGS DB (internet, ~10 s)",
+    "LO of a converter in front of the receiver (0 = direct reception)": "LO di un convertitore davanti al ricevitore (0 = ricezione diretta)",
+    "Transmitters (double click: MONITOR SDR on the downlink with Doppler)": "Trasmettitori (doppio clic: MONITOR SDR sul downlink con Doppler)",
+    "No elements for this satellite: press 'Update elements and transmitters'": "Nessun elemento per questo satellite: premi 'Aggiorna elementi e trasmettitori'",
+    "Your Maidenhead locator (4 or 6 characters): passes and Doppler are computed for it": "Il tuo locatore Maidenhead (4 o 6 caratteri): passaggi e Doppler sono calcolati per lui",
+    "Narrow signals only: DATV is not allowed in the NB transponder · click the RX spectrum to listen (SSB/CW)": "Solo segnali stretti: la DATV non è ammessa nel transponder NB · clic sullo spettro RX per ascoltare (SSB/CW)",
+    "File": "File",
+    "Help": "Aiuto",
+    "Quit": "Esci",
+    "Restart": "Riavvia",
+    "Video": "Video",
+    "The language is applied after a restart": "La lingua si applica dopo il riavvio",
 }
 
 
+TABLES = {"it": IT}
+
+
+def _load_tsv(path=None):
+    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "i18n_langs.tsv")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return
+    for code in _TSV_COLS:
+        TABLES.setdefault(code, {})
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        cells = line.split("\t")
+        for code, val in zip(_TSV_COLS, cells[1:]):
+            if val:
+                TABLES[code][cells[0]] = val
+
+
+_load_tsv()
+
+
+def table():
+    return TABLES.get(LANG, {})
+
+
 def T(text):
-    return IT.get(text, text) if LANG == "it" else text
+    return TABLES.get(LANG, {}).get(text, text) if LANG != "en" else text
 
 
 def set_language(lang):
     global LANG
-    LANG = "it" if lang == "it" else "en"
+    LANG = lang if lang in dict(LANGUAGES) else "en"
 
 
 def translate_tree(root):
     """Translate the static texts of every child widget once, after the window is built."""
     if LANG == "en":
         return
+    IT = table()                                       # v0.26.0: table of the chosen language (name kept)
     widgets = [root] + root.findChildren(W.QWidget)
+    for act in root.findChildren(W.QAction):           # v0.26.0: menus
+        if act.text() in IT:
+            act.setText(IT[act.text()])
+        if act.toolTip() in IT:
+            act.setToolTip(IT[act.toolTip()])
     for w in widgets:
+        if isinstance(w, W.QTabWidget):                # v0.26.0: tabs
+            for i in range(w.count()):
+                if w.tabText(i) in IT:
+                    w.setTabText(i, IT[w.tabText(i)])
+        if isinstance(w, (W.QRadioButton, W.QToolButton)) and w.text() in IT:
+            w.setText(IT[w.text()])
+        if isinstance(w, W.QMenu) and w.title() in IT:
+            w.setTitle(IT[w.title()])
         if isinstance(w, (W.QLabel, W.QPushButton, W.QCheckBox)) and w.text() in IT:
             w.setText(IT[w.text()])
         elif isinstance(w, W.QGroupBox) and w.title() in IT:

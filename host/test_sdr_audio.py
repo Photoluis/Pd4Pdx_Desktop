@@ -88,6 +88,26 @@ class DemodTests(unittest.TestCase):
         ty = np.arange(len(y)) / 12000.0
         self.assertLess(float(np.max(np.abs(y[10:-10] - np.sin(2 * np.pi * 440 * ty[10:-10])))), 0.02)
 
+    def test_window_lo_and_presets(self):
+        class Store(dict):
+            def value(self, k, d=None):
+                return self.get(k, d)
+        st = Store(lnb_lo=9739.0)
+        # the LO of the window wins over the Settings; LO above the frequency = readable error, no hardware opened
+        with self.assertRaises(ValueError) as e:
+            sa.open_receiver("rtl", 145.8, st, lo_mhz=9750.0)
+        self.assertIn("LO 0", str(e.exception))
+        with self.assertRaises(ValueError):                 # direct on 10489 MHz: outside the RTL, before opening it
+            sa.open_receiver("rtl", 10489.87, st, lo_mhz=0.0)
+        src, centre = sa.open_receiver("sim", 145.8, st, lo_mhz=0.0)
+        self.assertAlmostEqual(centre, 145.8 - sa.HW_OFFSET / 1e6)
+        self.assertEqual(sa.preset_lo("lnb", st), 9739.0)
+        self.assertEqual(sa.match_rx_preset(9739.0, 10489.87, "USB", st), "qo100")
+        self.assertEqual(sa.match_rx_preset(0.0, 145.8, "FM", st), "iss")
+        self.assertEqual(sa.match_rx_preset(0.0, 145.9, "FM", st), "direct")
+        self.assertEqual(sa.match_rx_preset(9750.0, 10489.9, "USB", st), "custom")
+        self.assertEqual({k for k, *_ in sa.TX_PRESETS} >= {"qo100", "custom"}, True)
+
 
 if __name__ == "__main__":
     unittest.main()
