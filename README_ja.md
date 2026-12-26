@@ -13,7 +13,7 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
-バージョン **0.33.0** · 完全なドキュメントは[英語の README](README.md) にあります。
+バージョン **0.34.0** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 
@@ -59,7 +59,7 @@ CW デコーダと Pluto、HackRF、LMX2595 による CW 送信。送信中は�
 
 ## インストール
 
-Windows 10/11：*Releases* から `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` をダウンロードして展開し、`Pd4Pdx_Desktop.bat` を実行。ドライバーは `Installa_driver.bat`。Linux：`bash install_linux.sh`。
+Windows 10/11：インストーラー `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（管理者権限不要）、または zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` をダウンロードして展開し、`Pd4Pdx_Desktop.bat` を実行。ドライバーは `Installa_driver.bat`。Linux：`bash install_linux.sh`。
 
 ## ライセンス
 

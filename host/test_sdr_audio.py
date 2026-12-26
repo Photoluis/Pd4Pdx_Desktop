@@ -127,5 +127,84 @@ class TapTests(unittest.TestCase):
             a.close()
 
 
+class VoiceTests(unittest.TestCase):
+    """v0.34.0 FONIA: AM, filter widths, squelch, AGC speeds, level meter."""
+    RATE = 96e3
+
+    def run_demod(self, x, mode, setup=None, offset=5e3):
+        d = sa.Demod(self.RATE, mode)
+        d.offset_hz = offset
+        if setup:
+            setup(d)
+        blk = int(self.RATE * .05)
+        out = [d.audio(d.baseband(x[i:i + blk])) for i in range(0, len(x), blk)]
+        return np.concatenate(out), d
+
+    def tone_power(self, a, f):
+        a = a[len(a) // 3:]
+        spec = np.abs(np.fft.rfft(a * np.hanning(len(a)))) ** 2
+        fr = np.fft.rfftfreq(len(a), 1 / sstv.FS)
+        k = np.argmin(np.abs(fr - f))
+        return spec[k - 3:k + 4].sum() / (spec.sum() + 1e-20)
+
+    def test_am_recovers_the_tone(self):
+        t = np.arange(int(self.RATE * 2)) / self.RATE
+        x = ((1 + 0.6 * np.sin(2 * np.pi * 1000 * t)) * np.exp(2j * np.pi * 5e3 * t)).astype(np.complex64)
+        a, d = self.run_demod(x, "AM")
+        self.assertGreater(self.tone_power(a, 1000), 0.8)
+        self.assertLess(abs(float(np.mean(a[len(a) // 2:]))), 0.05)            # carrier (DC) removed
+
+    def test_am_filter_cuts_the_neighbour(self):
+        """An AM signal 4.5 kHz away is outside a 4 kHz filter."""
+        t = np.arange(int(self.RATE * 2)) / self.RATE
+        x = (0.01 * np.exp(2j * np.pi * 5e3 * t) +
+             (1 + 0.8 * np.sin(2 * np.pi * 700 * t)) * np.exp(2j * np.pi * (5e3 + 4.5e3) * t)).astype(np.complex64)
+        narrow, _ = self.run_demod(x, "AM", lambda d: d.set_filter(4000, "AM"))
+        self.assertLess(self.tone_power(narrow, 700), 0.05)
+
+    def test_ssb_filter_width(self):
+        t = np.arange(int(self.RATE * 2)) / self.RATE
+        x = np.exp(2j * np.pi * (5e3 + 2500) * t).astype(np.complex64)          # a 2.5 kHz audio tone in USB
+
+        def level(width):
+            a, d = self.run_demod(x, "USB", lambda d: (d.set_filter(width), d.set_agc("OFF")))
+            return d.level_db
+        self.assertGreater(level(3000) - level(1800), 20)
+
+    def test_fm_if_filter_and_meter(self):
+        t = np.arange(int(self.RATE * 2)) / self.RATE
+        a_in = np.sin(2 * np.pi * 800 * t)
+        x = np.exp(1j * np.cumsum(2 * np.pi * 3000 * a_in / self.RATE) + 2j * np.pi * 5e3 * t).astype(np.complex64)
+        rng = np.random.default_rng(2)
+        x = x + 0.05 * (rng.standard_normal(len(x)) + 1j * rng.standard_normal(len(x))).astype(np.complex64)
+        a, d = self.run_demod(x, "FM", lambda d: d.set_filter(12500, "FM"))
+        self.assertGreater(self.tone_power(a, 800), 0.6)
+        self.assertGreater(d.level_db, -10)
+
+    def test_squelch_mutes_noise_and_opens_on_signal(self):
+        rng = np.random.default_rng(3)
+        n = int(self.RATE * 3)
+        noise = 0.01 * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
+        t = np.arange(n) / self.RATE
+        sig = np.where(t > 1.5, 1.0, 0.0) * np.exp(2j * np.pi * (5e3 + 1000) * t)
+        a, d = self.run_demod((noise + sig).astype(np.complex64), "USB", lambda d: d.set_squelch(10))
+        half = len(a) // 2
+        self.assertLess(float(np.abs(a[int(half * 0.5):int(half * 0.9)]).max()), 1e-6)   # noise only: muted
+        self.assertGreater(float(np.sqrt(np.mean(a[-half // 2:] ** 2))), 0.1)               # signal: open
+        self.assertGreater(d.snr_db, 20)
+
+    def test_agc_speeds(self):
+        """After a strong burst, FAST gives the gain back much sooner than SLOW; OFF keeps it."""
+        t = np.arange(int(self.RATE * 3)) / self.RATE
+        amp = np.where(t < 1.0, 1.0, 0.01)
+        x = (amp * np.exp(2j * np.pi * (5e3 + 1000) * t)).astype(np.complex64)
+        gains = {}
+        for name in ("FAST", "SLOW", "OFF"):
+            _a, d = self.run_demod(x[:int(self.RATE * 1.5)], "USB", lambda d, n=name: d.set_agc(n))
+            gains[name] = d.gain
+        self.assertGreater(gains["FAST"], 5 * gains["SLOW"])
+        self.assertLess(gains["OFF"], gains["SLOW"])
+
+
 if __name__ == "__main__":
     unittest.main()

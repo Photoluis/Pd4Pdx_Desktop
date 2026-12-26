@@ -7,7 +7,7 @@ NAMES = (("en", "English", "README.md"), ("it", "Italiano", "README_it.md"), ("d
          ("fr", "Français", "README_fr.md"), ("es", "Español", "README_es.md"), ("pt", "Português", "README_pt.md"),
          ("nl", "Nederlands", "README_nl.md"), ("pl", "Polski", "README_pl.md"), ("cs", "Čeština", "README_cs.md"),
          ("ru", "Русский", "README_ru.md"), ("ja", "日本語", "README_ja.md"), ("zh", "中文", "README_zh.md"))
-VERSION = "0.33.0"
+VERSION = "0.34.0"
 
 # keys: intro, b_tx, b_rx, b_nb, b_sat, b_lang, ver, full, h_sat, sat, h_mon, mon, h_rot, rot, h_auto, auto, h_nb, nb,
 #       h_sstv, sstv, h_cw, cw, h_inst, inst, h_lic, lic
@@ -28,7 +28,7 @@ L["it"] = dict(
     h_nb="Ricevitore SDR QO-100 NB", nb="Un clic sullo spettro NB ascolta lì in USB, LSB, CW o FM attraverso l'LNB.",
     h_sstv="SSTV · SSDV", sstv="RX dalla scheda audio, da file o da un SDR (Martin, Scottie, Robot, PD; VIS fino a 0 dB, anche senza VIS), galleria con telemetria, TX su scheda audio, Pluto o HackRF in SSB; durante l'invio si vede la riga (SSTV) o il pacchetto (SSDV) in aria.",
     h_cw="CW", cw="Decoder CW e CW TX con Pluto, HackRF o LMX2595: durante la trasmissione il testo è mostrato dal vivo (caratteri inviati in giallo, quello in aria in rosso con il suo Morse).",
-    h_inst="Installazione", inst="Windows 10/11: scarica `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` dalla pagina *Releases*, estrailo e avvia `Pd4Pdx_Desktop.bat`; i driver con `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Installazione", inst="Windows 10/11: installatore `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (senza diritti di amministratore) oppure zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` dalla pagina *Releases*, estrailo e avvia `Pd4Pdx_Desktop.bat`; i driver con `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Licenza", lic="Basato su **ESP32-DATV v0.1.1 di SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, vedi `LICENSE`); le parti di terzi mantengono le loro licenze (vedi il README in inglese). Solo uso radioamatoriale, nei limiti della propria licenza.")
 L["de"] = dict(
     intro="Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**) im Stil von Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -46,7 +46,7 @@ L["de"] = dict(
     h_nb="QO-100-NB-SDR-Empfänger", nb="Ein Klick ins NB-Spektrum hört dort in USB, LSB, CW oder FM über den LNB.",
     h_sstv="SSTV · SSDV", sstv="RX von Soundkarte, Datei oder SDR (Martin, Scottie, Robot, PD; VIS bis 0 dB, auch ohne VIS), Galerie mit Telemetrie, TX über Soundkarte, Pluto oder HackRF in SSB; beim Senden wird die Zeile (SSTV) bzw. das Paket (SSDV) angezeigt.",
     h_cw="CW", cw="CW-Dekoder und CW TX mit Pluto, HackRF oder LMX2595: während der Sendung wird der Text live angezeigt (gesendete Zeichen gelb, das aktuelle rot mit seinem Morsecode).",
-    h_inst="Installation", inst="Windows 10/11: `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` von *Releases* laden, entpacken, `Pd4Pdx_Desktop.bat` starten; Treiber mit `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Installation", inst="Windows 10/11: Installer `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (ohne Administratorrechte) oder zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` von *Releases* laden, entpacken, `Pd4Pdx_Desktop.bat` starten; Treiber mit `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Lizenz", lic="Basiert auf **ESP32-DATV v0.1.1 von SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, siehe `LICENSE`); Fremdkomponenten behalten ihre Lizenzen (siehe englisches README). Nur für den Amateurfunk, im Rahmen Ihrer Lizenz.")
 L["fr"] = dict(
     intro="Station radioamateur DATV et bande étroite pour PC (**Windows 10/11 et Linux**) dans le style de Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -64,7 +64,7 @@ L["fr"] = dict(
     h_nb="Récepteur SDR QO-100 NB", nb="Un clic sur le spectre NB écoute à cet endroit en USB, LSB, CW ou FM via le LNB.",
     h_sstv="SSTV · SSDV", sstv="RX depuis la carte son, un fichier ou un SDR (Martin, Scottie, Robot, PD ; VIS jusqu'à 0 dB, aussi sans VIS), galerie avec télémesure, TX vers la carte son, la Pluto ou la HackRF en SSB ; pendant l'envoi la ligne (SSTV) ou le paquet (SSDV) en cours est affiché.",
     h_cw="CW", cw="Décodeur CW et CW TX avec Pluto, HackRF ou LMX2595 : pendant l'émission le texte s'affiche en direct (caractères envoyés en jaune, celui en cours en rouge avec son Morse).",
-    h_inst="Installation", inst="Windows 10/11 : téléchargez `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` depuis *Releases*, extrayez-le et lancez `Pd4Pdx_Desktop.bat` ; pilotes avec `Installa_driver.bat`. Linux : `bash install_linux.sh`.",
+    h_inst="Installation", inst="Windows 10/11 : installateur `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (sans droits d'administrateur) ou zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` depuis *Releases*, extrayez-le et lancez `Pd4Pdx_Desktop.bat` ; pilotes avec `Installa_driver.bat`. Linux : `bash install_linux.sh`.",
     h_lic="Licence", lic="Basé sur **ESP32-DATV v0.1.1 de SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, voir `LICENSE`) ; les composants tiers gardent leurs licences (voir le README anglais). Usage radioamateur uniquement, dans les limites de votre licence.")
 L["es"] = dict(
     intro="Estación de radioaficionado DATV y banda estrecha para PC (**Windows 10/11 y Linux**) con el estilo de Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -82,7 +82,7 @@ L["es"] = dict(
     h_nb="Receptor SDR QO-100 NB", nb="Un clic en el espectro NB escucha allí en USB, LSB, CW o FM a través del LNB.",
     h_sstv="SSTV · SSDV", sstv="RX desde la tarjeta de sonido, un archivo o un SDR (Martin, Scottie, Robot, PD; VIS hasta 0 dB, también sin VIS), galería con telemetría, TX por tarjeta de sonido, Pluto o HackRF en SSB; durante el envío se muestra la línea (SSTV) o el paquete (SSDV) en el aire.",
     h_cw="CW", cw="Decodificador CW y CW TX con Pluto, HackRF o LMX2595: durante la transmisión el texto se muestra en directo (caracteres enviados en amarillo, el actual en rojo con su Morse).",
-    h_inst="Instalación", inst="Windows 10/11: descargue `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` de *Releases*, descomprímalo y ejecute `Pd4Pdx_Desktop.bat`; controladores con `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Instalación", inst="Windows 10/11: instalador `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (sin derechos de administrador) o zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` de *Releases*, descomprímalo y ejecute `Pd4Pdx_Desktop.bat`; controladores con `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Licencia", lic="Basado en **ESP32-DATV v0.1.1 de SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, ver `LICENSE`); los componentes de terceros conservan sus licencias (ver el README en inglés). Solo para uso de radioaficionado, dentro de su licencia.")
 L["pt"] = dict(
     intro="Estação de radioamador DATV e banda estreita para PC (**Windows 10/11 e Linux**) no estilo do Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -100,7 +100,7 @@ L["pt"] = dict(
     h_nb="Recetor SDR QO-100 NB", nb="Um clique no espetro NB escuta aí em USB, LSB, CW ou FM através do LNB.",
     h_sstv="SSTV · SSDV", sstv="RX da placa de som, de um ficheiro ou de um SDR (Martin, Scottie, Robot, PD; VIS até 0 dB, também sem VIS), galeria com telemetria, TX pela placa de som, Pluto ou HackRF em SSB; durante o envio vê-se a linha (SSTV) ou o pacote (SSDV) no ar.",
     h_cw="CW", cw="Descodificador CW e CW TX com Pluto, HackRF ou LMX2595: durante a transmissão o texto aparece ao vivo (caracteres enviados a amarelo, o atual a vermelho com o seu Morse).",
-    h_inst="Instalação", inst="Windows 10/11: descarregue `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` de *Releases*, extraia e execute `Pd4Pdx_Desktop.bat`; controladores com `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Instalação", inst="Windows 10/11: instalador `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (sem direitos de administrador) ou zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` de *Releases*, extraia e execute `Pd4Pdx_Desktop.bat`; controladores com `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Licença", lic="Baseado no **ESP32-DATV v0.1.1 de SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, ver `LICENSE`); os componentes de terceiros mantêm as suas licenças (ver o README em inglês). Apenas para uso de radioamador, dentro da sua licença.")
 L["nl"] = dict(
     intro="Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) in de stijl van Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -118,7 +118,7 @@ L["nl"] = dict(
     h_nb="QO-100 NB SDR-ontvanger", nb="Een klik in het NB-spectrum luistert daar in USB, LSB, CW of FM via de LNB.",
     h_sstv="SSTV · SSDV", sstv="RX van geluidskaart, bestand of SDR (Martin, Scottie, Robot, PD; VIS tot 0 dB, ook zonder VIS), galerij met telemetrie, TX via geluidskaart, Pluto of HackRF in SSB; tijdens het zenden ziet u de lijn (SSTV) of het pakket (SSDV) in de lucht.",
     h_cw="CW", cw="CW-decoder en CW TX met Pluto, HackRF of LMX2595: tijdens het zenden wordt de tekst live getoond (verzonden tekens geel, het huidige rood met zijn morse).",
-    h_inst="Installatie", inst="Windows 10/11: download `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` via *Releases*, pak uit en start `Pd4Pdx_Desktop.bat`; stuurprogramma's met `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Installatie", inst="Windows 10/11: installatieprogramma `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (zonder beheerdersrechten) of zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` via *Releases*, pak uit en start `Pd4Pdx_Desktop.bat`; stuurprogramma's met `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Licentie", lic="Gebaseerd op **ESP32-DATV v0.1.1 van SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zie `LICENSE`); onderdelen van derden houden hun licenties (zie de Engelse README). Alleen voor zendamateurgebruik, binnen uw vergunning.")
 L["pl"] = dict(
     intro="Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w stylu Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -136,7 +136,7 @@ L["pl"] = dict(
     h_nb="Odbiornik SDR QO-100 NB", nb="Kliknięcie widma NB słucha w tym miejscu w USB, LSB, CW lub FM przez LNB.",
     h_sstv="SSTV · SSDV", sstv="RX z karty dźwiękowej, pliku lub SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, także bez VIS), galeria z telemetrią, TX przez kartę dźwiękową, Pluto lub HackRF w SSB; podczas nadawania widać bieżącą linię (SSTV) lub pakiet (SSDV).",
     h_cw="CW", cw="Dekoder CW i CW TX z Pluto, HackRF lub LMX2595: podczas nadawania tekst jest pokazywany na żywo (wysłane znaki na żółto, bieżący na czerwono z kodem Morse'a).",
-    h_inst="Instalacja", inst="Windows 10/11: pobierz `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozpakuj i uruchom `Pd4Pdx_Desktop.bat`; sterowniki przez `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Instalacja", inst="Windows 10/11: instalator `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez uprawnień administratora) lub zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozpakuj i uruchom `Pd4Pdx_Desktop.bat`; sterowniki przez `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Licencja", lic="Na bazie **ESP32-DATV v0.1.1 autorstwa SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zob. `LICENSE`); części zewnętrzne zachowują swoje licencje (zob. README po angielsku). Tylko do użytku krótkofalarskiego, w granicach Twojej licencji.")
 L["cs"] = dict(
     intro="Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/11 a Linux**) ve stylu Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -154,7 +154,7 @@ L["cs"] = dict(
     h_nb="Přijímač SDR QO-100 NB", nb="Kliknutím do spektra NB posloucháte na tom místě v USB, LSB, CW nebo FM přes LNB.",
     h_sstv="SSTV · SSDV", sstv="RX ze zvukové karty, souboru nebo SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, i bez VIS), galerie s telemetrií, TX zvukovou kartou, Pluto nebo HackRF v SSB; při vysílání se zobrazuje aktuální řádek (SSTV) nebo paket (SSDV).",
     h_cw="CW", cw="Dekodér CW a CW TX s Pluto, HackRF nebo LMX2595: během vysílání se text zobrazuje živě (odeslané znaky žlutě, aktuální červeně s Morseovým kódem).",
-    h_inst="Instalace", inst="Windows 10/11: stáhněte `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozbalte a spusťte `Pd4Pdx_Desktop.bat`; ovladače přes `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Instalace", inst="Windows 10/11: instalátor `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez práv správce) nebo zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozbalte a spusťte `Pd4Pdx_Desktop.bat`; ovladače přes `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Licence", lic="Založeno na **ESP32-DATV v0.1.1 od SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, viz `LICENSE`); části třetích stran mají vlastní licence (viz anglické README). Pouze pro radioamatérský provoz v mezích vaší licence.")
 L["ru"] = dict(
     intro="Любительская станция DATV и узкополосных видов связи для ПК (**Windows 10/11 и Linux**) в стиле Pd4Pdx (Portsdown 4 - IZ7PDX Edition).",
@@ -172,7 +172,7 @@ L["ru"] = dict(
     h_nb="SDR-приёмник QO-100 NB", nb="Щелчок по спектру NB — прослушивание в этом месте в USB, LSB, CW или FM через LNB.",
     h_sstv="SSTV · SSDV", sstv="Приём со звуковой карты, из файла или с SDR (Martin, Scottie, Robot, PD; VIS до 0 дБ, также без VIS), галерея с телеметрией, передача через звуковую карту, Pluto или HackRF в SSB; во время передачи видна текущая строка (SSTV) или пакет (SSDV).",
     h_cw="CW", cw="Декодер CW и CW TX с Pluto, HackRF или LMX2595: во время передачи текст показывается в реальном времени (переданные знаки жёлтым, текущий красным с кодом Морзе).",
-    h_inst="Установка", inst="Windows 10/11: скачайте `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` со страницы *Releases*, распакуйте и запустите `Pd4Pdx_Desktop.bat`; драйверы — `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
+    h_inst="Установка", inst="Windows 10/11: установщик `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (без прав администратора) или zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` со страницы *Releases*, распакуйте и запустите `Pd4Pdx_Desktop.bat`; драйверы — `Installa_driver.bat`. Linux: `bash install_linux.sh`.",
     h_lic="Лицензия", lic="Основано на **ESP32-DATV v0.1.1 от SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, см. `LICENSE`); сторонние компоненты сохраняют свои лицензии (см. английский README). Только для любительской радиосвязи в рамках вашей лицензии.")
 L["ja"] = dict(
     intro="PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/11 と Linux**）。Pd4Pdx（Portsdown 4 - IZ7PDX Edition）のスタイルです。",
@@ -190,7 +190,7 @@ L["ja"] = dict(
     h_nb="QO-100 NB SDR 受信機", nb="NB スペクトラムをクリックすると、LNB 経由でその場所を USB、LSB、CW、FM で受信します。",
     h_sstv="SSTV · SSDV", sstv="サウンドカード、ファイル、SDR から受信（Martin、Scottie、Robot、PD。VIS は 0 dB まで、VIS なしでも可）、テレメトリ付きギャラリー、サウンドカード・Pluto・HackRF（SSB）で送信。送信中は送出中のライン（SSTV）またはパケット（SSDV）を表示します。",
     h_cw="CW", cw="CW デコーダと Pluto、HackRF、LMX2595 による CW 送信。送信中はテキストをリアルタイム表示します（送信済みの文字は黄色、送出中の文字は赤でモールス符号付き）。",
-    h_inst="インストール", inst="Windows 10/11：*Releases* から `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` をダウンロードして展開し、`Pd4Pdx_Desktop.bat` を実行。ドライバーは `Installa_driver.bat`。Linux：`bash install_linux.sh`。",
+    h_inst="インストール", inst="Windows 10/11：インストーラー `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（管理者権限不要）、または zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` をダウンロードして展開し、`Pd4Pdx_Desktop.bat` を実行。ドライバーは `Installa_driver.bat`。Linux：`bash install_linux.sh`。",
     h_lic="ライセンス", lic="**SP8ESA の ESP32-DATV v0.1.1** に基づいています（PolyForm Noncommercial 1.0.0、Required Notice: Copyright (c) 2026 SP8ESA、`LICENSE` を参照）。第三者のコンポーネントはそれぞれのライセンスに従います（英語の README を参照）。アマチュア無線の用途に限り、免許の範囲内でご使用ください。")
 L["zh"] = dict(
     intro="面向 PC 的业余无线电 DATV 与窄带电台（**Windows 10/11 和 Linux**），采用 Pd4Pdx（Portsdown 4 - IZ7PDX Edition）风格。",
@@ -208,7 +208,7 @@ L["zh"] = dict(
     h_nb="QO-100 窄带 SDR 接收机", nb="点击窄带频谱即可通过 LNB 在该处以 USB、LSB、CW 或 FM 收听。",
     h_sstv="SSTV · SSDV", sstv="从声卡、文件或 SDR 接收（Martin、Scottie、Robot、PD；VIS 低至 0 dB，也可无 VIS），带遥测的图库，通过声卡、Pluto 或 HackRF（SSB）发射；发送时显示正在发出的行（SSTV）或数据包（SSDV）。",
     h_cw="CW", cw="CW 解码器以及使用 Pluto、HackRF 或 LMX2595 的 CW 发射：发射过程中实时显示文字（已发字符为黄色，当前字符为红色并附莫尔斯码）。",
-    h_inst="安装", inst="Windows 10/11：从 *Releases* 下载 `Pd4Pdx_Desktop-vX.Y.Z-win64.zip`，解压后运行 `Pd4Pdx_Desktop.bat`；驱动用 `Installa_driver.bat` 安装。Linux：`bash install_linux.sh`。",
+    h_inst="安装", inst="Windows 10/11：安装程序 `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（无需管理员权限），或 zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip`，解压后运行 `Pd4Pdx_Desktop.bat`；驱动用 `Installa_driver.bat` 安装。Linux：`bash install_linux.sh`。",
     h_lic="许可", lic="基于 **SP8ESA 的 ESP32-DATV v0.1.1**（PolyForm Noncommercial 1.0.0，Required Notice: Copyright (c) 2026 SP8ESA，见 `LICENSE`）；第三方组件保留各自的许可（见英文 README）。仅限业余无线电用途，并须在您的执照范围内使用。")
 
 

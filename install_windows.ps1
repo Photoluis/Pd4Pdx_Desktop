@@ -77,7 +77,7 @@ if (-not $NoShortcuts) {
         $lnk.TargetPath = $PyW
         $lnk.Arguments = "-B `"$Root\host\tx_gui.py`""
         $lnk.WorkingDirectory = $Root
-        $lnk.IconLocation = "$Root\host\esp32_datv.ico"
+        $lnk.IconLocation = "$Root\host\pd4pdx_desktop.ico"
         $lnk.Description = "Pd4Pdx Desktop by IZ7PDX"
         $lnk.Save()
     }

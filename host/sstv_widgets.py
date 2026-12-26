@@ -313,6 +313,9 @@ class RfScope(W.QWidget):
         return (hz / self.SPAN + .5) * self.width()
 
     def passband(self):
+        pb = getattr(self, "custom_passband", None)         # v0.34.0: the FONIA filter
+        if pb is not None and pb[0] == self.mode:
+            return pb[1]
         return {"USB": (300, 3000), "LSB": (-3000, -300)}.get(self.mode, (-6000, 6000))
 
     def mousePressEvent(self, e):

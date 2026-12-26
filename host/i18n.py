@@ -493,6 +493,14 @@ IT = {
         "Doppio clic: nominativo e locatore di quel QSO vanno nella stazione corrispondente",
     "no LNB: the RX receives the band directly": "senza LNB: l'RX riceve la banda direttamente",
     "TX voice: next phase": "TX in fonia: prossima fase",
+    "Demodulator": "Demodulatore", "Filter": "Filtro", "Squelch": "Squelch", "Tuning": "Sintonia",
+    "channel": "canale", "receiver stopped": "ricevitore fermo", "OFF": "OFF",
+    "Squelch: the audio opens when the channel is this many dB over the floor (0 = always open)":
+        "Squelch: l'audio si apre quando il canale supera il fondo di tanti dB (0 = sempre aperto)",
+    "Click a signal on the spectrum, or RX START. TX with the microphone: next phase.":
+        "Clic su un segnale dello spettro, o RX START. TX col microfono: prossima fase.",
+    "Click a signal on the spectrum first: then the arrows move by the step.":
+        "Prima un clic su un segnale dello spettro: poi le frecce si spostano del passo.",
     "Detach in a window": "Stacca in una finestra", "Back in the main window": "Rientra nella finestra principale",
     "DVB-S2 through QO-100: WB transponder, LNB, beacon; DATV TX and RX, TX PROGRAM · RX monitor":
         "DVB-S2 via QO-100: transponder WB, LNB, beacon; DATV TX e RX, TX PROGRAM · RX monitor",

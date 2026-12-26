@@ -13,7 +13,7 @@ Station radioamateur DATV et bande étroite pour PC (**Windows 10/11 et Linux**)
 - **Mode opératoire** (ligne MODE) : DATV QO-100, DATV TROPO (correspondant d'après le locator, GOTO du rotator, journal des QSO envoyé à Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, phonie : un seul mode à la fois possède récepteur, afficheurs, spectre et PTT.
 - Interface en **12 langues** (Paramètres → Langue).
 
-Version **0.33.0** · La documentation complète est dans le [README en anglais](README.md).
+Version **0.34.0** · La documentation complète est dans le [README en anglais](README.md).
 
 ## Satellites
 
@@ -59,7 +59,7 @@ Décodeur CW et CW TX avec Pluto, HackRF ou LMX2595 : pendant l'émission le tex
 
 ## Installation
 
-Windows 10/11 : téléchargez `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` depuis *Releases*, extrayez-le et lancez `Pd4Pdx_Desktop.bat` ; pilotes avec `Installa_driver.bat`. Linux : `bash install_linux.sh`.
+Windows 10/11 : installateur `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (sans droits d'administrateur) ou zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` depuis *Releases*, extrayez-le et lancez `Pd4Pdx_Desktop.bat` ; pilotes avec `Installa_driver.bat`. Linux : `bash install_linux.sh`.
 
 ## Licence
 

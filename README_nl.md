@@ -13,7 +13,7 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-Versie **0.33.0** · De volledige documentatie staat in de [Engelse README](README.md).
+Versie **0.34.0** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 
@@ -59,7 +59,7 @@ CW-decoder en CW TX met Pluto, HackRF of LMX2595: tijdens het zenden wordt de te
 
 ## Installatie
 
-Windows 10/11: download `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` via *Releases*, pak uit en start `Pd4Pdx_Desktop.bat`; stuurprogramma's met `Installa_driver.bat`. Linux: `bash install_linux.sh`.
+Windows 10/11: installatieprogramma `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (zonder beheerdersrechten) of zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` via *Releases*, pak uit en start `Pd4Pdx_Desktop.bat`; stuurprogramma's met `Installa_driver.bat`. Linux: `bash install_linux.sh`.
 
 ## Licentie
 

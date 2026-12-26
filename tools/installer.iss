@@ -29,8 +29,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist
 OutputBaseFilename=Pd4Pdx Desktop Setup {#Version}
-SetupIconFile=..\host\esp32_datv.ico
-UninstallDisplayIcon={app}\host\esp32_datv.ico
+SetupIconFile=..\host\pd4pdx_desktop.ico
+UninstallDisplayIcon={app}\host\pd4pdx_desktop.ico
 UninstallDisplayName=Pd4Pdx Desktop {#Version}
 LicenseFile={#Src}\LICENSE
 Compression=lzma2/max
@@ -73,11 +73,11 @@ Type: filesandordirs; Name: "{app}\host\__pycache__"
 Type: filesandordirs; Name: "{app}\python\Lib\site-packages"
 
 [Icons]
-Name: "{group}\Pd4Pdx Desktop"; Filename: "{app}\python\pythonw.exe"; Parameters: "-B ""{app}\host\tx_gui.py"""; WorkingDir: "{app}"; IconFilename: "{app}\host\esp32_datv.ico"
+Name: "{group}\Pd4Pdx Desktop"; Filename: "{app}\python\pythonw.exe"; Parameters: "-B ""{app}\host\tx_gui.py"""; WorkingDir: "{app}"; IconFilename: "{app}\host\pd4pdx_desktop.ico"
 Name: "{group}\{cm:DriversIcon}"; Filename: "{app}\Installa_driver.bat"; WorkingDir: "{app}"
 Name: "{group}\README"; Filename: "{app}\README.md"
 Name: "{group}\{cm:UninstallProgram,Pd4Pdx Desktop}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Pd4Pdx Desktop"; Filename: "{app}\python\pythonw.exe"; Parameters: "-B ""{app}\host\tx_gui.py"""; WorkingDir: "{app}"; IconFilename: "{app}\host\esp32_datv.ico"; Tasks: desktopicon
+Name: "{autodesktop}\Pd4Pdx Desktop"; Filename: "{app}\python\pythonw.exe"; Parameters: "-B ""{app}\host\tx_gui.py"""; WorkingDir: "{app}"; IconFilename: "{app}\host\pd4pdx_desktop.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Installa_driver.bat"; Description: "{cm:Drivers}"; Flags: postinstall shellexec skipifsilent unchecked

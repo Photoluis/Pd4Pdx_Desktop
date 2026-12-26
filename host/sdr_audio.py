@@ -24,7 +24,13 @@ QO100_DL_MHZ = (10489.0, 10500.0)       # SDRplay: QO-100 through the shared wid
 SDRPLAY_RANGE_MHZ = (0.001, 2000.0)
 MID_RATE = 48e3
 SSB_CENTER = 1650.0                     # centre of the 300..3000 Hz passband
-MODES = ("USB", "LSB", "FM")
+MODES = ("USB", "LSB", "FM", "AM")
+# v0.34.0 FONIA: filter widths per mode (Hz; SSB = audio passband from the low edge, AM = two-sided channel,
+# FM = channel spacing: IF filter of 0.85 x it), AGC speeds (recovery time in s; OFF = gain kept)
+FILTERS = {"USB": (1800, 2400, 2700, 3000), "LSB": (1800, 2400, 2700, 3000), "AM": (4000, 6000, 9000),
+           "FM": (6250, 12500, 25000)}
+DEFAULT_FILTER = {"USB": 2700, "LSB": 2700, "AM": 6000, "FM": 12500}
+AGC_SPEEDS = {"FAST": 0.25, "MED": 1.0, "SLOW": 3.0, "OFF": None}
 RECEIVERS = {"rtl": "RTL-SDR", "pluto": "ADALM-Pluto", "sdrplay": "SDRplay RSP", "hackrf": "HackRF One",
              "sim": "SIM (SSTV test, no RF)"}
 
@@ -127,9 +133,74 @@ class Demod:
         self.gain = 1.0
         self.offset_hz = 0.0
         self.rms_iq = 0.0
+        # v0.34.0 FONIA
+        self.low = float(band[0])
+        self.ssb_width = float(band[1] - band[0])
+        self.am_width = float(DEFAULT_FILTER["AM"])
+        self.fm_spacing = 0.0                           # 0 = no IF filter (as before v0.34: SSTV, satellites)
+        self.am_ch = self.fm_if = None
+        self.dc = 0.0
+        self.agc_s = AGC_SPEEDS["SLOW"]
+        self.squelch_db = 0.0                           # 0 = open
+        self.level_db = -150.0                          # channel power in the filter, dBFS
+        self.noise_db = None                            # floor followed by the level (falls at once, rises 1 dB/s)
+        self.snr_db = 0.0
+        self.squelched = False
+        self.sq_hang = 0.0
 
     def set_mode(self, mode):
         self.mode = mode
+        if mode == "AM" and self.am_ch is None:
+            self.set_filter(self.am_width, "AM")
+
+    def set_filter(self, hz, mode=None):
+        """Filter width of a mode (FILTERS): SSB audio passband from the low edge, AM channel, FM channel spacing."""
+        mode = mode or self.mode
+        hz = float(hz)
+        q = self.mid / 4
+        if mode in ("USB", "LSB"):
+            self.ssb_width = hz
+            self.center = self.low + hz / 2
+            self.ch2 = FastChannel(self.mid, 4, 0.0, n=4096, taps=1025, bw=min(0.95, hz / q))
+        elif mode == "AM":
+            self.am_width = hz
+            self.am_ch = FastChannel(self.mid, 4, 0.0, n=4096, taps=1025, bw=min(0.95, hz / q))
+        elif mode == "FM":
+            self.fm_spacing = hz
+            self.fm_if = FastChannel(self.mid, 1, 0.0, n=4096, taps=513, bw=min(0.95, 0.85 * hz / self.mid)) \
+                if hz else None
+        self.noise_db = None
+
+    def filter_hz(self, mode=None):
+        mode = mode or self.mode
+        return {"USB": self.ssb_width, "LSB": self.ssb_width, "AM": self.am_width}.get(mode, self.fm_spacing)
+
+    def set_agc(self, name):
+        self.agc_s = AGC_SPEEDS.get(str(name).upper(), AGC_SPEEDS["SLOW"])
+
+    def set_squelch(self, db):
+        self.squelch_db = max(0.0, float(db))
+
+    def measure(self, z, seconds):
+        """Level of the filtered channel and its floor (S-meter, squelch)."""
+        if len(z) == 0:
+            return
+        lev = 10 * np.log10(float(np.mean(np.abs(z) ** 2)) + 1e-20)
+        self.level_db = lev
+        if self.noise_db is None or lev < self.noise_db:
+            self.noise_db = lev
+        else:
+            self.noise_db = min(lev, self.noise_db + 1.0 * seconds)
+        self.snr_db = lev - self.noise_db
+        if self.squelch_db <= 0:
+            self.squelched = False
+            return
+        if self.snr_db >= self.squelch_db:
+            self.squelched, self.sq_hang = False, 0.3
+        elif self.snr_db < self.squelch_db - 2:          # 2 dB hysteresis + 0.3 s hang
+            self.sq_hang -= seconds
+            if self.sq_hang <= 0:
+                self.squelched = True
 
     def baseband(self, x):
         """The channel around the dial at ~48 kHz (the RF view of the window uses it too)."""
@@ -140,24 +211,48 @@ class Demod:
         if len(y) == 0:
             return np.zeros(0, np.float32)
         self.rms_iq = float(np.sqrt(np.mean(np.abs(y) ** 2)))
+        seconds = len(y) / self.mid
         if self.mode == "FM":
+            if self.fm_if is not None:                    # v0.34.0: IF filter of the channel spacing
+                y = self.fm_if.run(y)
+                if len(y) == 0:
+                    return np.zeros(0, np.float32)
+            self.measure(y, seconds)
             z = np.concatenate([[self.prev], y])
             self.prev = y[-1]
             d = np.angle(z[1:] * np.conj(z[:-1])) * self.mid / (2 * np.pi) / 5000.0      # 5 kHz -> 1.0
             a = self.fm2.run(d.astype(np.complex64)).real.astype(np.float32)
             self.mix3.run(np.zeros(len(a), np.complex64), 0)                              # keep timing equal
+        elif self.mode == "AM":                           # v0.34.0: envelope of the channel, DC (carrier) removed
+            if self.am_ch is None:
+                self.set_filter(self.am_width, "AM")
+            b = self.am_ch.run(y)
+            self.measure(b, seconds)
+            env = np.abs(b).astype(np.float32)
+            if len(env):
+                m = float(env.mean())
+                self.dc = m if self.dc == 0.0 else self.dc + (m - self.dc) * 0.2
+                a = env - np.float32(self.dc)
+            else:
+                a = env
+            self.mix3.run(np.zeros(len(a), np.complex64), 0)
         else:
             src = np.conj(y) if self.mode == "LSB" else y
             b = self.ch2.run(self.mix2.run(src, self.center))
+            self.measure(b, seconds)
             a = self.mix3.run(b, -self.center).real.astype(np.float32)
         a = self.res.run(a)
-        if len(a):                                        # slow AGC to ~0.3 rms (fast attack, 3 s recovery)
+        if len(a):                                        # AGC to ~0.3 rms (fast attack, recovery of agc_s)
             r = float(np.sqrt(np.mean(a ** 2))) + 1e-9
             want = 0.3 / r
             k = len(a) / FS
-            self.gain = min(self.gain, want) if want < self.gain else self.gain + (want - self.gain) * min(1, k / 3)
+            if self.agc_s is not None:
+                self.gain = min(self.gain, want) if want < self.gain else \
+                    self.gain + (want - self.gain) * min(1, k / self.agc_s)
             self.gain = float(np.clip(self.gain, 1e-3, 1e6))
             a = np.clip(a * self.gain, -1, 1)
+            if self.squelched:                            # v0.34.0: squelch closed = silence
+                a = np.zeros(len(a), np.float32)
         return a
 
 
@@ -312,6 +407,7 @@ class SdrAudio(threading.Thread):
         self.dial = dial_mhz
         self.set_dial(dial_mhz)
         self.lock = threading.Lock()
+        self.dlock = threading.Lock()                 # v0.34.0: demodulator settings vs the thread
         self.chunks, self.rf_chunks = [], []
         self.taps = []                                # v0.33.0: other readers of the audio (CW decoder)
         self.error = ""
@@ -338,6 +434,22 @@ class SdrAudio(threading.Thread):
         self.mode = mode
         self.demod.set_mode(mode)
 
+    # v0.34.0 FONIA: filter, AGC, squelch (applied by the thread at the next block)
+    def set_filter(self, hz, mode=None):
+        with self.dlock:
+            self.demod.set_filter(hz, mode)
+
+    def set_agc(self, name):
+        self.demod.set_agc(name)
+
+    def set_squelch(self, db):
+        self.demod.set_squelch(db)
+
+    def meter(self):
+        """(level dBFS, S/N over the floor dB, squelch closed)"""
+        d = self.demod
+        return d.level_db, d.snr_db, d.squelched
+
     def wide_spectrum(self, x):
         """Spectrum of the whole hardware band (the flat 80 %), for the main window."""
         now = time.time()
@@ -363,8 +475,9 @@ class SdrAudio(threading.Thread):
                 break
             if self.kind != "sdrplay":                 # (SDRplay: the main spectrum is the shared stream itself)
                 self.wide_spectrum(x)
-            y = self.demod.baseband(x)
-            a = self.demod.audio(y)
+            with self.dlock:
+                y = self.demod.baseband(x)
+                a = self.demod.audio(y)
             with self.lock:
                 self.chunks.append(a)
                 self.rf_chunks.append(y)

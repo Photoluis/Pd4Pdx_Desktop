@@ -29,7 +29,7 @@ from i18n import T, translate_tree
 from sstv_widgets import LiveOut, RfScope
 
 CLASS_FILTERS = ("FM", "SSB", "CW", "SSTV", "SSDV", "APRS", "DATA", "DATV")
-MODES = ("FM", "USB", "LSB", "CW")
+MODES = ("FM", "USB", "LSB", "CW", "AM")
 CW_TONE = 700.0
 
 
@@ -439,6 +439,7 @@ class SatWindow(W.QWidget):
         self.mrx.currentIndexChanged.connect(lambda _i: (self.save_setting("satmon_rx", self.mrx.currentData()),
                                                          self.reopen_monitor()))
         self.manual = 0.0                          # Hz added by a click on the spectrum
+        self.mon_setup = None                      # v0.34.0: callable(SdrAudio) after every opening
         return page
 
     def monitor_row(self, r):
@@ -561,6 +562,11 @@ class SatWindow(W.QWidget):
             self.set_mstart(False)
             return
         self.mrf.setup(self.mon.mid, self.target_dial(), dmode)
+        if self.mon_setup is not None:               # v0.34.0: the FONIA page applies filter / AGC / squelch
+            try:
+                self.mon_setup(self.mon)
+            except Exception:
+                pass
         self.live.start(volume=self.vol.value() / 100)
         self.rf_acc, self.last_follow = [], 0.0
         self.mon_timer.start()

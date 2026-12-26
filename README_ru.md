@@ -13,7 +13,7 @@
 - **Режим работы** (строка MODE): DATV QO-100, DATV TROPO (корреспондент по локатору, GOTO поворотного устройства, журнал QSO с передачей в Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, телефония: приёмник, индикаторы, спектр и PTT принадлежат только одному режиму.
 - Интерфейс на **12 языках** (Настройки → Язык).
 
-Версия **0.33.0** · Полная документация — в [README на английском](README.md).
+Версия **0.34.0** · Полная документация — в [README на английском](README.md).
 
 ## Спутники
 
@@ -59,7 +59,7 @@ Prosistel D (Wi-Fi или USB, только азимут) или Combi-Track (AZ
 
 ## Установка
 
-Windows 10/11: скачайте `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` со страницы *Releases*, распакуйте и запустите `Pd4Pdx_Desktop.bat`; драйверы — `Installa_driver.bat`. Linux: `bash install_linux.sh`.
+Windows 10/11: установщик `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (без прав администратора) или zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` со страницы *Releases*, распакуйте и запустите `Pd4Pdx_Desktop.bat`; драйверы — `Installa_driver.bat`. Linux: `bash install_linux.sh`.
 
 ## Лицензия
 

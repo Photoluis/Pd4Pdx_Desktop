@@ -21,7 +21,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.33.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
+Version **0.34.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
 https://github.com/SP8ESA/ESP32-DATV (see *Licence*).
 
 ## Main window
@@ -53,7 +53,7 @@ DATV TROPO, the NB = voice). The centre of the window follows the mode; every pa
 | DATV TROPO | the same + the **TROPO page** | DATV RX on the band itself (no LNB) | DATV TX |
 | SSTV / SSDV | the SSTV window (RX, SSDV, TX, gallery) | SSTV RX on the chosen SDR | picture TX |
 | CW | CW TX + CW RX, MONITOR SDR in CW above | MONITOR SDR in CW + decoder | CW TX |
-| Voice FM·AM·SSB | MONITOR SDR | MONITOR SDR | (next version) |
+| Voice FM·AM·SSB | MONITOR SDR + the **VOICE page** | MONITOR SDR | (next version) |
 
 ![DATV TROPO](docs/img/tropo.png)
 
@@ -64,6 +64,10 @@ and note; **QSO log** (`tropo_qso.jsonl` in `%LOCALAPPDATA%\Pd4Pdx_Desktop`). *S
 **Log4OM** (UDP inbound ADIF_MESSAGE, 127.0.0.1:2236), **HRD Logbook** (QSO Forwarding → UDP Receive, WSJT-X
 Logged ADIF, 2333), **QARTest** or any logger (ADIF file to import); optional sending at SAVE QSO; *Export ADIF…*.
 ADIF: MODE ATV (DATV is not an ADIF mode), PROP_MODE TR, DVB-S2 data in the comment.
+
+**VOICE mode** (RX): demodulator FM / AM / USB / LSB, filter of each mode (SSB 1.8-3.0 kHz, AM 4-9 kHz, FM channel
+6.25 / 12.5 / 25 kHz), AGC FAST / MED / SLOW / OFF, squelch over the noise floor, tuning step 10 Hz - 25 kHz,
+S-meter (S/N over the floor, level in dBFS). Transmitting with a microphone comes in a next version.
 
 **CW mode**: the CW decoder reads the MONITOR SDR audio; with TX⇄RX SYNC the CW TX follows the listened carrier
 (QO-100 NB: its uplink); the TX tile (Pluto / HackRF) is the CW transmitter; RF with the Pluto or the HackRF only
@@ -147,7 +151,11 @@ the shared wide stream, elsewhere opened alone for the narrow modes).
 
 ## Install - Windows 10/11
 
-**Portable package (recommended):** `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` from the Releases page. It carries
+**Installer (recommended):** `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` from the Releases page: installs for your user
+only (no administrator rights) in `%LOCALAPPDATA%\Programs\Pd4Pdx Desktop`, adds the Start menu and Desktop
+shortcuts, offers the drivers at the end; an update keeps the settings. Uninstall from *Settings → Apps*.
+
+**Portable package:** `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` from the Releases page. It carries
 everything the program needs: Python 3.14 (embedded) with PyQt5/numpy/pyserial/pyrtlsdr/pyadi-iio, FFmpeg 9.1
 (x264, x265, NVENC), leandvb + LDPC decoder, libiio (Pluto), libhackrf, ssdv, HSmodem, picotool.
 

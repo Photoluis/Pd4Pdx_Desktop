@@ -13,7 +13,7 @@
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
-版本 **0.33.0** · 完整文档见[英文 README](README.md)。
+版本 **0.34.0** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 
@@ -59,7 +59,7 @@ CW 解码器以及使用 Pluto、HackRF 或 LMX2595 的 CW 发射：发射过程
 
 ## 安装
 
-Windows 10/11：从 *Releases* 下载 `Pd4Pdx_Desktop-vX.Y.Z-win64.zip`，解压后运行 `Pd4Pdx_Desktop.bat`；驱动用 `Installa_driver.bat` 安装。Linux：`bash install_linux.sh`。
+Windows 10/11：安装程序 `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（无需管理员权限），或 zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip`，解压后运行 `Pd4Pdx_Desktop.bat`；驱动用 `Installa_driver.bat` 安装。Linux：`bash install_linux.sh`。
 
 ## 许可
 

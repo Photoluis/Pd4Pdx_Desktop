@@ -2,6 +2,19 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.34.0 — 26/12/2026
+
+- OPERATING MODE phase 5, VOICE (RX): page VOICE FM·AM·SSB under the MONITOR SDR: demodulator FM / AM / USB / LSB
+  (AM is new: envelope of the channel, carrier removed), filter of each mode (SSB 1.8 / 2.4 / 2.7 / 3.0 kHz shared by
+  USB and LSB, AM 4 / 6 / 9 kHz, FM channel 6.25 / 12.5 / 25 kHz with an IF filter), AGC FAST / MED / SLOW / OFF,
+  squelch 0-40 dB over the floor (2 dB hysteresis, 0.3 s hang), tuning step 10 Hz - 25 kHz (channel steps on the
+  grid), S-meter (S/N over the floor with peak hold, level in dBFS, SQL when closed), volume. Filter changes are live
+  (no reopening); the passband is drawn on the channel spectrum. The settings are kept and apply only in the VOICE
+  mode (satellites, CW and the picture modes keep their own demodulator). TX with the microphone: next phase.
+- Pd4Pdx icon (Pd4 / Pdx with the logo stripes) for the window, the shortcuts and the installer.
+- Installer `tools/installer.iss` (Inno Setup 6): per user, no administrator rights; settings kept on update.
+- The hidden pages of the operating modes no longer size the mode dock (the CW page made the next page 700 px tall).
+
 ## v0.33.0 — 26/12/2026
 
 - OPERATING MODE phase 4, CW: the CW decoder reads the audio of the MONITOR SDR in CW (new source "MONITOR SDR (CW)";

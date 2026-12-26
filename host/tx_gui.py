@@ -53,7 +53,7 @@ ZOOM_CHOICES = (100, 110, 125, 150, 175, 200, 225, 250)
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.33.0"
+EDITION_VERSION = "0.34.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -2759,15 +2759,19 @@ class MainWindow(W.QMainWindow):
             self._preview_was = prev is None or not self.preview_dock.isHidden()
         central.hide()
         self.preview_dock.hide()
-        if mode in op_modes.PICTURE_MODES or mode == op_modes.CW:
+        if mode in op_modes.PICTURE_MODES or mode in (op_modes.CW, op_modes.VOICE):
             self.show_mode_page(mode)
-            if mode == op_modes.CW:
-                self.raw_sdr_dock()                         # CW: the MONITOR SDR (CW) above the CW page
+            if mode in (op_modes.CW, op_modes.VOICE):
+                self.raw_sdr_dock()                         # CW / FONIA: the MONITOR SDR above the mode page
             elif not getattr(self, "module_owner", None):
                 self.sdr_dock.hide()
         else:
             self.mode_dock.hide()
             self.raw_sdr_dock()
+        w = getattr(self, "sat_win", None)
+        if w is not None:                                   # v0.34.0: FONIA settings only in the FONIA mode
+            v = getattr(self, "voice", None)
+            w.mon_setup = v.apply if (mode == op_modes.VOICE and v is not None) else None
         QtCore.QTimer.singleShot(0, self.fill_sdr_dock)
 
     # --- operating modes (v0.30.0) -----------------------------------------------------------------------------------
@@ -2917,19 +2921,28 @@ class MainWindow(W.QMainWindow):
         self.bandplan.datv_clicks = datv
 
     def show_mode_page(self, mode):
-        key = "pictures" if mode in op_modes.PICTURE_MODES else "tropo" if mode == op_modes.DATV_TROPO else "cw"
+        key = "pictures" if mode in op_modes.PICTURE_MODES else "tropo" if mode == op_modes.DATV_TROPO else \
+            "voice" if mode == op_modes.VOICE else "cw"
         page = self.mode_pages.get(key)
         if page is None:
-            page = self.make_tropo_page() if key == "tropo" else self.make_mode_page(key)
+            page = self.make_tropo_page() if key == "tropo" else self.make_voice_page() if key == "voice" else \
+                self.make_mode_page(key)
             self.mode_pages[key] = page
             self.mode_stack.addWidget(page)
         self.mode_stack.setCurrentWidget(page)
+        for i in range(self.mode_stack.count()):           # v0.34.0: hidden pages do not size the dock (the CW
+            pg = self.mode_stack.widget(i)                  # page kept the FONIA page 700 px tall)
+            pol = W.QSizePolicy.Preferred if pg is page else W.QSizePolicy.Ignored
+            pg.setSizePolicy(pol, pol)
+        self.mode_stack.adjustSize()
         if key == "pictures":
             tabs = self.sstv_win.tabs
             tabs.setCurrentWidget(self.sstv_win.ssdv if mode == op_modes.SSDV else self.sstv_win.rx)
             self.mode_dock.setWindowTitle("SSTV · SSDV")
         elif key == "tropo":
             self.mode_dock.setWindowTitle("DATV TROPO")
+        elif key == "voice":
+            self.mode_dock.setWindowTitle(T("VOICE FM·AM·SSB"))
         else:
             self.mode_dock.setWindowTitle("CW")
         self.mode_dock.show()
@@ -2972,6 +2985,14 @@ class MainWindow(W.QMainWindow):
                 detach.setText("⧉ " + T("Detach in a window"))
         detach.clicked.connect(toggle)
         return page
+
+    def make_voice_page(self):
+        """v0.34.0: FONIA page = demodulator FM / AM / USB / LSB, filter, AGC, squelch, step, S-meter of the
+        MONITOR SDR (which stays above it with its spectrum)."""
+        import voice_panel
+        self.voice = voice_panel.VoicePanel(self.store, self.ensure_sats, sounds=getattr(self, "sounds", None))
+        i18n.translate_tree(self.voice)
+        return self.voice
 
     def make_tropo_page(self):
         """v0.31.0: DATV TROPO page = correspondent station (locator -> km / AZ), rotator GOTO, QSO and log."""
@@ -3078,9 +3099,12 @@ class MainWindow(W.QMainWindow):
         if free > 120:
             docks, sizes = [self.top_dock], [top_h]
             both = self.sdr_dock.isVisible() and self.mode_dock.isVisible() and not self.mode_dock.isFloating()
+            fixed = None                                    # v0.34.0: FONIA page = its own height, the rest
+            if both and self.op_mode == op_modes.VOICE and getattr(self, "voice", None) is not None:
+                fixed = min(free // 2, self.voice.sizeHint().height() + 40)     # to the MONITOR SDR spectrum
             if self.sdr_dock.isVisible() and not self.sdr_dock.isFloating():
                 docks.append(self.sdr_dock)
-                sizes.append(int(free * .38) if both else free)
+                sizes.append((free - fixed if fixed else int(free * .38)) if both else free)
             if self.mode_dock.isVisible() and not self.mode_dock.isFloating():
                 docks.append(self.mode_dock)
                 sizes.append(free - (sizes[-1] if both else 0))
@@ -3536,7 +3560,7 @@ def main():
     app = W.QApplication(sys.argv[:1])
     crash_log = install_crash_guard()
     install_stall_watch(app, crash_log)
-    icon = Path(__file__).with_name("esp32_datv.ico")
+    icon = Path(__file__).with_name("pd4pdx_desktop.ico")
     if icon.exists():
         app.setWindowIcon(QtGui.QIcon(str(icon)))
     apply_theme(app, str(store.value("theme", "pd4pdx")) or "pd4pdx")

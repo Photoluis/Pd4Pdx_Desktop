@@ -13,7 +13,7 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
-Wersja **0.33.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
+Wersja **0.34.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 
@@ -59,7 +59,7 @@ Dekoder CW i CW TX z Pluto, HackRF lub LMX2595: podczas nadawania tekst jest pok
 
 ## Instalacja
 
-Windows 10/11: pobierz `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozpakuj i uruchom `Pd4Pdx_Desktop.bat`; sterowniki przez `Installa_driver.bat`. Linux: `bash install_linux.sh`.
+Windows 10/11: instalator `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez uprawnień administratora) lub zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozpakuj i uruchom `Pd4Pdx_Desktop.bat`; sterowniki przez `Installa_driver.bat`. Linux: `bash install_linux.sh`.
 
 ## Licencja
 
