@@ -2,6 +2,192 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.33.0 — 26/12/2026
+
+- OPERATING MODE phase 4, CW: the CW decoder reads the audio of the MONITOR SDR in CW (new source "MONITOR SDR (CW)";
+  it follows the monitor when a click retunes it). In the CW mode the decoder starts with the monitor (click on the
+  spectrum or RX START); RX STOP stops both; a STOP of the decoder by hand is kept.
+- TX⇄RX SYNC on: the CW TX follows the listened carrier (direct bands: the same frequency; QO-100 NB: its uplink,
+  downlink - 8089.5). The RX display shows the CW carrier (not the dial 700 Hz below).
+- The TX tile chooses the CW transmitter: Pluto or HackRF chosen as TX = CW TX on it (when the tile changes or the CW
+  mode starts); a transmitter chosen by hand in the CW window stays until the tile changes.
+- CW with the ADALM-Pluto or the HackRF goes on the air only after a confirmation (Yes / Yes until the program is
+  closed / No), for TX CW and TUNE; IQ file and LMX2595 do not ask.
+- sdr_audio: audio taps (a second reader of the receiver audio).
+
+## v0.32.0 — 26/12/2026
+
+- OPERATING MODE phase 3: the QSO of the DATV TROPO log go to the logging programs. "Send to log ▾" (selected QSO,
+  or those not yet sent there), "Export ADIF…" (.adi file) and "Log programs…" (name, kind, address or file, send
+  at SAVE QSO). Defaults: Log4OM = UDP 127.0.0.1:2236 ADIF text (UDP inbound ADIF_MESSAGE in Log4OM), HRD Logbook =
+  UDP 127.0.0.1:2333 WSJT-X "Logged ADIF" message (QSO Forwarding > UDP Receive in HRD), QARTest = an .adi file to
+  import (QARTest has no documented UDP input). Nothing is sent automatically until chosen.
+- ADIF record: MODE ATV (DATV is not an ADIF mode), PROP_MODE TR, BAND/FREQ (and BAND_RX/FREQ_RX when different),
+  RST, GRIDSQUARE, MY_GRIDSQUARE, STATION_CALLSIGN, DISTANCE, ANT_AZ, COMMENT with SR, MODCOD, MER, service, note;
+  ASCII only. The log remembers where each QSO went (column "Log").
+
+## v0.31.0 — 26/12/2026
+
+- OPERATING MODE phase 2, DATV TROPO: a TROPO page under the DATV panels with the correspondent station (call,
+  his locator, my locator shared with Satellites) -> distance, short-path azimuth, his azimuth toward you, long path.
+- Rotator: GOTO (azimuth only, the elevation is not changed) and STOP through the one rotator connection of the
+  Satellites window; refused while the rotator tracks a satellite; position and pointing error shown. The rotator
+  moves only with GOTO.
+- QSO: START QSO / SAVE QSO with UTC times, RX frequency, SR, MODCOD, best MER seen during the QSO, service name,
+  reports sent / received and a note; QSO log (`tropo_qso.jsonl` in the data folder, ADIF field names, ready for the
+  export of phase 3) with delete and double click to reuse a station.
+- The DATV RX frequency follows the mode: in TROPO a frequency of the band (before, the QO-100 downlink stayed in the
+  field), per band remembered; back in DATV QO-100 the last downlink.
+
+## v0.30.0 — 26/12/2026
+
+- OPERATING MODE (phase 1): a row of MODE keys under the bands: DATV QO-100, DATV TROPO, SSTV, SSDV, CW, FONIA
+  FM·AM·SSB. One mode at a time owns the receiver, the displays, the spectrum, RX START and the PTT. Changing mode
+  stops the reception of the previous one (DATV RX, SSTV RX, MONITOR SDR, CW RX, HSmodem); with a transmission on the
+  air the change is refused until PTT STOP. The mode is remembered.
+- The centre of the main window follows the mode: DATV = TX / Source + TX PROGRAM · RX monitor; SSTV / SSDV = the SSTV
+  window (RX SSTV / RX SSDV / TX / gallery) inside the main window with its RF spectrum above; CW = CW TX and CW RX
+  side by side with the MONITOR SDR in CW above; FONIA = MONITOR SDR. "Detach in a window" puts a page back in its own
+  window.
+- Band keys bring their mode: QO-100 WB = DATV QO-100, a terrestrial band from DATV QO-100 = DATV TROPO, NB and the
+  narrow bands from a DATV mode = FONIA; a mode that works on the band is kept.
+- DATV TROPO: no LNB (the DATV RX receives the band directly), a click on a signal tunes the DATV RX.
+- RX START / PTT / displays serve the mode: SSTV RX start (SDR source), MONITOR SDR, SSTV / SSDV picture TX (with its
+  confirmation for Pluto / HackRF), CW TX; FONIA TX = next phase. A click on the spectrum tunes the receiver of the mode.
+
+## v0.29.1 — 26/12/2026
+
+- The RX display shows the receiver that is really working: when a tool (SSTV RX, SSDV, HSmodem) or the MONITOR SDR
+  has tuned the SDR, the display shows its frequency (10 Hz), mode, device and tool, not the DATV RX field. The TX
+  display shows the SSTV TX frequency while the Pluto / HackRF transmits a picture.
+
+## v0.29.0 — 26/12/2026
+
+- **Modules take the reception over.** When SSTV RX / SSDV (with an SDR receiver), SSTV TX with the Pluto or the
+  HackRF, or HSmodem start, the main window stops its DATV RX, the MONITOR SDR and the spectrum PLAY (one receiver
+  shared by two programs performs badly). PLAY comes back when the module ends. While a module receives, PLAY and a
+  DATV RX on the same device are refused with a message.
+- **The module's RF spectrum moves to the main window** (MONITOR SDR area, "SSTV RX · RF spectrum"): click = tune
+  the module, the main view goes to the module's band (QO-100 NB, 2 m, 70 cm ...).
+- **Source information in the SSTV window** where its spectrum was: QO-100 (AZ/EL from your locator, transponder,
+  uplink, segment) or a satellite (sky plot with the pass, AZ/EL, range, Doppler on the dial, sub-satellite point,
+  next pass, age of the orbital elements), or the band received directly.
+- **Gallery:** pictures can be marked (check boxes, Ctrl / Shift click, Mark all / none) and deleted or exported
+  together as JPEG or PNG to a folder you choose (remembered), optionally with audio and telemetry; files already
+  there are never overwritten; "Open folder" after the export.
+- **SSTV pictures joined late:** a picture started from its sync pulses (no VIS) and then ended is now placed at the
+  bottom (the lines heard are the end of the picture; before, they were drawn from the top). The noise after the end
+  of a transmission no longer adds coloured lines (a sync must be at most 8 dB under the picture's own syncs).
+  The start without VIS looks 10 s back, so PD 180 / PD 240 can also start without VIS.
+
+## v0.28.4 — 25/12/2026
+
+- **NB alignment: the correction had the wrong sign.** Shown DL = IF + LO used and IF = RF − real LO, so a beacon
+  seen 42.7 kHz high means the real LO is 42.7 kHz LOWER; the program raised it, so every ALIGN doubled the error.
+  Found with a fake receiver behind a fake LNB (signals at fixed RF): now one ALIGN puts the beacon on 10489.750,
+  a second one changes nothing, a manual alignment gives the same LO.
+- ALIGN measures on the spectrum being received (also the MONITOR SDR band), averaged over the last seconds;
+  before it used the average of old scans and often found nothing.
+- After an alignment the MONITOR SDR stays on the same signal; 3 s hold while the receiver restarts.
+- A click on the NB spectrum no longer resets the monitor LO when it already is the LNB LO; the spectrum takes the
+  keyboard focus (the LO field no longer stays active).
+
+## v0.28.3 — 25/12/2026
+
+- **ALIGN now moves the spectrum** when the MONITOR SDR holds the receiver (Pluto/RTL/HackRF): that spectrum is built
+  with the monitor's own LO, while the correction went only to the Settings LO, so nothing moved and every ALIGN
+  added the same error again (the user's Settings LO had reached 9750.388). The error is now applied to the LO the
+  spectrum on screen really uses, and the monitor / SSTV receivers on the LNB take the new LO (reopened).
+- LO fields of the MONITOR SDR and of the SSTV receiver with 6 decimals (Hz): with 3 the correction was rounded to
+  1 kHz and the next alignment no longer recognised the field as the LNB LO.
+
+## v0.28.2 — 25/12/2026
+
+- **QO-100 NB alignment that works with a real LNB error**: ALIGN searched the BPSK beacon only within ±30 kHz and only
+  in a live spectrum, so with the user's LNB (+42.7 kHz) nothing happened. Now ±120 kHz; each candidate is scored with
+  the other beacons 250 kHz away (CW 10489.500, upper 10490.000) and by its width (a 2.4 kHz SSB station is not the
+  ~1 kHz BPSK beacon); the NB traces are averaged (beacons stay, SSB comes and goes); a stopped (grey) spectrum is
+  still used (up to 10 min). The old trace is moved to the new LO at once.
+- **Manual alignment**: right click on a beacon in the NB spectrum → "this is the BPSK / lower CW / upper beacon".
+- "Beacon not found" now also goes to the log.
+
+## v0.28.1 — 25/12/2026
+
+- Window narrower again (it was still wider than the screen with the Windows scaling): TX⇄RX SYNC and SWAP back beside
+  the RX display, smaller band and memory keys, narrower CPU/GPU meter. Minimum width 1886 px (was 2012).
+
+## v0.28.0 — 25/12/2026
+
+- **Band selector**: a second row under the displays with one graphic key per band — 4 m, 2 m, 70 cm, 23 cm, 13 cm,
+  9 cm, 6 cm, QO100 WB, QO100 NB — each with its range and two lamps, RX (green) and TX (red), lit when the chosen RX
+  receiver / TX board reaches the band (a TX SDR, Pluto or HackRF, also receives: the widest tuning span decides).
+  Bands nobody reaches are dimmed. Every band has its own band plan (IARU R1, indicative) and its own receive
+  spectrum: received directly (LO 0) with the RTL / Pluto / HackRF / SIM, through the LNB in the QO-100 views.
+  A click on the spectrum (or on the band plan where no DATV TX is possible) = MONITOR SDR there, FM in the FM and
+  satellite segments, USB elsewhere, on the chosen receiver that reaches the frequency.
+- The window fits a 2560 px screen again: band keys, TX⇄RX, SWAP, memories (one row) and the UTC clock moved to the
+  new row (minimum width 2012 px with the dark theme).
+- **MONITOR SDR only where it is used**: QO100 NB, 4 m, 2 m, 9 cm (DATV panels hidden) and 70 cm, 23 cm, 13 cm, 6 cm
+  (with the DATV panels); not in the QO100 WB (a monitor on a plain frequency is stopped there; a satellite being
+  received keeps it).
+- MONITOR SDR on a plain frequency (band click, memory) failed with "'NoneType' object has no attribute 'upper'";
+  no Doppler text without a satellite.
+- **CW TX window no longer jumps** at every character: the sent-text box has a fixed height and always the same
+  lines; a long status line never widens the window.
+
+## v0.27.0 — 25/12/2026
+
+- **No more ~3 s freezes of the whole window**: the Satellites window read the Prosistel Wi-Fi rotator status every
+  2 s in the GUI thread (80-100 ms each time, ~2.8 s whenever `prosistel.local` had to be resolved again by mDNS).
+  The Wi-Fi rotator now has a thread of its own (status every 2 s, GOTO/STOP queued, name resolved once); the GUI
+  never waits for the network. A watchdog writes the GUI thread's stack to `crash.log` if the window ever stops for
+  more than 1 s again ("GUI frozen").
+- **MONITOR SDR in the main window**: a dock (resizable, detachable, View menu) instead of a tab of the Satellites
+  window; the Satellites window keeps SATELLITES, ROTATOR and SSTV AUTO and sends its receiver to the dock.
+- **QO100 NB view without DATV**: the TX and Source panels and TX PROGRAM · RX monitor are hidden and the MONITOR SDR
+  takes their place; the yellow "narrow signals only" note and the DATV TX label are gone. Keys renamed QO100 WB /
+  QO100 NB.
+- **FOLLOW SIGNAL disabled** for now (it made the reception less stable): the receiver stays on the predicted
+  frequency + Doppler + the manual tuning.
+- **8 memory keys** in the top bar (right click = store, left click = recall: view, RX, TX and, in the NB, the SDR
+  receiver frequency and mode) and the **UTC clock**.
+
+## v0.26.3 — 25/12/2026
+
+- **SDR audio no longer in pieces**: the live audio (MONITOR SDR, SSTV *Listen*, NB SDR receiver) now has a jitter
+  buffer filled by its own 20 ms timer (starts after 0.25 s, ~0.3 s of delay, refills after an underrun, drops the
+  excess if the SDR clock runs ahead). Before, the card was kept almost empty and every late GUI tick was a gap:
+  with the GUI late up to 0.35 s, 345 ms of silence in 20 s before, none now.
+- **Spectra 20x lighter to draw**: the traces of the main RX spectrum and of the SDR / SSTV spectra used a 1.1-1.4 px
+  pen (stroked outline of every noise zigzag: 25-28 ms per repaint at 2560 px, ~10 times a second, which delayed the
+  audio); now 1 px: 1.1-1.4 ms. The SDR waterfall image is converted once per new row, not at every repaint.
+- The Pluto presence check (every 5 s) no longer opens a libiio connection while our own receivers stream from it.
+
+## v0.26.2 — 24/12/2026
+
+- **MONITOR SDR / SSTV / HSmodem and the main spectrum on the same Pluto (or RTL, HackRF)**: the main spectrum kept
+  sweeping the same tuner, retuning it under the SDR window = its spectrum and audio in pieces. Now the sweep stops
+  before the SDR window opens the device, PLAY waits until it closes, and meanwhile the main spectrum shows the SDR's
+  own band live (1.2 MS/s: the whole NB transponder).
+- **Where we listen and transmit on the main spectrum**: red tuning cursor, green passband (USB / LSB / FM), dashed
+  box of the span shown by the SDR window, yellow lines of the MONITOR SDR follow window; SSB TX of the SSTV / SSDV
+  window (Pluto / HackRF) in red, solid when on the air.
+- **NB beacon alignment (LNB drift)**: the BPSK beacon is found by itself (+-30 kHz around 10489.750, 6 dB) and its
+  error shown as *BEACON +-N Hz*; **ALIGN** corrects the LNB LO of the Settings (and the SDR windows using it) so the
+  beacon falls on 10489.750; manual: Shift + click on the beacon.
+
+## v0.26.1 — 24/12/2026
+
+- **SSTV AFC**: a transmission heard off frequency (QO-100 NB 24/12: -257, +52, +112 Hz) was never started by its
+  VIS (+-60 Hz) and its syncs could be lost (+112 Hz: above the 1300 Hz threshold), so the picture started late from
+  the syncs with the top missing. Now the VIS leader gives the tone offset (up to +-350 Hz), the start without VIS
+  guesses it from the lowest tones, every frequency of the picture is read minus the offset and the offset follows a
+  slow drift (LNB) from the sync pulses. Shown as *AFC +-N Hz* in the status line and in the gallery.
+- **No pictures from the noise**: a start from the syncs needs a median S/N of 1 dB on the pulses, and is dropped
+  after 20 lines if its syncs are weaker or its clock is more than 1500 ppm off (24/12: a false Robot 36 every 36 s,
+  S/N -4 dB, clock +-5000 ppm, archived in the gallery).
+- RX SSTV: **speaker volume** slider next to *Listen* (live SDR audio and audio files, at once).
+
 ## v0.26.0 — 24/12/2026
 
 - **Satellites window** (Tools -> Satellites), as the Pd4Pdx EXP v0120-v0125: the 49 satellites with search / mode /

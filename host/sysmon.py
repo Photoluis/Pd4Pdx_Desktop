@@ -102,14 +102,14 @@ class SysMonitor(W.QWidget):
         self.gpu = GpuReader()
         self.gpu.start()
         self.cpu_p, self.cpu_hist = None, []
-        self.setMinimumSize(250, 44)
+        self.setMinimumSize(210, 44)
         self.setSizePolicy(W.QSizePolicy.Fixed, W.QSizePolicy.Fixed)
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(1000)
 
     def sizeHint(self):
-        return QtCore.QSize(270, 46)
+        return QtCore.QSize(230, 46)
 
     def tick(self):
         p = self.cpu.percent()

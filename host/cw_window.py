@@ -270,6 +270,7 @@ class CwWindow(W.QWidget):
             self.mems.append(b)
         lay.addLayout(mem)
         self.info = W.QLabel()
+        self.info.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Fixed)   # a long line never widens the window
         lay.addWidget(self.info)
 
         keys = W.QHBoxLayout()
@@ -291,7 +292,10 @@ class CwWindow(W.QWidget):
         self.sent_view = W.QLabel("")
         self.sent_view.setTextFormat(QtCore.Qt.RichText)
         self.sent_view.setWordWrap(True)
-        self.sent_view.setMinimumHeight(70)
+        # v0.28.0: fixed height and always the same lines (Morse line, repeat line): before, the Morse line came and
+        # went between the characters and the whole window jumped at every character
+        self.sent_view.setFixedHeight(190)
+        self.sent_view.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
         self.sent_view.setStyleSheet("background:#05080d; border:1px solid #2a3442; padding:8px; "
                                      "font-family:Consolas,monospace; font-size:20px;")
         self.sent_bar = W.QProgressBar()
@@ -599,9 +603,29 @@ class CwWindow(W.QWidget):
         self.state.setStyleSheet("color: white; background: #c0141c; font-weight: bold; padding: 6px;" if on else
                                  "padding: 6px;")
 
+    def rf_confirm(self, what):
+        """v0.33.0: Pluto / HackRF go on the air only after a confirmation (as the SSTV TX); 'Yes, until I close
+        the program' stops asking for this session. The IQ file and the LMX2595 (CONNECT first) do not ask."""
+        if self.kind not in ("pluto", "hackrf") or getattr(self, "rf_ok_session", False):
+            return True
+        name = TRANSMITTERS[self.kind][0]
+        box = W.QMessageBox(W.QMessageBox.Warning, T("RF transmission"), f"{T(what)} · {name}\n\n{self.freq.value():.6f} MHz · "
+                            f"{self.sdr_level.value():g} dB" + (" · RF amp ON" if self.kind == "hackrf" and
+                                                                self.hackrf_amp.isChecked() else ""), parent=self)
+        yes = box.addButton(T("Yes"), W.QMessageBox.YesRole)
+        always = box.addButton(T("Yes, until I close the program"), W.QMessageBox.YesRole)
+        no = box.addButton(T("No"), W.QMessageBox.NoRole)
+        box.setDefaultButton(no)
+        box.exec_()
+        if box.clickedButton() is always:
+            self.rf_ok_session = True
+        return box.clickedButton() in (yes, always)
+
     def send(self):
         if self.is_sdr():
             if self.sender is not None:
+                return
+            if not self.rf_confirm("Transmit CW"):
                 return
             try:
                 import sdr_cw
@@ -633,6 +657,12 @@ class CwWindow(W.QWidget):
         if self.is_sdr():
             try:
                 if on and self.sender is None:
+                    if not self.rf_confirm("TUNE carrier"):
+                        self.tune_button.blockSignals(True)
+                        self.tune_button.setChecked(False)
+                        self.tune_button.blockSignals(False)
+                        self.enable_tx(True)
+                        return
                     import sdr_cw
                     self.sdr_start(sdr_cw.CwIq(tune=True))
                 elif not on:
@@ -694,14 +724,13 @@ class CwWindow(W.QWidget):
         a = done_to if cur is None else cur[0]
         parts = [f"<span style='color:#ffd23c'>{html.escape(tx[:a])}</span>"]
         if cur:
-            parts.append(f"<span style='color:#fff;background:#c0141c'>&nbsp;{html.escape(tx[cur[0]:cur[1]])}&nbsp;"
-                         f"</span>")
+            parts.append(f"<span style='color:#fff;background:#c0141c'>{html.escape(tx[cur[0]:cur[1]])}</span>")
             a = cur[1]
         parts.append(f"<span style='color:#5c6878'>{html.escape(tx[a:])}</span>")
-        morse = (f"<br><span style='color:#ff5a4c;font-size:26px'>{cur[2].replace('.', '•').replace('-', '▬')}"
-                 f"</span>") if cur else ""
-        wait = (f"<br><span style='color:#8aa'>{T('waiting for the repeat')}</span>"
-                if self.sent_period and t > self.sent_pass else "")
+        morse = (f"<br><span style='color:#ff5a4c;font-size:26px'>"
+                 f"{cur[2].replace('.', '•').replace('-', '▬') if cur else '&nbsp;'}</span>")
+        wait = (f"<br><span style='color:#8aa'>{T('waiting for the repeat') if self.sent_period and t > self.sent_pass else '&nbsp;'}"
+                f"</span>")
         self.sent_view.setText("".join(parts) + morse + wait +
                                f"<br><span style='color:#8aa;font-size:13px'>{min(t, self.sent_pass):.1f} / "
                                f"{self.sent_pass:.1f} s{rep}</span>")

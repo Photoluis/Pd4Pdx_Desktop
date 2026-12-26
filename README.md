@@ -15,10 +15,13 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
   a **HackRF One**, HSmodem (DJ0ABR) pictures on QO-100 NB, **QO-100 NB SDR receiver** (SSB / CW).
 - **Satellites**: passes and Doppler of 49 amateur satellites, their transmitters (SatNOGS DB), antenna
   **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** that follows the signal, **SSTV AUTO** program.
+- **Operating mode** (MODE row): DATV QO-100, DATV TROPO (correspondent from the locator, rotator GOTO, QSO log
+  sent to Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, voice: one mode at a time owns the receiver, the
+  displays, the spectrum and the PTT.
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.26.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
+Version **0.33.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
 https://github.com/SP8ESA/ESP32-DATV (see *Licence*).
 
 ## Main window
@@ -36,6 +39,35 @@ Spectrum receiver *Automatic*: the SDRplay wide stream (10 MS/s, whole WB transp
 online monitor when the receiver is narrow (RTL, Pluto, HackRF) and internet is there, otherwise the RX receiver.
 The HackRF can also give the whole transponder at 10 MS/s (*HackRF (10 MS/s)*). The HackRF is half duplex: it
 never receives while it transmits.
+
+## Operating mode (MODE row)
+
+A row of keys under the bands chooses **one** mode; it owns the receiver, the two displays, the spectrum clicks,
+RX START and the PTT. Changing mode stops the reception of the previous one; while something transmits the change
+is refused until PTT STOP. The band keys bring their mode (QO-100 WB = DATV QO-100, a terrestrial band from DATV =
+DATV TROPO, the NB = voice). The centre of the window follows the mode; every page can be detached in a window.
+
+| Mode | Centre of the window | RX START / spectrum click | PTT |
+|---|---|---|---|
+| DATV QO-100 | TX / Source + TX PROGRAM · RX monitor | DATV RX through the LNB | DATV TX (board or SDR) |
+| DATV TROPO | the same + the **TROPO page** | DATV RX on the band itself (no LNB) | DATV TX |
+| SSTV / SSDV | the SSTV window (RX, SSDV, TX, gallery) | SSTV RX on the chosen SDR | picture TX |
+| CW | CW TX + CW RX, MONITOR SDR in CW above | MONITOR SDR in CW + decoder | CW TX |
+| Voice FM·AM·SSB | MONITOR SDR | MONITOR SDR | (next version) |
+
+![DATV TROPO](docs/img/tropo.png)
+
+**DATV TROPO page**: call and locator of the correspondent → distance, short-path azimuth, his azimuth toward
+you; **ROTATOR GOTO** (azimuth only, through the rotator of the Satellites window; refused while it tracks a
+satellite) and STOP; **QSO** with UTC times, RX frequency, SR, MODCOD, best MER of the QSO, service name, reports
+and note; **QSO log** (`tropo_qso.jsonl` in `%LOCALAPPDATA%\Pd4Pdx_Desktop`). *Send to log* and *Log programs…*:
+**Log4OM** (UDP inbound ADIF_MESSAGE, 127.0.0.1:2236), **HRD Logbook** (QSO Forwarding → UDP Receive, WSJT-X
+Logged ADIF, 2333), **QARTest** or any logger (ADIF file to import); optional sending at SAVE QSO; *Export ADIF…*.
+ADIF: MODE ATV (DATV is not an ADIF mode), PROP_MODE TR, DVB-S2 data in the comment.
+
+**CW mode**: the CW decoder reads the MONITOR SDR audio; with TX⇄RX SYNC the CW TX follows the listened carrier
+(QO-100 NB: its uplink); the TX tile (Pluto / HackRF) is the CW transmitter; RF with the Pluto or the HackRF only
+after a confirmation.
 
 ## Tools menu
 
@@ -89,7 +121,7 @@ LNB, with the same spectrum, waterfall and fine tuning.
 - Uses the reference `ssdv` tool (Philip Heron, GPL-3.0) as a separate program in `sdr/ssdv`.
 
 ### CW RX (decoder)
-Sound card or WAV; tone and speed found by themselves, follows QSB, soft decision on every word with Q codes
+MONITOR SDR (CW mode), sound card or WAV; tone and speed found by themselves, follows QSB, soft decision on every word with Q codes
 and callsigns. 20 WPM hand keying: about 5 % character errors at 0 dB and 16 % at -3 dB S/N in 500 Hz.
 
 ### CW TX (LMX2595 - Pluto - HackRF)

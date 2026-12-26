@@ -7,7 +7,7 @@ NAMES = (("en", "English", "README.md"), ("it", "Italiano", "README_it.md"), ("d
          ("fr", "Français", "README_fr.md"), ("es", "Español", "README_es.md"), ("pt", "Português", "README_pt.md"),
          ("nl", "Nederlands", "README_nl.md"), ("pl", "Polski", "README_pl.md"), ("cs", "Čeština", "README_cs.md"),
          ("ru", "Русский", "README_ru.md"), ("ja", "日本語", "README_ja.md"), ("zh", "中文", "README_zh.md"))
-VERSION = "0.26.0"
+VERSION = "0.33.0"
 
 # keys: intro, b_tx, b_rx, b_nb, b_sat, b_lang, ver, full, h_sat, sat, h_mon, mon, h_rot, rot, h_auto, auto, h_nb, nb,
 #       h_sstv, sstv, h_cw, cw, h_inst, inst, h_lic, lic
@@ -18,6 +18,7 @@ L["it"] = dict(
     b_rx="**DATV RX** DVB-S2 con **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** o **HackRF One** (spettro QO-100 WB, clic per sintonizzare).",
     b_nb="**Banda stretta**: SSTV RX/TX, SSDV su RTTY, decoder CW, CW TX (LMX2595, Pluto, HackRF), immagini HSmodem, **ricevitore SDR QO-100 NB** (SSB / CW).",
     b_sat="**Satelliti**: passaggi e Doppler di 49 satelliti, i loro trasmettitori (SatNOGS DB), **rotore** (Prosistel D, Combi-Track), **MONITOR SDR** che segue il segnale, programma **SSTV AUTO**.",
+    b_mode="**Modalità operativa** (riga MODO): DATV QO-100, DATV TROPO (corrispondente dal locatore, GOTO del rotore, registro QSO inviato a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: un solo modo alla volta possiede ricevitore, display, spettro e PTT.",
     b_lang="Interfaccia in **12 lingue** (Impostazioni → Lingua).",
     ver="Versione", full="La documentazione completa è nel [README in inglese](README.md).",
     h_sat="Satelliti", sat="Elenco con ricerca e filtri per modo e banda, AZ/EL ora e prossimo AOS per il tuo locatore; per il satellite scelto posizione, Doppler, prossimi passaggi e trasmettitori con il downlink corretto dal Doppler. *Aggiorna elementi e trasmettitori* scarica gli elementi CelesTrak e i trasmettitori SatNOGS.",
@@ -35,6 +36,7 @@ L["de"] = dict(
     b_rx="**DATV RX** DVB-S2 mit **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** oder **HackRF One** (QO-100-WB-Spektrum, Klick zum Abstimmen).",
     b_nb="**Schmalband**: SSTV RX/TX, SSDV über RTTY, CW-Dekoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-Bilder, **QO-100-NB-SDR-Empfänger** (SSB / CW).",
     b_sat="**Satelliten**: Überflüge und Doppler von 49 Satelliten, ihre Sender (SatNOGS DB), **Rotor** (Prosistel D, Combi-Track), **MONITOR SDR** mit Signalverfolgung, Programm **SSTV AUTO**.",
+    b_mode="**Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.",
     b_lang="Oberfläche in **12 Sprachen** (Einstellungen → Sprache).",
     ver="Version", full="Die vollständige Dokumentation steht im [englischen README](README.md).",
     h_sat="Satelliten", sat="Liste mit Suche und Filtern nach Betriebsart und Band, AZ/EL jetzt und nächster AOS für Ihren Locator; für den gewählten Satelliten Position, Doppler, nächste Überflüge und Sender mit Doppler-korrigiertem Downlink. *Bahnelemente und Sender aktualisieren* lädt CelesTrak-Elemente und SatNOGS-Sender.",
@@ -52,6 +54,7 @@ L["fr"] = dict(
     b_rx="**DATV RX** DVB-S2 avec **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (spectre QO-100 WB, clic pour accorder).",
     b_nb="**Bande étroite** : SSTV RX/TX, SSDV sur RTTY, décodeur CW, CW TX (LMX2595, Pluto, HackRF), images HSmodem, **récepteur SDR QO-100 NB** (SSB / CW).",
     b_sat="**Satellites** : passages et Doppler de 49 satellites, leurs émetteurs (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** qui suit le signal, programme **SSTV AUTO**.",
+    b_mode="**Mode opératoire** (ligne MODE) : DATV QO-100, DATV TROPO (correspondant d'après le locator, GOTO du rotator, journal des QSO envoyé à Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, phonie : un seul mode à la fois possède récepteur, afficheurs, spectre et PTT.",
     b_lang="Interface en **12 langues** (Paramètres → Langue).",
     ver="Version", full="La documentation complète est dans le [README en anglais](README.md).",
     h_sat="Satellites", sat="Liste avec recherche et filtres par mode et bande, AZ/EL actuels et prochain AOS pour votre locator ; pour le satellite choisi : position, Doppler, prochains passages et émetteurs avec la descente corrigée du Doppler. *Mettre à jour éléments et émetteurs* télécharge les éléments CelesTrak et les émetteurs SatNOGS.",
@@ -69,6 +72,7 @@ L["es"] = dict(
     b_rx="**DATV RX** DVB-S2 con **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** o **HackRF One** (espectro QO-100 WB, clic para sintonizar).",
     b_nb="**Banda estrecha**: SSTV RX/TX, SSDV sobre RTTY, decodificador CW, CW TX (LMX2595, Pluto, HackRF), imágenes HSmodem, **receptor SDR QO-100 NB** (SSB / CW).",
     b_sat="**Satélites**: pases y Doppler de 49 satélites, sus transmisores (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** que sigue la señal, programa **SSTV AUTO**.",
+    b_mode="**Modo operativo** (fila MODO): DATV QO-100, DATV TROPO (corresponsal desde el locator, GOTO del rotor, registro de QSO enviado a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonía: un solo modo a la vez posee receptor, displays, espectro y PTT.",
     b_lang="Interfaz en **12 idiomas** (Ajustes → Idioma).",
     ver="Versión", full="La documentación completa está en el [README en inglés](README.md).",
     h_sat="Satélites", sat="Lista con búsqueda y filtros por modo y banda, AZ/EL actuales y próximo AOS para su localizador; para el satélite elegido posición, Doppler, próximos pases y transmisores con el enlace descendente corregido por Doppler. *Actualizar elementos y transmisores* descarga los elementos de CelesTrak y los transmisores de SatNOGS.",
@@ -86,6 +90,7 @@ L["pt"] = dict(
     b_rx="**DATV RX** DVB-S2 com **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (espetro QO-100 WB, clique para sintonizar).",
     b_nb="**Banda estreita**: SSTV RX/TX, SSDV sobre RTTY, descodificador CW, CW TX (LMX2595, Pluto, HackRF), imagens HSmodem, **recetor SDR QO-100 NB** (SSB / CW).",
     b_sat="**Satélites**: passagens e Doppler de 49 satélites, os seus transmissores (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** que segue o sinal, programa **SSTV AUTO**.",
+    b_mode="**Modo operativo** (linha MODO): DATV QO-100, DATV TROPO (correspondente a partir do locator, GOTO do rotor, registo de QSO enviado para Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: um só modo de cada vez possui recetor, mostradores, espectro e PTT.",
     b_lang="Interface em **12 idiomas** (Definições → Idioma).",
     ver="Versão", full="A documentação completa está no [README em inglês](README.md).",
     h_sat="Satélites", sat="Lista com pesquisa e filtros por modo e banda, AZ/EL atuais e próximo AOS para o seu locator; para o satélite escolhido posição, Doppler, próximas passagens e transmissores com o downlink corrigido pelo Doppler. *Atualizar elementos e transmissores* descarrega os elementos CelesTrak e os transmissores SatNOGS.",
@@ -103,6 +108,7 @@ L["nl"] = dict(
     b_rx="**DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).",
     b_nb="**Smalband**: SSTV RX/TX, SSDV via RTTY, CW-decoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-beelden, **QO-100 NB SDR-ontvanger** (SSB / CW).",
     b_sat="**Satellieten**: overgangen en Doppler van 49 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** die het signaal volgt, programma **SSTV AUTO**.",
+    b_mode="**Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.",
     b_lang="Interface in **12 talen** (Instellingen → Taal).",
     ver="Versie", full="De volledige documentatie staat in de [Engelse README](README.md).",
     h_sat="Satellieten", sat="Lijst met zoeken en filters op modus en band, AZ/EL nu en volgende AOS voor uw locator; voor de gekozen satelliet positie, Doppler, volgende overgangen en zenders met de voor Doppler gecorrigeerde downlink. *Elementen en zenders bijwerken* haalt CelesTrak-elementen en SatNOGS-zenders op.",
@@ -120,6 +126,7 @@ L["pl"] = dict(
     b_rx="**DATV RX** DVB-S2 z **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** lub **HackRF One** (widmo QO-100 WB, kliknij, aby dostroić).",
     b_nb="**Wąskie pasmo**: SSTV RX/TX, SSDV przez RTTY, dekoder CW, CW TX (LMX2595, Pluto, HackRF), obrazy HSmodem, **odbiornik SDR QO-100 NB** (SSB / CW).",
     b_sat="**Satelity**: przeloty i Doppler 49 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** śledzący sygnał, program **SSTV AUTO**.",
+    b_mode="**Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.",
     b_lang="Interfejs w **12 językach** (Ustawienia → Język).",
     ver="Wersja", full="Pełna dokumentacja jest w [README po angielsku](README.md).",
     h_sat="Satelity", sat="Lista z wyszukiwaniem i filtrami trybu i pasma, AZ/EL teraz i najbliższy AOS dla Twojego lokatora; dla wybranego satelity pozycja, Doppler, najbliższe przeloty i nadajniki z downlinkiem skorygowanym o Doppler. *Aktualizuj elementy i nadajniki* pobiera elementy CelesTrak i nadajniki SatNOGS.",
@@ -137,6 +144,7 @@ L["cs"] = dict(
     b_rx="**DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).",
     b_nb="**Úzké pásmo**: SSTV RX/TX, SSDV přes RTTY, dekodér CW, CW TX (LMX2595, Pluto, HackRF), obrázky HSmodem, **přijímač SDR QO-100 NB** (SSB / CW).",
     b_sat="**Družice**: přelety a Doppler 49 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel D, Combi-Track), **MONITOR SDR** sledující signál, program **SSTV AUTO**.",
+    b_mode="**Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.",
     b_lang="Rozhraní ve **12 jazycích** (Nastavení → Jazyk).",
     ver="Verze", full="Úplná dokumentace je v [anglickém README](README.md).",
     h_sat="Družice", sat="Seznam s hledáním a filtry podle provozu a pásma, AZ/EL nyní a další AOS pro váš lokátor; pro zvolenou družici poloha, Doppler, další přelety a vysílače s downlinkem opraveným o Doppler. *Aktualizovat elementy a vysílače* stáhne elementy CelesTrak a vysílače SatNOGS.",
@@ -154,6 +162,7 @@ L["ru"] = dict(
     b_rx="**DATV RX** DVB-S2 с **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** или **HackRF One** (спектр QO-100 WB, щелчок для настройки).",
     b_nb="**Узкая полоса**: SSTV RX/TX, SSDV по RTTY, декодер CW, CW TX (LMX2595, Pluto, HackRF), изображения HSmodem, **SDR-приёмник QO-100 NB** (SSB / CW).",
     b_sat="**Спутники**: пролёты и Доплер 49 спутников, их передатчики (SatNOGS DB), **поворотное устройство** (Prosistel D, Combi-Track), **MONITOR SDR** со слежением за сигналом, программа **SSTV AUTO**.",
+    b_mode="**Режим работы** (строка MODE): DATV QO-100, DATV TROPO (корреспондент по локатору, GOTO поворотного устройства, журнал QSO с передачей в Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, телефония: приёмник, индикаторы, спектр и PTT принадлежат только одному режиму.",
     b_lang="Интерфейс на **12 языках** (Настройки → Язык).",
     ver="Версия", full="Полная документация — в [README на английском](README.md).",
     h_sat="Спутники", sat="Список с поиском и фильтрами по виду связи и диапазону, текущие AZ/EL и ближайший AOS для вашего локатора; для выбранного спутника — положение, Доплер, ближайшие пролёты и передатчики с downlink с поправкой на Доплер. *Обновить элементы и передатчики* загружает элементы CelesTrak и передатчики SatNOGS.",
@@ -171,6 +180,7 @@ L["ja"] = dict(
     b_rx="**DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。",
     b_nb="**狭帯域**：SSTV 送受信、RTTY による SSDV、CW デコーダ、CW 送信（LMX2595、Pluto、HackRF）、HSmodem 画像、**QO-100 NB SDR 受信機**（SSB / CW）。",
     b_sat="**衛星**：49 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **MONITOR SDR**、**SSTV AUTO** プログラム。",
+    b_mode="**運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。",
     b_lang="インターフェースは **12 言語**（設定 → 言語）。",
     ver="バージョン", full="完全なドキュメントは[英語の README](README.md) にあります。",
     h_sat="衛星", sat="検索とモード・バンドのフィルター付き一覧、あなたのロケーターでの現在の AZ/EL と次の AOS。選んだ衛星の位置、ドップラー、次のパス、ドップラー補正済みダウンリンク付きの送信機。*軌道要素と送信機を更新* で CelesTrak の軌道要素と SatNOGS の送信機を取得します。",
@@ -188,6 +198,7 @@ L["zh"] = dict(
     b_rx="**DATV 接收** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP** 或 **HackRF One**（QO-100 宽带频谱，点击即可调谐）。",
     b_nb="**窄带**：SSTV 收发、基于 RTTY 的 SSDV、CW 解码、CW 发射（LMX2595、Pluto、HackRF）、HSmodem 图像、**QO-100 窄带 SDR 接收机**（SSB / CW）。",
     b_sat="**卫星**：49 颗卫星的过境与多普勒、其发射机列表（SatNOGS DB）、**天线转台**（Prosistel D、Combi-Track）、跟踪信号的 **MONITOR SDR**、**SSTV AUTO** 程序。",
+    b_mode="**操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。",
     b_lang="界面支持 **12 种语言**（设置 → 语言）。",
     ver="版本", full="完整文档见[英文 README](README.md)。",
     h_sat="卫星", sat="带搜索及模式、频段筛选的列表，按您的网格坐标显示当前方位/仰角和下次 AOS；所选卫星的位置、多普勒、下次过境以及已做多普勒校正的下行发射机。*更新轨道根数与发射机* 会下载 CelesTrak 轨道根数和 SatNOGS 发射机。",
@@ -222,6 +233,7 @@ def page(code):
 - {t['b_rx']}
 - {t['b_nb']}
 - {t['b_sat']}
+- {t['b_mode']}
 - {t['b_lang']}
 
 {t['ver']} **{VERSION}** · {t['full']}

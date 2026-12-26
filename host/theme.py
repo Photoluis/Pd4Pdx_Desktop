@@ -124,7 +124,15 @@ def stylesheet(name):
                               background: {c['log_bg'] if name != 'light' else c['field']}; color: {c['muted']}; }}
         QToolButton#viewKey:hover {{ border-color: {c['accent']}; }}
         QToolButton#viewKey:checked {{ color: white; background: {c['button']}; border-color: {c['accent']}; }}
+        QToolButton#modeKey {{ font-weight: 800; border: 1px solid {c['border']}; border-radius: 6px; padding: 0 8px;
+                              background: {c['log_bg'] if name != 'light' else c['field']}; color: {c['muted']}; }}
+        QToolButton#modeKey:hover {{ border-color: {c['accent']}; }}
+        QToolButton#modeKey:checked {{ color: #101010; background: #ffd21e; border: 2px solid #ffffff; }}
         QPushButton#start:checked {{ background: {c['stop']}; color: white; }}
+        QToolButton#memKey {{ font-weight: 700; font-size: 10px; padding: 0px; border: 1px solid {c['accent']}; border-radius: 6px;
+                             background: {c['log_bg'] if name != 'light' else c['field']}; color: {c['text']}; }}
+        QToolButton#memKey[empty="true"] {{ border-color: {c['border']}; color: {c['muted']}; }}
+        QToolButton#memKey:hover {{ background: {c['button']}; color: white; }}
         QCheckBox#autoPlay {{ color: {c['text']}; font-weight: 700; spacing: 8px; padding: 4px 8px;
                              background: {c['log_bg'] if name != 'light' else c['field']};
                              border: 1px solid {c['border']}; border-radius: 6px; }}

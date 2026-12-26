@@ -15,6 +15,7 @@ DARK_COLORS = {
 
 class BandplanWidget(QtWidgets.QWidget):
     frequency_selected = QtCore.pyqtSignal(float)
+    listen_requested = QtCore.pyqtSignal(float)   # v0.28.0: MONITOR SDR on a band frequency
     dark = True
     view = "qo100"       # "qo100", "13cm" or "6cm" (band_views.VIEWS)
     board = "esp32c3"
@@ -104,17 +105,13 @@ class BandplanWidget(QtWidgets.QWidget):
             label = f"TX {self.frequency:.3f} MHz · {self.baud * 1.35 / 1e3:.0f} kHz"
         else:
             label = f"TX {self.frequency:.3f} MHz · " + T("outside this view")
-        narrow_block = v.get("narrow_only") and self.baud * 1.35 > NB_MAX_BANDWIDTH_HZ
         if v.get("dl_offset"):
             p.setPen(self.color("#526573"))
             p.drawText(QtCore.QRectF(0, 146, 20, 16), QtCore.Qt.AlignCenter, "DL")
-        if narrow_block and supported:
-            p.fillRect(QtCore.QRectF(20, 44, self.width() - 40, 96), QtGui.QColor(0, 0, 0, 110))
-            p.setPen(QtGui.QColor("#ffd21f"))
-            p.setFont(QtGui.QFont("Sans Serif", 10, QtGui.QFont.Bold))
-            p.drawText(QtCore.QRectF(20, 44, self.width() - 40, 96), QtCore.Qt.AlignCenter,
-                       T("Narrow signals only: DATV is not allowed in the NB transponder · click the RX spectrum to listen (SSB/CW)"))
-        if not supported:
+        # v0.27.0: no yellow 'narrow signals only' veil in the NB view any more (the DATV panels are hidden there)
+        if v.get("narrow_only"):
+            label = ""                                   # the DATV TX frequency means nothing in the NB view
+        if not supported and not v.get("narrow_only"):
             p.fillRect(QtCore.QRectF(20, 44, self.width() - 40, 96), QtGui.QColor(0, 0, 0, 120))
             p.setPen(QtGui.QColor("#ffd21f"))
             p.setFont(QtGui.QFont("Sans Serif", 11, QtGui.QFont.Bold))
@@ -198,8 +195,14 @@ class BandplanWidget(QtWidgets.QWidget):
         if event.button() == QtCore.Qt.LeftButton and self.view != "qo100":
             v = VIEWS[self.view]
             narrow_block = v.get("narrow_only") and self.baud * 1.35 > NB_MAX_BANDWIDTH_HZ
-            if 40 <= event.pos().y() <= 160 and board_supports(self.board, v["low"], v["high"]) and not narrow_block:
+            if 40 <= event.pos().y() <= 160 and board_supports(self.board, v["low"], v["high"]) and not narrow_block \
+                    and getattr(self, "datv_clicks", True):     # v0.30.0: only in the DATV modes
                 self.frequency_selected.emit(self.band_frequency(event.pos().x()))
+                event.accept()
+                return
+            if 40 <= event.pos().y() <= 160:          # v0.28.0: no DATV TX here: the MONITOR SDR listens there
+                fx = v["low"] + (event.pos().x() - 20) / max(1, self.width() - 40) * (v["high"] - v["low"])
+                self.listen_requested.emit(round(min(max(fx, v["low"]), v["high"]) + v.get("dl_offset", 0.0), 4))
                 event.accept()
                 return
         if event.button() == QtCore.Qt.LeftButton and self.view == "qo100":

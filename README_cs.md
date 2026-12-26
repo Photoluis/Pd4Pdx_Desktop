@@ -10,9 +10,10 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).
 - **Úzké pásmo**: SSTV RX/TX, SSDV přes RTTY, dekodér CW, CW TX (LMX2595, Pluto, HackRF), obrázky HSmodem, **přijímač SDR QO-100 NB** (SSB / CW).
 - **Družice**: přelety a Doppler 49 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel D, Combi-Track), **MONITOR SDR** sledující signál, program **SSTV AUTO**.
+- **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-Verze **0.26.0** · Úplná dokumentace je v [anglickém README](README.md).
+Verze **0.33.0** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 

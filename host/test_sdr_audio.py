@@ -109,5 +109,23 @@ class DemodTests(unittest.TestCase):
         self.assertEqual({k for k, *_ in sa.TX_PRESETS} >= {"qo100", "custom"}, True)
 
 
+class TapTests(unittest.TestCase):
+    def test_tap_gets_the_audio_too(self):
+        """v0.33.0: a second reader (CW decoder) gets the same audio as the player of the monitor."""
+        import time
+        a = sa.SdrAudio("sim", 10489.87, "USB")
+        try:
+            t = a.add_tap()
+            time.sleep(0.6)
+            mine, player = a.take_tap(t), a.take()
+            self.assertGreater(len(mine), sa.FS // 4)
+            self.assertEqual(len(mine), len(player))
+            a.remove_tap(t)
+            time.sleep(0.2)
+            self.assertEqual(len(a.take_tap(t)), 0)
+        finally:
+            a.close()
+
+
 if __name__ == "__main__":
     unittest.main()

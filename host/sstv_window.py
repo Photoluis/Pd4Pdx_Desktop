@@ -156,6 +156,12 @@ class RxTab(W.QWidget):
         self.listen = W.QCheckBox(T("Listen"))
         self.listen.setToolTip(T("Play the audio on the speakers while it is decoded (file: real time; SDR: live)"))
         self.listen.setChecked(str(win.setting("sstvrx_listen", "true")).lower() == "true")
+        self.rx_vol = W.QSlider(QtCore.Qt.Horizontal)        # speaker volume of the listening (SDR live and file)
+        self.rx_vol.setRange(0, 100)
+        self.rx_vol.setValue(int(win.setting("sstvrx_vol", 80)))
+        self.rx_vol.setFixedWidth(110)
+        self.rx_vol.setToolTip(T("Volume"))
+        self.rx_vol.valueChanged.connect(self.set_rx_volume)
         self.fast = W.QCheckBox(T("Full speed"))
         self.fast.setToolTip(T("Audio file without listening: decoded as fast as possible"))
         self.fast.setChecked(str(win.setting("sstvrx_fast", "false")).lower() == "true")
@@ -168,7 +174,7 @@ class RxTab(W.QWidget):
         self.start_button.toggled.connect(self.toggle)
         row.addWidget(W.QLabel(T("Source")))
         row.addWidget(self.source, 1)
-        for w in (self.listen, self.fast, self.auto_sync, self.start_button):
+        for w in (self.listen, W.QLabel("🔊"), self.rx_vol, self.fast, self.auto_sync, self.start_button):
             row.addWidget(w)
         lay.addLayout(row)
         self.sdr_row = W.QWidget()
@@ -188,7 +194,7 @@ class RxTab(W.QWidget):
         self.dial.setValue(float(win.setting("sstv_sdr_dial", 10489.87)))
         self.dial.setMinimumWidth(170)
         self.lo = W.QDoubleSpinBox()
-        self.lo.setDecimals(3)
+        self.lo.setDecimals(6)
         self.lo.setRange(0.0, 30000.0)
         self.lo.setSingleStep(1.0)
         self.lo.setSuffix(" MHz")
@@ -241,7 +247,12 @@ class RxTab(W.QWidget):
         self.scope = AudioScope("#32ff6e", "RX")
         self.rf = RfScope()
         self.rf.tune.connect(lambda mhz: self.dial.setValue(mhz))
+        # v0.29.0: with the main window, the RF spectrum is shown there and this space describes the source
+        import source_info
+        self.info = source_info.SourceInfo(win.store)
+        self.info.hide()
         right = W.QSplitter(QtCore.Qt.Vertical)
+        right.addWidget(self.info)
         right.addWidget(self.rf)
         right.addWidget(self.scope)
         right.setSizes([300, 400])
@@ -261,9 +272,34 @@ class RxTab(W.QWidget):
     # --- SDR ------------------------------------------------------------------------------------------------------
     def show_sdr(self):
         on = self.source.currentData() == "sdr"
+        host = getattr(self.win, "rf_host", None) is not None
         self.sdr_row.setVisible(on)
-        self.rf.setVisible(on)
+        self.rf.setVisible(on and not host)
+        self.info.setVisible(on and host)
         self.fast.setEnabled(not on)
+        self.update_info()
+
+    def update_info(self):
+        if self.info.isVisible() or getattr(self.win, "rf_host", None) is not None:
+            self.info.update_source(self.preset.currentData(), self.dial.value(), self.lo.value(),
+                                    self.dmode.currentData(), self.receiver.currentText())
+
+    def panel_text(self):
+        """Title of the RF spectrum in the main window."""
+        return f"SSTV RX · {self.receiver.currentText()} · {self.dial.value():.6f} MHz {self.dmode.currentData()}" + \
+            (f" · LO {self.lo.value():.6f}" if self.lo.value() > 0 else "")
+
+    def rf_view(self):
+        """The RF spectrum in use: the one in the main window (v0.29.0) or this window's own."""
+        host = getattr(self.win, "rf_host", None)
+        return host if host is not None else self.rf
+
+    def rf_setup(self, rate, dial, mode):
+        host = getattr(self.win, "rf_host", None)
+        if host is not None:
+            host.setup(rate, dial, mode, self.panel_text())
+        self.rf.setup(rate, dial, mode)
+        self.update_info()
 
     def sdr_name(self):
         lo = f" LO {self.lo.value():g}" if self.lo.value() > 0 else ""
@@ -275,8 +311,8 @@ class RxTab(W.QWidget):
         self.win.save_setting("sstv_sdr_dial", dial)
         self.win.save_setting("sstv_sdr_mode", mode)
         self.win.save_setting("sstv_sdr_lo", self.lo.value())
-        self.sdr = sdr_audio.SdrAudio(kind, dial, mode, self.win.store, lo_mhz=self.lo.value())
-        self.rf.setup(self.sdr.mid, dial, mode)
+        self.sdr = sdr_audio.SdrAudio(kind, dial, mode, self.win.store, lo_mhz=self.lo.value(), owner="SSTV")
+        self.rf_setup(self.sdr.mid, dial, mode)
         self.src_label = self.sdr_name()
 
     def close_sdr(self):
@@ -319,10 +355,11 @@ class RxTab(W.QWidget):
     def lo_changed(self, v):
         self.win.save_setting("sstv_sdr_lo", v)
         self.sync_preset()
+        self.update_info()
         if self.sdr is not None:                        # another LO = another hardware frequency: open again
             self.reopen_sdr()
             if self.sdr is not None:
-                self.rf.setup(self.sdr.mid, self.dial.value(), self.dmode.currentData())
+                self.rf_setup(self.sdr.mid, self.dial.value(), self.dmode.currentData())
 
     def reopen_sdr(self):
         self.close_sdr()
@@ -335,6 +372,7 @@ class RxTab(W.QWidget):
     def dial_changed(self, v):
         self.win.save_setting("sstv_sdr_dial", v)
         self.sync_preset()
+        self.update_info()
         if self.sdr is None:
             return
         if not self.sdr.set_dial(v):                     # outside the hardware window: open it again there
@@ -345,16 +383,17 @@ class RxTab(W.QWidget):
                 self.state.setText(f"SDR: {e}")
                 self.stop()
                 return
-        self.rf.setup(self.sdr.mid, v, self.dmode.currentData())
+        self.rf_setup(self.sdr.mid, v, self.dmode.currentData())
         self.src_label = self.sdr_name()
 
     def mode_changed(self):
         mode = self.dmode.currentData()
         self.win.save_setting("sstv_sdr_mode", mode)
         self.sync_preset()
+        self.update_info()
         if self.sdr is not None:
             self.sdr.set_mode(mode)
-            self.rf.setup(self.sdr.mid, self.dial.value(), mode)
+            self.rf_setup(self.sdr.mid, self.dial.value(), mode)
             self.src_label = self.sdr_name()
 
     # --- start / stop ---------------------------------------------------------------------------------------------
@@ -383,7 +422,7 @@ class RxTab(W.QWidget):
                 self.set_checked(False)
                 return
             if self.listen.isChecked():
-                self.live.start(volume=1.0)
+                self.live.start(volume=self.rx_vol.value() / 100)
             self.timer.start()
         elif path or src == "file":
             if not path:
@@ -403,6 +442,7 @@ class RxTab(W.QWidget):
             self.position.setRange(0, int(len(self.file_x) / FS))
             self.position.show()
             if self.listen.isChecked():
+                self.player.set_volume(self.rx_vol.value() / 100)
                 self.player.play(self.file_x, tap=self.feed)
             else:
                 self.timer.start()
@@ -463,6 +503,13 @@ class RxTab(W.QWidget):
             x = (np.frombuffer(data, np.uint8).astype(np.float32) - 128) / 128
         return sstv.resample(x[::max(1, f.channelCount())], f.sampleRate(), FS)
 
+    def set_rx_volume(self, v):
+        """Volume of the listening, at once (live SDR audio and file being played)."""
+        self.win.save_setting("sstvrx_vol", v)
+        if self.live.out is not None:
+            self.live.out.setVolume(v / 100)
+        self.player.set_volume(v / 100)
+
     def poll(self):
         if self.file_x is not None:
             fast = self.fast.isChecked()
@@ -474,7 +521,7 @@ class RxTab(W.QWidget):
                 return
             self.feed(x)
         elif self.sdr is not None:
-            self.rf.feed(self.sdr.rf())
+            self.rf_view().feed(self.sdr.rf())
             x = self.sdr.take()
             if len(x):
                 self.live.write(x)
@@ -529,7 +576,9 @@ class RxTab(W.QWidget):
                 self.picture.set_array(d.last_image)
                 path = self.archive(d)
                 info = d.last_info
+                late = info.get("placed") == "bottom"           # v0.29.0: joined late, the end of the picture
                 self.state.setText(f"{info['mode']} · {T(value)} · {info['lines']}/{info['height']} " + T("lines") +
+                                   (f" · {T('joined late: lines at the bottom')}" if late else "") +
                                    (f" · {T('saved')}" if path else ""))
                 self.win.sound("slot")
         if d.mode is not None:
@@ -538,7 +587,7 @@ class RxTab(W.QWidget):
             m = d.mode
             start = "VIS" if d.started_by == "VIS" else T("sync")
             self.state.setText(f"{m.name} ({start}) · {d.frames_done * m.lines_per_frame}/{m.height} "
-                               f"{T('lines')} · {T('clock')} {d.slant_ppm:+.0f} ppm")
+                               f"{T('lines')} · {T('clock')} {d.slant_ppm:+.0f} ppm · AFC {d.foff:+.0f} Hz")
 
     # --- archive --------------------------------------------------------------------------------------------------
     def archive(self, d):
@@ -808,9 +857,35 @@ class GalleryTab(W.QWidget):
         self.list.setMovement(W.QListView.Static)
         self.list.setWordWrap(True)
         self.list.setMinimumWidth(380)
+        # v0.29.0: many pictures marked at once (check box, or Ctrl / Shift click) for delete and export
+        self.list.setSelectionMode(W.QAbstractItemView.ExtendedSelection)
         self.list.currentItemChanged.connect(lambda it, _p: self.select(it))
         self.list.itemDoubleClicked.connect(lambda it: self.play())
-        lay.addWidget(self.list, 2)
+        self.list.itemChanged.connect(lambda _it: self.count_marked())
+        self.list.itemSelectionChanged.connect(self.count_marked)
+        left = W.QVBoxLayout()
+        left.addWidget(self.list, 1)
+        marks = W.QHBoxLayout()
+        all_b = W.QPushButton(T("Mark all"))
+        all_b.clicked.connect(lambda: self.mark_all(True))
+        none_b = W.QPushButton(T("Mark none"))
+        none_b.clicked.connect(lambda: self.mark_all(False))
+        self.marked_label = W.QLabel("")
+        self.export_button = W.QPushButton(T("Export…"))
+        self.export_button.setToolTip(T("Copy the marked pictures (or the selected ones) to a folder you choose, "
+                                        "as JPEG or PNG"))
+        self.export_button.clicked.connect(self.export)
+        self.delete_marked = W.QPushButton(T("Delete marked"))
+        self.delete_marked.setToolTip(T("Delete the marked pictures (or the selected ones) with their audio and "
+                                        "telemetry"))
+        self.delete_marked.clicked.connect(self.delete)
+        for w in (all_b, none_b, self.marked_label):
+            marks.addWidget(w)
+        marks.addStretch(1)
+        marks.addWidget(self.export_button)
+        marks.addWidget(self.delete_marked)
+        left.addLayout(marks)
+        lay.addLayout(left, 2)
         right = W.QVBoxLayout()
         self.picture = Picture(T("Choose a picture"))
         right.addWidget(self.picture, 3)
@@ -897,6 +972,8 @@ class GalleryTab(W.QWidget):
         label = info.get("mode", "") + "\n" + (info.get("utc", "")[5:16] if info.get("utc") else png.stem[:15])
         label = label.strip()
         it = W.QListWidgetItem(QtGui.QIcon(str(png)), label)
+        it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
+        it.setCheckState(QtCore.Qt.Unchecked)
         it.setData(QtCore.Qt.UserRole, info)
         it.setToolTip(png.name)
         for k in range(self.list.count()):                      # the same picture again: replace it
@@ -926,7 +1003,10 @@ class GalleryTab(W.QWidget):
                 (T("Source"), info.get("source", "")),
                 (T("Lines"), f"{info.get('lines', '?')}/{info.get('height', '?')} · {info.get('width', '?')} px · "
                              f"{T(info.get('end', ''))}" if info.get("lines") else ""),
+                (T("Joined late"), T("yes: no VIS, the lines received are the end of the picture")
+                 if info.get("placed") == "bottom" else ""),
                 (T("Sound card clock"), f"{info['clock_ppm']:+.0f} ppm" if "clock_ppm" in info else ""),
+                ("AFC", f"{info['tone_offset_hz']:+d} Hz" if "tone_offset_hz" in info else ""),
                 (T("S/N (sync pulses, 3 kHz)"), f"{info['snr_db']:.0f} dB" if info.get("snr_db") is not None else ""),
                 (T("Audio"), f"{Path(info['audio_path']).name} · {info.get('seconds', '?')} s" if info["audio_path"]
                  else T("not recorded")),
@@ -962,23 +1042,143 @@ class GalleryTab(W.QWidget):
         self.clock.stop()
         self.time.setText("")
 
+    # --- marked pictures (v0.29.0) -----------------------------------------------------------------------------------
+    def items(self):
+        return [self.list.item(k) for k in range(self.list.count())]
+
+    def marked(self):
+        """The checked pictures; without any, the selected ones (Ctrl / Shift click); else the current one."""
+        out = [it for it in self.items() if it.checkState() == QtCore.Qt.Checked]
+        if not out:
+            out = self.list.selectedItems()
+        if not out and self.list.currentItem() is not None:
+            out = [self.list.currentItem()]
+        return out
+
+    def mark_all(self, on):
+        self.list.blockSignals(True)
+        for it in self.items():
+            it.setCheckState(QtCore.Qt.Checked if on else QtCore.Qt.Unchecked)
+        self.list.blockSignals(False)
+        self.count_marked()
+
+    def count_marked(self):
+        n = sum(1 for it in self.items() if it.checkState() == QtCore.Qt.Checked)
+        sel = len(self.list.selectedItems())
+        self.marked_label.setText(T("{n} marked").format(n=n) if n else
+                                  (T("{n} selected").format(n=sel) if sel > 1 else ""))
+
     def delete(self):
-        it = self.list.currentItem()
-        if it is None:
+        items = self.marked()
+        if not items:
             return
-        info = it.data(QtCore.Qt.UserRole)
-        png = Path(info["image_path"])
-        if W.QMessageBox.question(self, T("Delete"), T("Delete this picture, its audio and its telemetry?") +
-                                  f"\n{png.name}") != W.QMessageBox.Yes:
+        infos = [it.data(QtCore.Qt.UserRole) for it in items]
+        if len(items) == 1:
+            ask = T("Delete this picture, its audio and its telemetry?") + f"\n{Path(infos[0]['image_path']).name}"
+        else:
+            ask = T("Delete {n} pictures, with their audio and telemetry?").format(n=len(items))
+        if W.QMessageBox.question(self, T("Delete"), ask) != W.QMessageBox.Yes:
             return
         self.stop()
-        for p in (png, png.with_suffix(".json"), Path(info["audio_path"]) if info["audio_path"] else None):
-            try:
-                if p is not None and p.exists():
-                    p.unlink()
-            except OSError:
-                pass
-        self.list.takeItem(self.list.row(it))
+        for it, info in zip(items, infos):
+            png = Path(info["image_path"])
+            for p in (png, png.with_suffix(".json"), Path(info["audio_path"]) if info["audio_path"] else None):
+                try:
+                    if p is not None and p.exists():
+                        p.unlink()
+                except OSError:
+                    pass
+            self.list.takeItem(self.list.row(it))
+        self.count_marked()
+
+    def export(self):
+        items = self.marked()
+        if not items:
+            return
+        dlg = ExportDialog(self, len(items), str(self.win.setting("sstv_export_dir", "") or self.win.folder()),
+                           str(self.win.setting("sstv_export_fmt", "JPEG")))
+        if dlg.exec_() != W.QDialog.Accepted:
+            return
+        folder, fmt, with_audio = Path(dlg.folder.text()), dlg.fmt.currentText(), dlg.audio.isChecked()
+        self.win.save_setting("sstv_export_dir", str(folder))
+        self.win.save_setting("sstv_export_fmt", fmt)
+        try:
+            names = export_pictures([it.data(QtCore.Qt.UserRole) for it in items], folder, fmt, with_audio)
+        except OSError as e:
+            W.QMessageBox.warning(self, T("Export…"), str(e))
+            return
+        box = W.QMessageBox(self)
+        box.setWindowTitle(T("Export…"))
+        box.setText(T("{n} pictures exported to").format(n=len(names)) + f"\n{folder}")
+        open_b = box.addButton(T("Open folder"), W.QMessageBox.AcceptRole)
+        box.addButton(W.QMessageBox.Close)
+        box.exec_()
+        if box.clickedButton() is open_b:
+            open_external(folder)
+
+
+def export_pictures(infos, folder, fmt="JPEG", with_audio=False, quality=92):
+    """Copies the pictures to folder as JPEG or PNG (name = archive name); with_audio also the WAV and the JSON.
+    Returns the names written. An existing file is never overwritten (_2, _3 ...)."""
+    import shutil
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    ext = ".jpg" if fmt.upper().startswith("J") else ".png"
+    out = []
+    for info in infos:
+        src = Path(info["image_path"])
+        base, k = folder / src.stem, 2
+        while base.with_suffix(ext).exists():
+            base, k = folder / f"{src.stem}_{k}", k + 1
+        img = QtGui.QImage(str(src))
+        if img.isNull():
+            continue
+        if ext == ".jpg":
+            ok = img.convertToFormat(QtGui.QImage.Format_RGB888).save(str(base.with_suffix(ext)), "JPG", quality)
+        else:
+            ok = img.save(str(base.with_suffix(ext)), "PNG")
+        if not ok:
+            raise OSError(T("cannot write") + f" {base.with_suffix(ext)}")
+        out.append(base.with_suffix(ext).name)
+        if with_audio:
+            for extra in ([info["audio_path"]] if info.get("audio_path") else []) + [str(src.with_suffix(".json"))]:
+                p = Path(extra)
+                if p.exists():
+                    shutil.copy2(p, base.with_suffix(p.suffix))
+    return out
+
+
+class ExportDialog(W.QDialog):
+    """Folder (remembered), JPEG / PNG, also audio + telemetry."""
+
+    def __init__(self, parent, n, folder, fmt):
+        super().__init__(parent)
+        self.setWindowTitle(T("Export…"))
+        lay = W.QFormLayout(self)
+        lay.addRow(W.QLabel(T("{n} pictures").format(n=n)))
+        row = W.QHBoxLayout()
+        self.folder = W.QLineEdit(folder)
+        self.folder.setMinimumWidth(380)
+        pick = W.QPushButton(T("Choose…"))
+        pick.clicked.connect(self.choose)
+        row.addWidget(self.folder, 1)
+        row.addWidget(pick)
+        lay.addRow(T("Folder"), row)
+        self.fmt = W.QComboBox()
+        self.fmt.addItems(["JPEG", "PNG"])
+        self.fmt.setCurrentIndex(max(0, self.fmt.findText(fmt)))
+        lay.addRow(T("Format"), self.fmt)
+        self.audio = W.QCheckBox(T("Also the audio (WAV) and the telemetry (JSON)"))
+        lay.addRow("", self.audio)
+        keys = W.QDialogButtonBox(W.QDialogButtonBox.Ok | W.QDialogButtonBox.Cancel)
+        keys.accepted.connect(self.accept)
+        keys.rejected.connect(self.reject)
+        lay.addRow(keys)
+
+    def choose(self):
+        d = W.QFileDialog.getExistingDirectory(self, T("Folder"), self.folder.text(), W.QFileDialog.DontUseNativeDialog)
+        if d:
+            self.folder.setText(d)
 
 
 # ======================================================================================================== TX ======
@@ -1402,6 +1602,8 @@ class TxTab(W.QWidget):
                 return
             uri = "file:" + path
         tones = sdr_tx.ToneIq(track, FS, lsb=self.side.currentText() == "LSB")
+        if out in ("pluto", "hackrf") and getattr(w, "takeover", None) is not None:
+            w.takeover("SSTV TX", out)                  # v0.29.0: the main window stops receiving first
         if out == "hackrf":
             import hackrf
             self.sender = hackrf.HackrfSender(tones, self.up.value(), self.att.value(),
@@ -1497,6 +1699,8 @@ class SstvWindow(W.QWidget):
         self.setWindowTitle("Pd4Pdx Desktop · SSTV")
         self.store = store
         self.sounds = sounds
+        self.rf_host = None             # v0.29.0: ModulePanel of the main window (RF spectrum shown there)
+        self.takeover = None            # v0.29.0: main window callback (owner, kind) before an SDR TX
         lay = W.QVBoxLayout(self)
         self.tabs = W.QTabWidget()
         self.rx = RxTab(self)

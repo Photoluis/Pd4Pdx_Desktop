@@ -263,22 +263,61 @@ def open_receiver(kind, dial_mhz, store=None, lo_mhz=None):
     raise ValueError(f"unknown receiver {kind}")
 
 
+# v0.26.2: receivers open now, for the main window (one tuner: its spectrum must stop sweeping the same device,
+# otherwise the sweep retunes it under the SDR = spectrum and audio in pieces) and for its tuning markers.
+OPEN_HOOKS = []                         # callables(kind) run before a receiver is opened (GUI thread)
+_ACTIVE = []
+_ACTIVE_LOCK = threading.Lock()
+WIDE_NFFT = 8192
+WIDE_EVERY_S = 0.25
+
+
+def active():
+    """SdrAudio receivers running now."""
+    with _ACTIVE_LOCK:
+        return [a for a in _ACTIVE if a.running]
+
+
+def holds(kind):
+    """An SDR receiver (Satellites, SSTV, HSmodem) uses this device now."""
+    return any(a.kind == kind for a in active())
+
+
 class SdrAudio(threading.Thread):
     """Receiver + demodulator in a thread. take() -> new audio (FS), rf() -> recent channel IQ at `mid` rate."""
     BLOCK_S = 0.05
 
-    def __init__(self, kind, dial_mhz, mode="USB", store=None, band=(300.0, 3000.0), lo_mhz=None):
+    def __init__(self, kind, dial_mhz, mode="USB", store=None, band=(300.0, 3000.0), lo_mhz=None, owner=""):
         super().__init__(daemon=True)
         self.kind, self.store = kind, store
+        self.owner, self.mode, self.band = owner, mode, band
+        self.view_half_hz = 15e3                      # half span shown by the window (RfScope 30 kHz)
+        self.follow_half_hz = None                    # MONITOR SDR: window where the signal is followed
+        self.wide, self.wide_t = None, 0.0            # (hw centre MHz, span Hz, dB) of the whole hardware band
+        for hook in list(OPEN_HOOKS):
+            try:
+                hook(kind, owner)                     # v0.29.0: the owner too (a module takes the main RX over)
+            except TypeError:
+                try:
+                    hook(kind)
+                except Exception:
+                    pass
+            except Exception:
+                pass
         self.src, self.hw_centre = open_receiver(kind, dial_mhz, store, lo_mhz)
+        self.lo_mhz = (float(store.value("lnb_lo", 9750.0)) if store is not None else 9750.0) if lo_mhz is None \
+            else float(lo_mhz)                        # v0.28.3: the LO really used (the NB alignment needs it)
         self.demod = Demod(self.src.rate, mode, band)
         self.mid = self.demod.mid
         self.dial = dial_mhz
         self.set_dial(dial_mhz)
         self.lock = threading.Lock()
         self.chunks, self.rf_chunks = [], []
+        self.taps = []                                # v0.33.0: other readers of the audio (CW decoder)
         self.error = ""
         self.running = True
+        with _ACTIVE_LOCK:
+            _ACTIVE.append(self)
         self.start()
 
     def window_mhz(self):
@@ -296,7 +335,22 @@ class SdrAudio(threading.Thread):
         return True
 
     def set_mode(self, mode):
+        self.mode = mode
         self.demod.set_mode(mode)
+
+    def wide_spectrum(self, x):
+        """Spectrum of the whole hardware band (the flat 80 %), for the main window."""
+        now = time.time()
+        if now - self.wide_t < WIDE_EVERY_S or len(x) < WIDE_NFFT:
+            return
+        self.wide_t = now
+        n = len(x) // WIDE_NFFT
+        seg = np.asarray(x[:n * WIDE_NFFT]).reshape(n, WIDE_NFFT) * np.hanning(WIDE_NFFT).astype(np.float32)
+        p = np.fft.fftshift((np.abs(np.fft.fft(seg, axis=1)) ** 2).mean(axis=0)) + 1e-12
+        keep = int(WIDE_NFFT * 0.4)
+        c = WIDE_NFFT // 2
+        db = 10 * np.log10(p[c - keep:c + keep])
+        self.wide = (self.hw_centre, self.src.rate * 0.8, db.astype(np.float32))
 
     def run(self):
         n = int(self.src.rate * self.BLOCK_S)
@@ -307,6 +361,8 @@ class SdrAudio(threading.Thread):
                 if self.running:
                     self.error = f"{type(e).__name__}: {e}"
                 break
+            if self.kind != "sdrplay":                 # (SDRplay: the main spectrum is the shared stream itself)
+                self.wide_spectrum(x)
             y = self.demod.baseband(x)
             a = self.demod.audio(y)
             with self.lock:
@@ -316,7 +372,30 @@ class SdrAudio(threading.Thread):
                     self.chunks = self.chunks[-200:]
                 if len(self.rf_chunks) > 8:
                     self.rf_chunks = self.rf_chunks[-8:]
+                for t in self.taps:
+                    t.append(a)
+                    if len(t) > 200:
+                        del t[:-200]
         self.running = False
+
+    def add_tap(self):
+        """v0.33.0: a second reader of the audio (the CW decoder): a list filled by the thread, read with
+        take_tap(). The player of the monitor keeps take()."""
+        t = []
+        with self.lock:
+            self.taps.append(t)
+        return t
+
+    def take_tap(self, t):
+        with self.lock:
+            c = t[:]
+            del t[:]
+        return np.concatenate(c) if c else np.zeros(0, np.float32)
+
+    def remove_tap(self, t):
+        with self.lock:
+            if t in self.taps:
+                self.taps.remove(t)
 
     def take(self):
         with self.lock:
@@ -330,6 +409,9 @@ class SdrAudio(threading.Thread):
 
     def close(self):
         self.running = False
+        with _ACTIVE_LOCK:
+            if self in _ACTIVE:
+                _ACTIVE.remove(self)
         try:
             self.src.close()
         except Exception:

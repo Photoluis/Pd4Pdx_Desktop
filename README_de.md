@@ -10,9 +10,10 @@ Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**)
 - **DATV RX** DVB-S2 mit **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** oder **HackRF One** (QO-100-WB-Spektrum, Klick zum Abstimmen).
 - **Schmalband**: SSTV RX/TX, SSDV über RTTY, CW-Dekoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-Bilder, **QO-100-NB-SDR-Empfänger** (SSB / CW).
 - **Satelliten**: Überflüge und Doppler von 49 Satelliten, ihre Sender (SatNOGS DB), **Rotor** (Prosistel D, Combi-Track), **MONITOR SDR** mit Signalverfolgung, Programm **SSTV AUTO**.
+- **Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.
 - Oberfläche in **12 Sprachen** (Einstellungen → Sprache).
 
-Version **0.26.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
+Version **0.33.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
 
 ## Satelliten
 

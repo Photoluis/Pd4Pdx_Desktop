@@ -63,16 +63,79 @@ class Rotor:
 
 
 class ProsistelWifi(Rotor):
-    def __init__(self, address, http=None, timeout=2.5):
+    PERIOD_S = 2.0
+
+    def __init__(self, address, http=None, timeout=2.5, background=False):
         super().__init__()
         a = (address or "prosistel.local").strip()
         self.base = a if a.startswith("http") else "http://" + a
         self.timeout = timeout
         self.http = http or self._http
+        # v0.27.0: background=True (the GUI) = all the HTTP in a thread of its own; read()/goto()/stop() never wait.
+        # Before, the 1 s tick of the satellite window read the status in the GUI thread: 80-100 ms every 2 s and
+        # ~2.8 s for each new resolution of 'prosistel.local' (mDNS) = the whole program frozen for ~3 s.
+        self.background = background
+        self.ip_base = None                      # base URL with the address resolved once (mDNS is slow)
+        self.cmds = []
+        self.wake = threading.Event()
+        self.running = background
+        self.thread = None
+        if background:
+            self.thread = threading.Thread(target=self.loop, daemon=True)
+            self.thread.start()
+
+    def _resolved(self):
+        """self.base with the host name replaced by its address, resolved once (again after a failure)."""
+        if self.ip_base:
+            return self.ip_base
+        import socket
+        u = urllib.parse.urlsplit(self.base)
+        try:
+            host = u.hostname or ""
+            socket.inet_aton(host)
+            self.ip_base = self.base                         # already an address
+        except OSError:
+            try:
+                ip = socket.getaddrinfo(u.hostname, u.port or 80, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+                self.ip_base = u._replace(netloc=ip + (":%d" % u.port if u.port else "")).geturl()
+            except (OSError, IndexError, UnicodeError):
+                return self.base
+        return self.ip_base
+
+    def loop(self):
+        next_read = 0.0
+        while self.running:
+            cmd = None
+            with self.lock:
+                if self.cmds:
+                    cmd = self.cmds.pop(0)
+            if cmd is not None:
+                ok = cmd[0](*cmd[1:])
+                if not ok and self.ip_base and self.ip_base != self.base:
+                    self.ip_base = None                       # address changed? resolve again next time
+                next_read = 0.0
+                continue
+            if time.time() >= next_read:
+                if not self._read_now() and self.ip_base and self.ip_base != self.base:
+                    self.ip_base = None
+                next_read = time.time() + self.PERIOD_S
+            self.wake.wait(max(0.05, next_read - time.time()))
+            self.wake.clear()
+
+    def _queue(self, *cmd):
+        with self.lock:
+            if cmd[0] == self._goto_now:                     # only the newest GOTO counts
+                self.cmds = [c for c in self.cmds if c[0] != self._goto_now]
+            self.cmds.append(cmd)
+        self.wake.set()
+
+    def close(self):
+        self.running = False
+        self.wake.set()
 
     def _http(self, path, data=None):
         body = urllib.parse.urlencode(data).encode() if data is not None else None
-        req = urllib.request.Request(self.base + path, data=body, headers={"Accept": "text/plain"})
+        req = urllib.request.Request(self._resolved() + path, data=body, headers={"Accept": "text/plain"})
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return r.status, r.read().decode("utf-8", "replace")
@@ -82,6 +145,11 @@ class ProsistelWifi(Rotor):
             return 0, str(getattr(e, "reason", e))
 
     def read(self):
+        if self.background:
+            return self.online                       # kept fresh by the thread
+        return self._read_now()
+
+    def _read_now(self):
         code, text = self.http("/api/status")
         if code != 200:
             self.online, self.error = False, ("HTTP %d" % code) if code else "no network"
@@ -97,6 +165,12 @@ class ProsistelWifi(Rotor):
         return True
 
     def goto(self, az, el=None):
+        if self.background:
+            self._queue(self._goto_now, az)
+            return True
+        return self._goto_now(az)
+
+    def _goto_now(self, az):
         a = int(round(az)) % 360
         code, _t = self.http("/goto", {"az": a})
         if code in (404, 405):                    # firmware 1.1: GET only
@@ -106,6 +180,14 @@ class ProsistelWifi(Rotor):
         return code == 200
 
     def stop(self):
+        if self.background:
+            with self.lock:
+                self.cmds = []                       # STOP wins over queued GOTOs
+            self._queue(self._stop_now)
+            return True
+        return self._stop_now()
+
+    def _stop_now(self):
         code, _t = self.http("/stop", {})
         return code == 200
 
@@ -197,9 +279,9 @@ class SerialRotor(Rotor):
             pass
 
 
-def open_rotor(kind, address="", port="", port_factory=None, http=None):
+def open_rotor(kind, address="", port="", port_factory=None, http=None, background=False):
     if kind == "prosistel_wifi":
-        return ProsistelWifi(address, http=http)
+        return ProsistelWifi(address, http=http, background=background)
     if kind == "prosistel_usb":
         return SerialRotor(port, False, port_factory)
     if kind == "combitrack":

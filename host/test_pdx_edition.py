@@ -201,7 +201,8 @@ class BandTests(unittest.TestCase):
         self.assertEqual(view_for_frequency(2375.0, "qo100"), "13cm")
         self.assertEqual(view_for_frequency(2400.25, "qo100nb"), "qo100nb")
         self.assertEqual(view_for_frequency(2403.75, "6cm"), "13cm")
-        self.assertIsNone(view_for_frequency(3400.0, "13cm"))
+        self.assertIsNone(view_for_frequency(3500.0, "13cm"))
+        self.assertEqual(view_for_frequency(3400.0, "13cm"), "9cm")      # v0.28.0: 9 cm band
         self.assertEqual(VIEW_BEACON, {"13cm": 2375.0, "6cm": 5750.0})
 
     def test_qo100_nb_narrow_only(self):

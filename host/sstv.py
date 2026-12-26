@@ -297,6 +297,12 @@ class SstvDecoder:
     SYNC_EVERY_S = 1.0               # how often the start without VIS is tried
     SYNC_MIN = 8                     # syncs in a row at the period of one mode to start without VIS
     LOST_FRAMES = 12                 # frames in a row without a sync -> picture ended
+    SYNC_BACK_S = 10.0               # start without VIS: syncs searched this far back (< KEEP_S)
+    # AFC: a transmission heard off frequency (24/12, QO-100 NB: -257..+112 Hz) moves every tone: VIS leader and
+    # syncs are searched up to MAX_OFFSET away and all the frequencies of the picture are read minus foff
+    MAX_OFFSET = 350.0
+    NOISE_SNR_DB = 1.0               # a picture started from the syncs whose syncs are weaker than this is noise
+    NOISE_PPM = 1500.0               # ... or whose clock is further off than this (real cards: a few hundred ppm)
 
     def __init__(self, fs=FS):
         self.fs = fs
@@ -321,6 +327,8 @@ class SstvDecoder:
         self.auto_sync = True             # start a picture already in progress (no VIS) from its sync pulses
         self.started_by = ""
         self.after_pic = 0                # end of the last picture: its syncs never start a new one
+        self.foff = 0.0                   # AFC: tone offset of the picture (Hz), taken off every measured frequency
+        self.sync_freq = []               # raw frequency of the last sync pulses (drift of the offset)
 
     # track helpers (absolute sample indexes)
     @property
@@ -333,7 +341,7 @@ class SstvDecoder:
         a = np.clip(starts - self.base, 0, len(self.c) - 1)
         b = np.clip(a + length, 0, len(self.c) - 1)
         z = self.interp(self.c, b) - self.interp(self.c, a)
-        return Discriminator.CENTER + np.angle(z) * self.fs / (2 * np.pi * Discriminator.LAG)
+        return Discriminator.CENTER + np.angle(z) * self.fs / (2 * np.pi * Discriminator.LAG) - self.foff
 
     NOISE_BW = 2200.0                # equivalent noise bandwidth of the 1100 Hz complex low-pass
 
@@ -415,14 +423,19 @@ class SstvDecoder:
             return []
         s = np.arange(lo, hi, ms(1))                        # candidate start of the start bit
         self.vis_next = hi
-        lead = self.means(s - ms(280), ms(260))
-        ok = np.abs(lead - 1900) < 60
-        start = self.means(s + ms(3), ms(24))
-        ok &= np.abs(start - 1200) < 80
-        stop = self.means(s + ms(273), ms(24))
-        ok &= np.abs(stop - 1200) < 80
-        bits = np.stack([self.means(s + ms(33 + 30 * i), ms(24)) for i in range(8)])
-        ok &= np.all((bits > 1020) & (bits < 1380), axis=0)
+        f0, self.foff = self.foff, 0.0                      # raw frequencies: the offset comes from the leader
+        try:
+            lead = self.means(s - ms(280), ms(260))
+            off = lead - 1900                               # AFC: the 1900 Hz leader gives the offset
+            ok = (np.abs(off) < self.MAX_OFFSET) & (self.coherence(s - ms(280), ms(260)) > 0.3)
+            start = self.means(s + ms(3), ms(24)) - off
+            ok &= np.abs(start - 1200) < 80
+            stop = self.means(s + ms(273), ms(24)) - off
+            ok &= np.abs(stop - 1200) < 80
+            bits = np.stack([self.means(s + ms(33 + 30 * i), ms(24)) for i in range(8)]) - off
+            ok &= np.all((bits > 1020) & (bits < 1380), axis=0)
+        finally:
+            self.foff = f0
         for i in np.nonzero(ok)[0]:
             b = (bits[:, i] < 1200).astype(int)
             if b[:7].sum() % 2 != b[7]:
@@ -431,6 +444,7 @@ class SstvDecoder:
             mode = BY_VIS.get(code)
             if mode is None:
                 continue
+            self.foff = float(off[i])
             s0 = self.refine_vis(float(s[i]), b)
             self.begin(mode, s0 + ms(300))
             self.started_by = "VIS"
@@ -467,11 +481,52 @@ class SstvDecoder:
         return t[first]
 
     def search_sync(self):
-        """A picture already in progress: syncs at the frame period of one mode, SYNC_MIN or more in a row."""
+        """A picture already in progress: syncs at the frame period of one mode, SYNC_MIN or more in a row. The sync
+        is the lowest tone of SSTV: its offset is guessed from the lowest frequencies of the last 5 s (AFC) and a few
+        thresholds around it are tried."""
         ms = self.ms
-        starts = self.sync_starts(max(self.after_pic, self.end - ms(5000)))
-        if len(starts) < self.SYNC_MIN:
+        # v0.28.5: 10 s back (it was 5 s: 8 syncs of PD 180 / PD 240 take 5.3 / 7 s, they never started)
+        lo = max(self.after_pic, self.end - ms(self.SYNC_BACK_S * 1000), self.base)
+        t = np.arange(lo, self.end - ms(5), ms(1))
+        if len(t) < 10:
             return []
+        self.foff = 0.0
+        low = float(np.percentile(self.means(t, ms(4)), 1.5))
+        guess = float(np.clip(round((low - 1200) / 25) * 25, -self.MAX_OFFSET, self.MAX_OFFSET))
+        best = None
+        for trial in sorted({0.0, guess - 50, guess, guess + 50}, key=lambda v: abs(v - guess)):
+            if abs(trial) > self.MAX_OFFSET:
+                continue
+            self.foff = trial
+            found = self.search_sync_at(lo)
+            if found is not None and (best is None or found[0] > best[0]):
+                best = found + (trial,)
+        self.foff = 0.0
+        if best is None:
+            return []
+        n_hit, m, s0, hits, trial = best
+        q = [self.tone_snr(h + ms(1), ms(3)) for h in hits]  # the noise also has a comb of "syncs" now and then
+        q = [v for v in q if v is not None]
+        if not q or float(np.median(q)) < self.NOISE_SNR_DB:
+            return []
+        f = self.means(np.asarray(hits) + ms(1), ms(3))     # raw: foff is 0 here
+        self.foff = float(np.median(f) - 1200) if len(f) else trial
+        off, L = m.sync()
+        if m.color == "R36":                                   # which half: separator 1500 = first, 2300 = second
+            sep = self.means([s0 + ms(100.5)], ms(3.5))[0]
+            if sep > 1900:
+                s0 -= ms(150)
+        self.begin(m, s0 - ms(off) - ms(sum(t[2] for t in m.pre)))
+        self.started_by = "sync"
+        self.pic_start = self.t0
+        return [("sync", m.name)]
+
+    def search_sync_at(self, lo):
+        """(n_hit, mode, first sync, syncs on the comb) with the current foff, or None."""
+        ms = self.ms
+        starts = self.sync_starts(lo)
+        if len(starts) < self.SYNC_MIN:
+            return None
         best = None
         for m in MODES:
             P = ms(m.frame_ms / 2 if m.color == "R36" else m.frame_ms)      # Robot 36: a sync every half frame
@@ -484,20 +539,9 @@ class SstvDecoder:
                 n_exp = int((self.end - ms(5) - s0) // P) + 1
                 n_hit = len(set(j[hit].astype(int)))
                 if n_hit >= self.SYNC_MIN and n_hit >= .6 * n_exp and (best is None or n_hit > best[0]):
-                    best = (n_hit, m, float(s0))
+                    best = (n_hit, m, float(s0), starts[hit])
                     break
-        if best is None:
-            return []
-        n_hit, m, s0 = best
-        off, L = m.sync()
-        if m.color == "R36":                                   # which half: separator 1500 = first, 2300 = second
-            sep = self.means([s0 + ms(100.5)], ms(3.5))[0]
-            if sep > 1900:
-                s0 -= ms(150)
-        self.begin(m, s0 - ms(off) - ms(sum(t[2] for t in m.pre)))
-        self.started_by = "sync"
-        self.pic_start = self.t0
-        return [("sync", m.name)]
+        return best
 
     # --- picture --------------------------------------------------------------------------------------------------
     def begin(self, mode, t_img):
@@ -509,9 +553,21 @@ class SstvDecoder:
         self.t0 = t_img + self.ms(sum(s[2] for s in mode.pre))
         self.syncs = {}
         self.sync_snr = []
+        self.sync_freq = []
         self.missing = 0
         self.slant_ppm = 0.0
         self.trim(int(t_img - self.fs) - self.base)          # drop the track before the picture (1 s margin)
+
+    SYNC_GATE_DB = 8.0               # a sync weaker than the median of the picture minus this is noise ...
+    SYNC_GATE_MIN_DB = -1.0          # ... and never weaker than this (pure noise: median -3.5, 90 % under -0.4 dB)
+
+    def sync_gate(self):
+        """v0.28.5: the noise heard after the end of a transmission finds a 'sync' in ~90 % of the frames (26/12):
+        the picture never ended (LOST_FRAMES) and noise lines were added at its bottom. Once the picture has 8
+        syncs, a sync counts only if it is not much weaker than the picture's own syncs."""
+        if len(self.sync_snr) < 8:
+            return -99.0
+        return max(self.SYNC_GATE_MIN_DB, float(np.median(self.sync_snr)) - self.SYNC_GATE_DB)
 
     def find_sync(self, k):
         off, L = self.mode.sync()
@@ -565,12 +621,20 @@ class SstvDecoder:
             if self.end < self.t0 + (k + 1) * self.T + self.ms(20):
                 break
             s = self.find_sync(k)
+            q = None
             if s is not None:
-                self.syncs[k] = s
                 at, L = self.sync_at                            # S/N on the middle of the pulse (no edges)
                 q = self.tone_snr(at + L * .2, L * .6)
-                if q is not None:
-                    self.sync_snr.append(q)
+                gate = self.sync_gate()
+                if q is not None and q < gate:                  # v0.28.5: a "sync" of the noise after the end
+                    s = None
+                else:
+                    if q is not None:
+                        self.sync_snr.append(q)
+                    if q is not None and q >= 3.0:        # AFC only from real pulses (noise "syncs" pull it away)
+                        self.sync_freq = (self.sync_freq + [self.means([at + L * .2], L * .6)[0] + self.foff])[-24:]
+            if s is not None:
+                self.syncs[k] = s
                 self.missing = 0
             else:
                 self.missing += 1
@@ -578,11 +642,19 @@ class SstvDecoder:
             self.frames_done += 1
             events.append(("frame", k))
             if self.frames_done % 8 == 0:
-                T_old = self.T
+                T_old, f_old = self.T, self.foff
                 self.refit()
-                if abs(self.T - T_old) > 0.05:                # timing corrected: draw the frames again
+                if len(self.sync_freq) >= 8:                  # AFC: the offset follows a slow drift (LNB)
+                    f = float(np.median(self.sync_freq)) - 1200
+                    if abs(f - self.foff) > 10 and abs(f) < self.MAX_OFFSET:
+                        self.foff = f
+                if abs(self.T - T_old) > 0.05 or self.foff != f_old:   # timing or tones corrected: draw again
                     for j in range(self.frames_done):
                         self.render(j)
+            if self.started_by == "sync" and self.frames_done == self.MIN_SYNC_FRAMES:
+                q = self.snr_db()
+                if q is None or q < self.NOISE_SNR_DB or abs(self.slant_ppm) > self.NOISE_PPM:
+                    return events + self.drop("noise")
             if self.missing >= self.LOST_FRAMES:
                 return events + self.finish("signal lost")
         if self.frames_done >= mode.frames:
@@ -591,26 +663,49 @@ class SstvDecoder:
 
     MIN_SYNC_FRAMES = 20             # a picture started from the syncs and shorter than this is not kept
 
+    def drop(self, reason):
+        """A start from the syncs that is not a picture: nothing kept, the search goes on after it."""
+        self.mode = None
+        self.vis_next = max(self.vis_next, self.base)
+        self.after_pic = int(self.t0 + self.frames_done * self.T)
+        self.foff = 0.0
+        return [("abort", reason)]
+
     def finish(self, reason):
         if self.started_by == "sync" and self.frames_done < self.MIN_SYNC_FRAMES:
-            self.mode = None
-            self.vis_next = max(self.vis_next, self.base)
-            self.after_pic = int(self.t0 + self.frames_done * self.T)
-            return [("abort", "too short")]
+            return self.drop("too short")
         self.refit()
         for j in range(self.frames_done):
             self.render(j)
+        # v0.28.5 (26/12, pictures "in pieces"): the frames after the last sync are the noise heard after the end of
+        # the transmission (LOST_FRAMES of them): they are blanked and not counted
+        n = self.mode.lines_per_frame
+        valid = (max(self.syncs) + 1) if self.syncs else self.frames_done
+        valid = min(valid, self.frames_done)
+        if reason != "complete" and valid < self.frames_done:
+            self.image[valid * n:] = 0
+        else:
+            valid = self.frames_done
+        # a picture joined late (started from its syncs, no VIS) whose transmission then ENDED: what was received
+        # is the end of the picture, so it goes to the bottom (before, it was always drawn from the top line)
+        placed = "top"
+        if self.started_by == "sync" and reason == "signal lost" and valid < self.mode.frames:
+            rows = valid * n
+            self.image[-rows:] = self.image[:rows].copy()
+            self.image[:-rows] = 0
+            placed = "bottom"
         self.last_image, self.last_mode = self.image.copy(), self.mode
         # for the archive: input samples of the transmission, how it started, clock error, lines
         self.last_span = (int(self.pic_start), int(self.t0 + self.frames_done * self.T))
         self.last_info = {"mode": self.mode.name, "vis": self.mode.vis, "start": self.started_by,
-                          "lines": min(self.mode.height, self.frames_done * self.mode.lines_per_frame),
+                          "lines": min(self.mode.height, valid * n), "placed": placed,
                           "height": self.mode.height, "width": self.mode.width, "end": reason,
-                          "clock_ppm": round(self.slant_ppm, 1),
+                          "clock_ppm": round(self.slant_ppm, 1), "tone_offset_hz": round(self.foff),
                           "syncs_found": len(self.syncs), "frames": self.frames_done,
                           "snr_db": round(self.snr_db(), 1) if self.snr_db() is not None else None}
         self.mode = None
         self.vis_next = self.after_pic = int(self.t0 + self.frames_done * self.T)
+        self.foff = 0.0
         return [("done", reason)]
 
     def flush(self):

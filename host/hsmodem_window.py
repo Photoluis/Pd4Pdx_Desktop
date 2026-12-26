@@ -141,7 +141,7 @@ class HsModemWindow(W.QWidget):
         self.save("hs_out", self.out.currentData() or "")
         self.save("hs_vol", self.vol.value())
         try:
-            self.sdr = sdr_audio.SdrAudio(kind, dial, "USB", self.store, band=BAND)
+            self.sdr = sdr_audio.SdrAudio(kind, dial, "USB", self.store, band=BAND, owner="HSmodem")
         except Exception as e:
             self.state.setText(T("Receiver error") + f": {e}")
             self.run.setChecked(False)

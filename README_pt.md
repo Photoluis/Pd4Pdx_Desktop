@@ -10,9 +10,10 @@ Estação de radioamador DATV e banda estreita para PC (**Windows 10/11 e Linux*
 - **DATV RX** DVB-S2 com **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (espetro QO-100 WB, clique para sintonizar).
 - **Banda estreita**: SSTV RX/TX, SSDV sobre RTTY, descodificador CW, CW TX (LMX2595, Pluto, HackRF), imagens HSmodem, **recetor SDR QO-100 NB** (SSB / CW).
 - **Satélites**: passagens e Doppler de 49 satélites, os seus transmissores (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** que segue o sinal, programa **SSTV AUTO**.
+- **Modo operativo** (linha MODO): DATV QO-100, DATV TROPO (correspondente a partir do locator, GOTO do rotor, registo de QSO enviado para Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: um só modo de cada vez possui recetor, mostradores, espectro e PTT.
 - Interface em **12 idiomas** (Definições → Idioma).
 
-Versão **0.26.0** · A documentação completa está no [README em inglês](README.md).
+Versão **0.33.0** · A documentação completa está no [README em inglês](README.md).
 
 ## Satélites
 

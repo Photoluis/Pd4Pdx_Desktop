@@ -300,12 +300,85 @@ class SimSweep(PanoramaSweep):
         return f, db
 
 
+NB_BEACON_MHZ = 10489.750                # QO-100 NB middle beacon (BPSK 400 bd)
+NB_BEACONS = (10489.500, 10489.750, 10490.000)   # lower CW, middle BPSK, upper beacon: 250 kHz apart
+BEACON_SEARCH_MHZ = 0.120                # LNB error searched for: +-120 kHz (v0.28.2; was 30 kHz; beacons 250 kHz apart)
+BEACON_MIN_DB = 6.0
+
+
+def _peak_snr(f, sm, floor, at, half=0.0015):
+    sel = np.abs(f - at) <= half
+    return float(np.max(sm[sel]) - floor) if sel.sum() >= 2 else None
+
+
+def _width_mhz(f, d, i, drop=6.0):
+    """Width of the peak at i where the (raw) trace stays within drop dB of its top."""
+    j0 = max(0, i - 3)
+    top = float(np.max(d[j0:i + 4]))
+    a = b = i
+    while a > 0 and d[a - 1] >= top - drop:
+        a -= 1
+    while b < len(d) - 1 and d[b + 1] >= top - drop:
+        b += 1
+    return float(f[b] - f[a]) + float(np.median(np.diff(f)))
+
+
+def find_nb_beacon(freqs, db, nominal=NB_BEACON_MHZ, search=BEACON_SEARCH_MHZ):
+    """(MHz, dB over the floor) of the NB BPSK beacon in a spectrum, or None.
+    v0.28.2: an LNB error moves all three beacons together (250 kHz apart), so every peak within +-search of the
+    nominal frequency is scored with the peaks found 250 kHz below / above it (the other two beacons, where they
+    are inside the trace): a strong SSB station alone no longer wins against the beacon pair."""
+    freqs, db = np.asarray(freqs, float), np.asarray(db, float)
+    ok = np.isfinite(db)
+    if ok.sum() < 20:
+        return None
+    f, d = freqs[ok], db[ok]
+    k = max(1, int(round(0.0008 / max(np.median(np.diff(f)), 1e-9))))      # smooth over ~0.8 kHz
+    sm = np.convolve(d, np.ones(k) / k, mode="same") if k > 1 else d
+    floor = float(np.median(d))
+    win = (f >= nominal - search) & (f <= nominal + search)
+    if win.sum() < 3:
+        return None
+    idx = np.where(win)[0]
+    loc = [i for i in idx if 0 < i < len(sm) - 1 and sm[i] >= sm[i - 1] and sm[i] >= sm[i + 1]
+           and sm[i] - floor >= BEACON_MIN_DB]
+    if not loc:
+        return None
+    loc = sorted(loc, key=lambda i: -sm[i])[:40]
+    best, best_score = None, -1e9
+    for i in loc:
+        shift = f[i] - nominal
+        score = sm[i] - floor
+        if _width_mhz(f, d, i) > 0.0018:                 # 2.4 kHz SSB voice, not the ~1 kHz BPSK beacon
+            score -= 8.0
+        for other in NB_BEACONS:
+            if abs(other - NB_BEACON_MHZ) < 1e-6:
+                continue
+            at = other + shift
+            if f[0] - 0.001 <= at <= f[-1] + 0.001:
+                ps = _peak_snr(f, sm, floor, at)
+                if ps is not None:
+                    score += max(ps, 0.0) if ps >= BEACON_MIN_DB else -3.0   # a missing partner counts against
+        score -= abs(shift) * 1000 * 0.02                # a little preference for the smaller error
+        if score > best_score:
+            best, best_score = i, score
+    i = best
+    snr = float(sm[i] - floor)
+    near = np.abs(f - f[i]) <= 0.0015
+    w = np.clip(10 ** ((d[near] - floor) / 10) - 1, 0, None)
+    if w.sum() <= 0:
+        return float(f[i]), snr
+    return float((f[near] * w).sum() / w.sum()), snr
+
+
 class RxBandWidget(W.QWidget):
     """Receive spectrum + waterfall aligned with the band plan above it (same x scale: bandplan.x(uplink))."""
     tune_requested = QtCore.pyqtSignal(float, int)        # downlink MHz, SR S/s
     nb_listen = QtCore.pyqtSignal(float)                  # v0.26.0: NB click = SDR receiver (SSB) on this DL
     scan_toggled = QtCore.pyqtSignal(bool)
     link_toggled = QtCore.pyqtSignal(bool)
+    align_beacon = QtCore.pyqtSignal(float)              # v0.26.2: measured beacon MHz (NB): correct the LNB LO
+    note = QtCore.pyqtSignal(str)                          # v0.28.2: a message for the log
 
     def __init__(self, bandplan, parent=None):
         super().__init__(parent)
@@ -313,12 +386,15 @@ class RxBandWidget(W.QWidget):
         self.setMinimumHeight(118)
         self.setMaximumHeight(130)
         self.setMouseTracking(True)
+        self.setFocusPolicy(QtCore.Qt.ClickFocus)          # v0.28.4: a click here takes the keyboard from the LO field
         self.view, self.low, self.high = "qo100", PAN_LOW, PAN_HIGH
+        self.offset = DL_OFFSET
         self.freqs = pan_freqs()
         self.sweep_db = np.full(PAN_POINTS, np.nan)
         self.live = None                                  # (center MHz, span Hz, db array, time)
         self.rx = None                                    # (dl MHz, sr) of the RX, running or not
         self.rx_running = False
+        self.sdr_marks = []                               # v0.26.2: SDR receivers (MONITOR SDR, SSTV...) and SSB TX
         self.message = T("The spectrum starts by itself (PLAY above) · click a signal to receive it")
         self.scan_src = ""                                # receiver of the sweep (RTL, Pluto, SIM)
         self.live_src = ""                                # receiver of the RX monitor
@@ -339,17 +415,33 @@ class RxBandWidget(W.QWidget):
         self.scan.setGeometry(4, 26, 70, 24)
         self.scan.hide()                                  # v0.15.0: automatic, PLAY/STOP in the display bar
         self.link.setGeometry(4, 30, 92, 22)
+        self.align = W.QToolButton(self)                  # v0.26.2: NB beacon alignment (LNB drift)
+        self.align.setText(T("ALIGN"))
+        self.align.setToolTip(T("Align the LNB on the NB beacons (BPSK 10489.750, CW 10489.500): found by itself "
+                                "within +-120 kHz.\nManual: right click on a beacon in the spectrum."))
+        self.align.setGeometry(4, 54, 70, 22)
+        self.align.clicked.connect(self.align_auto)
+        self.align.hide()
+        self.beacon_note = ""
+        self.nb_avg, self.nb_avg_n, self.nb_avg_t = None, 0, 0.0   # v0.28.2: NB average (beacons are constant, SSB comes and goes)
 
-    def set_view(self, view):
-        """WB (10490-10500) or NB (10489.5-10490.0) transponder, on the x scale of the band plan above."""
-        view = view if view in VIEW_DL else "qo100"
-        if view == self.view:
+    def set_view(self, view, low=None, high=None):
+        """WB (10490-10500) or NB (10489.5-10490.0) transponder, on the x scale of the band plan above.
+        v0.28.0: or a band received directly (no LNB): low..high MHz of the band, same x scale as its band plan."""
+        if low is None:
+            view = view if view in VIEW_DL else "qo100"
+            low, high = VIEW_DL[view]
+        if view == self.view and (low, high) == (self.low, self.high):
             return
         self.view = view
-        self.low, self.high = VIEW_DL[view]
+        self.low, self.high = low, high
+        self.offset = DL_OFFSET if view in VIEW_DL else 0.0
         self.freqs = np.linspace(self.low, self.high, PAN_POINTS)
         self.sweep_db = np.full(PAN_POINTS, np.nan)
         self.live, self.water, self.scale, self.sweep_t, self.live_shift = None, None, None, 0.0, None
+        self.nb_avg, self.nb_avg_n, self.nb_avg_t = None, 0, 0.0
+        self.align.setVisible(view == "qo100nb")
+        self.link.setVisible(view == "qo100")              # TX<->RX slots: the WB grid only
         self.scan.setToolTip(T("Sweep the whole WB transponder with the RX receiver (stops the RX)") if view == "qo100"
                              else T("Spectrum of the NB transponder (receiving NB signals: a future version)"))
         self.update()
@@ -357,16 +449,23 @@ class RxBandWidget(W.QWidget):
     def nb(self):
         return self.view == "qo100nb"
 
+    def narrow(self):
+        """Every view but the QO-100 WB: x scale of the band plan (bx), a click = the MONITOR SDR there."""
+        return self.view != "qo100"
+
+    def direct(self):
+        return self.view not in VIEW_DL
+
     # --- geometry shared with the band plan ---------------------------------------------------------------
     def xd(self, dl):
-        if self.nb():
-            return self.bandplan.bx(dl - DL_OFFSET)
+        if self.narrow():
+            return self.bandplan.bx(dl - self.offset)
         return self.bandplan.x(dl - DL_OFFSET)
 
     def dl_at(self, xpos):
-        if self.nb():
-            lo, hi = self.low - DL_OFFSET, self.high - DL_OFFSET
-            return lo + (xpos - 20) / max(1, self.bandplan.width() - 40) * (hi - lo) + DL_OFFSET
+        if self.narrow():
+            lo, hi = self.low - self.offset, self.high - self.offset
+            return lo + (xpos - 20) / max(1, self.bandplan.width() - 40) * (hi - lo) + self.offset
         from qo100_bandplan import UPLINK_MIN, UPLINK_MAX
         w = self.bandplan.width() - 145
         return UPLINK_MIN + (xpos - 100) / max(1, w) * (UPLINK_MAX - UPLINK_MIN) + DL_OFFSET
@@ -375,6 +474,8 @@ class RxBandWidget(W.QWidget):
     def set_sweep(self, db, src=""):
         self.sweep_db = db
         self.sweep_t = time.time()
+        if self.nb() and len(db) == len(self.freqs):
+            self.avg_in(db)
         if src:
             self.scan_src = src
         self.message = ""
@@ -396,6 +497,13 @@ class RxBandWidget(W.QWidget):
 
     def set_live(self, center_mhz, span_hz, db):
         self.live = (center_mhz, span_hz, np.asarray(db, float), time.time())
+        if self.nb():                                     # v0.28.4: the live band (MONITOR SDR) feeds the average too
+            ldb = self.live[2]
+            f = center_mhz + (np.arange(len(ldb)) - len(ldb) / 2) * span_hz / len(ldb) / 1e6
+            sel = (self.freqs >= f[0]) & (self.freqs <= f[-1])
+            row = np.full(len(self.freqs), np.nan)
+            row[sel] = np.interp(self.freqs[sel], f, ldb)
+            self.avg_in(row)
         self.add_row()
         self.update()
 
@@ -404,6 +512,137 @@ class RxBandWidget(W.QWidget):
         if not running:
             self.live = None
         self.update()
+
+    def avg_in(self, db):
+        """NB average (linear power) of the traces actually received: beacons stay, SSB comes and goes.
+        Values of different levels (sweep / live band) never mix: a new source restarts it (v0.28.4)."""
+        lin = 10 ** (np.asarray(db, float) / 10)
+        now = time.time()
+        if self.nb_avg is None or len(self.nb_avg) != len(lin) or now - self.nb_avg_t > 5:
+            self.nb_avg, self.nb_avg_n = lin, 1
+        else:
+            a = max(0.08, 1.0 / (self.nb_avg_n + 1))
+            self.nb_avg = np.where(np.isfinite(lin), np.where(np.isfinite(self.nb_avg),
+                                   self.nb_avg * (1 - a) + lin * a, lin), self.nb_avg)
+            self.nb_avg_n += 1
+        self.nb_avg_t = now
+
+    def beacon(self):
+        """The NB beacon in the spectrum being received (average of the last seconds), or None."""
+        if not self.nb():
+            return None
+        if self.nb_avg is not None and self.nb_avg_n >= 3 and time.time() - self.nb_avg_t < 5:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                return find_nb_beacon(self.freqs, 10 * np.log10(self.nb_avg))
+        db, fresh = self.trace_fresh()
+        if not fresh.any() and self.sweep_t and time.time() - self.sweep_t < 600:
+            fresh = np.isfinite(db)                       # v0.28.2: a stopped (grey) spectrum is still good for this
+        return find_nb_beacon(self.freqs, np.where(fresh, db, np.nan))
+
+    def align_auto(self):
+        hit = self.beacon()
+        if hit is None:
+            self.beacon_note = T("NB beacon not found: press PLAY, or right click on the beacon to align by hand")
+            self.note.emit(self.beacon_note)
+            self.update()
+            return
+        self.align_beacon.emit(hit[0])
+
+    def shift_trace(self, err_mhz):
+        """v0.28.2: after an LO correction the old trace is moved by -err; v0.28.4: the average and the live band
+        (taken with the old LO) are dropped: the next measurement starts from the receiver with the new LO."""
+        self.sweep_db = np.interp(self.freqs + err_mhz, self.freqs, self.sweep_db, left=np.nan, right=np.nan)
+        self.nb_avg, self.nb_avg_n, self.nb_avg_t = None, 0, 0.0
+        self.live = None
+        self.water = None
+        self.update()
+
+    def contextMenuEvent(self, event):
+        """v0.28.2: manual alignment in the NB: right click on a beacon -> 'this is the BPSK / CW beacon'."""
+        x = event.pos().x()
+        if not self.nb() or not (self.xd(self.low) <= x <= self.xd(self.high)):
+            return super().contextMenuEvent(event)
+        f = self.dl_at(x)
+        db, fresh = self.trace_fresh()
+        if not fresh.any():
+            fresh = np.isfinite(db)
+        menu = W.QMenu(self)
+        acts = {}
+        for name, nominal in ((T("This is the BPSK beacon (10489.750): align the LNB here"), NB_BEACON_MHZ),
+                              (T("This is the lower CW beacon (10489.500): align the LNB here"), NB_BEACONS[0]),
+                              (T("This is the upper beacon (10490.000): align the LNB here"), NB_BEACONS[2])):
+            acts[menu.addAction(name)] = nominal
+        chosen = menu.exec_(event.globalPos())
+        if chosen in acts:
+            nominal = acts[chosen]
+            sel = np.abs(self.freqs - f) <= 0.003
+            vals = np.where(fresh & sel, db, np.nan)
+            seen = f
+            if np.isfinite(vals).any():                   # the peak near the click, power-weighted
+                i = int(np.nanargmax(vals))
+                near = np.abs(self.freqs - self.freqs[i]) <= 0.0015
+                w = np.clip(10 ** ((np.nan_to_num(db[near], nan=-200) - np.nanmax(vals)) / 10), 0, None)
+                seen = float((self.freqs[near] * w).sum() / w.sum()) if w.sum() > 0 else float(self.freqs[i])
+            self.align_beacon.emit(seen - nominal + NB_BEACON_MHZ)   # as if it were the middle beacon
+        event.accept()
+
+    def set_sdr_marks(self, marks):
+        """v0.26.2: where the SDR windows listen and transmit: [{"kind": "rx", "dial", "mode", "band", "view_half",
+        "follow_half", "owner"} | {"kind": "tx", "dl", "side", "on_air", "owner"}] (downlink MHz)."""
+        if marks != self.sdr_marks:
+            self.sdr_marks = marks
+            self.update()
+
+    def paint_sdr_marks(self, p, top, trace_h):
+        bottom = self.height() - 4
+        p.setFont(QtGui.QFont("Sans Serif", 8, QtGui.QFont.Bold))
+        for m in self.sdr_marks:
+            if m["kind"] == "tx":
+                f = m["dl"]
+                if not self.low <= f <= self.high:
+                    continue
+                lo, hi = (f - 3e-3, f - 3e-4) if m.get("side") == "LSB" else (f + 3e-4, f + 3e-3)
+                col = QtGui.QColor(255, 52, 38)
+                p.fillRect(QtCore.QRectF(self.xd(lo), top, max(2.0, self.xd(hi) - self.xd(lo)), trace_h),
+                           QtGui.QColor(255, 52, 38, 110 if m.get("on_air") else 45))
+                pen = QtGui.QPen(col, 1.5)
+                if not m.get("on_air"):
+                    pen.setStyle(QtCore.Qt.DashLine)
+                p.setPen(pen)
+                p.drawLine(QtCore.QPointF(self.xd(f), top), QtCore.QPointF(self.xd(f), bottom))
+                p.setPen(col)
+                p.drawText(QtCore.QPointF(self.xd(f) + 4, bottom - 4),
+                           ("TX ON AIR " if m.get("on_air") else "TX ") + f"{m.get('side', '')} {f - self.offset:.4f}")
+                continue
+            f, mode = m["dial"], m.get("mode", "USB")
+            b0, b1 = m.get("band", (300.0, 3000.0))
+            if not self.low - 0.05 <= f <= self.high + 0.05:
+                continue
+            half = m.get("view_half") or 15e3
+            span = QtCore.QRectF(self.xd(f - half / 1e6), top, self.xd(f + half / 1e6) - self.xd(f - half / 1e6),
+                                 bottom - top)
+            p.fillRect(span, QtGui.QColor(255, 255, 255, 18))     # what the SDR window shows
+            p.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255, 120), 1, QtCore.Qt.DashLine))
+            p.drawRect(span)
+            fh = m.get("follow_half")
+            if fh:                                                 # MONITOR SDR: where the signal is followed
+                p.setPen(QtGui.QPen(QtGui.QColor(255, 210, 60, 170), 1))
+                for e in (f - fh / 1e6, f + fh / 1e6):
+                    p.drawLine(QtCore.QPointF(self.xd(e), top), QtCore.QPointF(self.xd(e), top + trace_h))
+            if mode == "LSB":
+                lo, hi = f - b1 / 1e6, f - b0 / 1e6
+            elif mode == "FM":
+                lo, hi = f - b1 / 1e6, f + b1 / 1e6
+            else:
+                lo, hi = f + b0 / 1e6, f + b1 / 1e6
+            p.fillRect(QtCore.QRectF(self.xd(lo), top, max(2.0, self.xd(hi) - self.xd(lo)), bottom - top),
+                       QtGui.QColor(50, 255, 110, 70))            # passband (green, as the window)
+            p.setPen(QtGui.QPen(QtGui.QColor(255, 60, 60), 1.5))
+            p.drawLine(QtCore.QPointF(self.xd(f), top), QtCore.QPointF(self.xd(f), bottom))
+            p.setPen(QtGui.QColor("#32ff6e"))
+            p.drawText(QtCore.QPointF(min(self.xd(f) + 4, self.width() - 230), top + 12),
+                       f"{m.get('owner', 'SDR')} {mode} {f:.4f}")
+        p.setFont(QtGui.QFont("Sans Serif", 9))
 
     def sweep_fresh(self):
         return time.time() - self.sweep_t < STALE_S
@@ -488,10 +727,10 @@ class RxBandWidget(W.QWidget):
         p.fillRect(QtCore.QRectF(x0, top, x1 - x0, self.height() - top - 4), QtGui.QColor("#05080c"))
         p.setPen(bp.color("#526573"))
         p.setFont(QtGui.QFont("Sans Serif", 9))
-        p.drawText(QtCore.QRectF(4, 4, 92, 18), QtCore.Qt.AlignLeft, T("RX DL"))
+        p.drawText(QtCore.QRectF(4, 4, 92, 18), QtCore.Qt.AlignLeft, "RX" if self.direct() else T("RX DL"))
         # MHz lines at the same x as the band plan
         p.setPen(QtGui.QPen(QtGui.QColor("#1e3a50"), 1))
-        step = 0.05 if self.nb() else 1.0
+        step = (self.high - self.low) / 10 if self.narrow() else 1.0
         for k in range(11):
             xx = self.xd(self.low + k * step)
             p.drawLine(QtCore.QPointF(xx, top), QtCore.QPointF(xx, top + trace_h))
@@ -512,26 +751,45 @@ class RxBandWidget(W.QWidget):
         if np.isfinite(db).any():
             fill = np.where(np.isfinite(db), db, np.nan)
             lo, hi = self.scale or self.levels(np.nan_to_num(fill, nan=np.nanmin(fill)))
+            # v0.26.2: x by a linear map of the frequency (the band plan scale is linear) and runs drawn as
+            # polylines without antialiasing: the point-by-point path took ~35 ms per repaint at 2560 px
+            xa, xb = self.xd(self.freqs[0]), self.xd(self.freqs[-1])
+            xs = xa + (self.freqs - self.freqs[0]) / max(self.freqs[-1] - self.freqs[0], 1e-12) * (xb - xa)
+            ys = top + trace_h - np.clip((fill - lo) / max(hi - lo, 1e-6), 0, 1) * (trace_h - 4)
+            step = max(1, int(len(xs) / max(1.0, abs(xb - xa))))
+            p.setRenderHint(QtGui.QPainter.Antialiasing, False)
             for want, color in ((False, "#3a4852"), (True, "#6f7f8a" if self.mismatch() else "#3cdc78")):
-                path, gap = None, True
-                for f, v, fr in zip(self.freqs, fill, fresh):
-                    if not np.isfinite(v) or bool(fr) != want:
-                        gap = True
-                        continue
-                    y = top + trace_h - min(max((v - lo) / max(hi - lo, 1e-6), 0), 1) * (trace_h - 4)
-                    pt = QtCore.QPointF(self.xd(f), y)
-                    if path is None:
-                        path = QtGui.QPainterPath(pt)
-                    elif gap:
-                        path.moveTo(pt)
-                    else:
-                        path.lineTo(pt)
-                    gap = False
-                if path is not None:
-                    p.setPen(QtGui.QPen(QtGui.QColor(color), 1.1))
-                    p.drawPath(path)
+                ok = np.isfinite(fill) & (np.asarray(fresh, bool) == want)
+                if not ok.any():
+                    continue
+                p.setPen(QtGui.QPen(QtGui.QColor(color), 1))
+                edges = np.flatnonzero(np.diff(np.concatenate([[0], ok.astype(np.int8), [0]])))
+                for r0, r1 in zip(edges[0::2], edges[1::2]):
+                    xr, yr = xs[r0:r1:step].tolist(), ys[r0:r1:step].tolist()
+                    if len(xr) > 1:
+                        p.drawPolyline(QtGui.QPolygonF([QtCore.QPointF(u, v) for u, v in zip(xr, yr)]))
+            p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         if self.water is not None:
             p.drawImage(QtCore.QRectF(x0, top + trace_h + 2, x1 - x0, self.height() - top - trace_h - 6), self.water)
+        if self.nb():                                     # v0.26.2: beacon position and LNB error
+            hit = self.beacon()
+            p.setFont(QtGui.QFont("Sans Serif", 8, QtGui.QFont.Bold))
+            if hit is not None:
+                err = (hit[0] - NB_BEACON_MHZ) * 1e6
+                xb = self.xd(hit[0])
+                p.setPen(QtGui.QPen(QtGui.QColor(255, 176, 32), 1, QtCore.Qt.DotLine))
+                p.drawLine(QtCore.QPointF(xb, top), QtCore.QPointF(xb, top + trace_h))
+                p.setPen(QtGui.QColor(255, 176, 32) if abs(err) > 300 else QtGui.QColor("#32ff6e"))
+                p.drawText(QtCore.QPointF(4, top + trace_h + 40), f"BEACON {err:+.0f} Hz")
+            elif self.beacon_note:
+                p.setPen(QtGui.QColor(255, 176, 32))
+                p.drawText(QtCore.QRectF(x0 + 6, top + 2, 600, 14), QtCore.Qt.AlignLeft, self.beacon_note)
+            p.setFont(QtGui.QFont("Sans Serif", 9))
+        if self.sdr_marks:
+            p.save()
+            p.setClipRect(QtCore.QRectF(x0, 0, x1 - x0, self.height()))
+            self.paint_sdr_marks(p, top, trace_h)
+            p.restore()
         if self.scan_src:
             p.setFont(QtGui.QFont("Sans Serif", 8, QtGui.QFont.Bold))
             right = min(x1, self.width()) - 6
@@ -554,7 +812,7 @@ class RxBandWidget(W.QWidget):
         if self.message:
             p.setPen(QtGui.QColor("#9fb4c2"))
             p.drawText(plot, QtCore.Qt.AlignCenter, self.message)
-        if self.rx:
+        if self.rx and self.low <= self.rx[0] <= self.high:
             p.setPen(QtGui.QColor("#37beff"))
             p.setFont(QtGui.QFont("Sans Serif", 8))
             p.drawText(QtCore.QRectF(4, 82, 94, 32), QtCore.Qt.AlignLeft | QtCore.Qt.TextWordWrap,
@@ -563,7 +821,16 @@ class RxBandWidget(W.QWidget):
     # --- mouse ---------------------------------------------------------------------------------------------
     def mousePressEvent(self, event):
         x = event.pos().x()
-        if event.button() == QtCore.Qt.LeftButton and self.xd(self.low) <= x <= self.xd(self.high) and self.nb():
+        if event.button() == QtCore.Qt.LeftButton and self.xd(self.low) <= x <= self.xd(self.high) and self.nb() \
+                and event.modifiers() & QtCore.Qt.ShiftModifier:
+            f = self.dl_at(x)                             # v0.26.2: manual alignment: "this is the beacon"
+            db, fresh = self.trace_fresh()
+            hit = find_nb_beacon(self.freqs, np.where(fresh, db, np.nan), nominal=f, search=0.002)
+            self.align_beacon.emit(hit[0] if hit else f)
+            event.accept()
+            return
+        if event.button() == QtCore.Qt.LeftButton and self.xd(self.low) <= x <= self.xd(self.high) and self.narrow() \
+                and not (getattr(self, "click_datv", False) and not self.nb()):   # v0.30.0: DATV TROPO tunes the RX
             f = self.dl_at(x)                             # v0.26.0: the NB SDR receiver (USB) on the click
             self.nb_listen.emit(round(f, 4))
             event.accept()
@@ -588,6 +855,9 @@ class RxBandWidget(W.QWidget):
             if self.nb():
                 W.QToolTip.showText(event.globalPos(), f"DL {f:.4f} MHz · UL {f - DL_OFFSET:.4f} MHz\n" +
                                     T("click: listen with the NB SDR receiver (SSB / CW)"), self)
+                return super().mouseMoveEvent(event)
+            if self.direct():
+                W.QToolTip.showText(event.globalPos(), f"{f:.4f} MHz\n" + T("click: listen with the MONITOR SDR"), self)
                 return super().mouseMoveEvent(event)
             hit = detect_signal(self.freqs, self.trace(), f)
             tip = f"DL {f:.3f} MHz"

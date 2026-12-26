@@ -901,6 +901,7 @@ class RxPanel(W.QWidget):
         self.view.setToolTip(T("Click a signal to centre the RX on it"))
         self.before_start = None
         self.busy_check = None                       # (key) -> why this receiver cannot start now (HackRF in TX)
+        self.direct_rx = False                   # v0.30.0: DATV TROPO = the band received directly, no LNB
         self.freq.valueChanged.connect(lambda _v: self.emit_tuned())
         self.sr.currentIndexChanged.connect(lambda _i: self.emit_tuned())
         # with the RX running a new SR, frequency or source restarts it by itself (no STOP needed); the frequency
@@ -1091,13 +1092,17 @@ class RxPanel(W.QWidget):
             self.run_button.setChecked(True)
         self.emit_tuned()
 
+    def lnb_lo(self):
+        """LNB LO in MHz (0 = direct reception: DATV TROPO)."""
+        return 0.0 if self.direct_rx else float(self.setting("lnb_lo", 9750.0))
+
     def start(self):
         if self.before_start:
             self.before_start()
         rx = self.rx_iq
         key, sr, f = self.source.currentData(), int(self.sr.currentData()), self.freq.value()
         if key != "sim":                       # v0.26.0: 2400.216 (uplink) with the LNB -> 10489.716 (downlink)
-            dl = rx.rx_downlink(f, float(self.setting("lnb_lo", 9750.0)))
+            dl = rx.rx_downlink(f, self.lnb_lo())
             if dl != f:
                 self.freq.blockSignals(True)
                 self.freq.setValue(dl)
@@ -1107,11 +1112,14 @@ class RxPanel(W.QWidget):
             for k, v in (("rx_source", key), ("rx_freq", f), ("rx_sr", sr)):
                 self.store.setValue(k, v)
         try:
+            why = self.busy_check(key) if self.busy_check and key != "hackrf" else ""
+            if why:                            # v0.29.0: an SSTV / HSmodem module receives with this device
+                raise ValueError(why)
             if key == "sim":
                 src = rx.S2SimSource(sr=sr, sps=4 if sr <= 500000 else 2, fec="3/4", esn0_db=12.0, offset_hz=sr * .006)
                 self.span_center = f
             elif key == "rtl":
-                lo = float(self.setting("lnb_lo", 9750.0))
+                lo = self.lnb_lo()
                 f_if = rx.if_frequency(f, lo)
                 if not rx.RTL_RANGE_MHZ[0] <= f_if <= rx.RTL_RANGE_MHZ[1]:
                     raise ValueError(T("RTL frequency outside 24..1766 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
@@ -1121,7 +1129,7 @@ class RxPanel(W.QWidget):
                 self.span_center = f
             elif key == "pluto":
                 import pluto
-                lo = float(self.setting("lnb_lo", 9750.0))
+                lo = self.lnb_lo()
                 f_if = rx.if_frequency(f, lo)
                 if not pluto.RANGE_MHZ[0] <= f_if <= pluto.RANGE_MHZ[1]:
                     raise ValueError(T("Pluto frequency outside 70..6000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
@@ -1133,7 +1141,7 @@ class RxPanel(W.QWidget):
                 why = self.busy_check("hackrf") if self.busy_check else ""
                 if why:
                     raise ValueError(why)
-                lo = float(self.setting("lnb_lo", 9750.0))
+                lo = self.lnb_lo()
                 f_if = rx.if_frequency(f, lo)
                 if not rx.HACKRF_RANGE_MHZ[0] <= f_if <= rx.HACKRF_RANGE_MHZ[1]:
                     raise ValueError(T("HackRF frequency outside 1..6000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
@@ -1142,7 +1150,7 @@ class RxPanel(W.QWidget):
                                       str(self.setting("hackrf_rx_amp", "false")).lower() == "true")
                 self.span_center = f
             elif key == "sdrplay":
-                lo = float(self.setting("lnb_lo", 9750.0))
+                lo = self.lnb_lo()
                 f_if = rx.if_frequency(f, lo)
                 if not rx.SDRPLAY_RANGE_MHZ[0] <= f_if <= rx.SDRPLAY_RANGE_MHZ[1]:
                     raise ValueError(T("SDRplay frequency outside 0..2000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")

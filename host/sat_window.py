@@ -50,8 +50,11 @@ def big(label, px=18, bold=True):
 
 
 class SatWindow(W.QWidget):
-    def __init__(self, store=None, sounds=None, open_sstv=None, parent=None):
+    def __init__(self, store=None, sounds=None, open_sstv=None, parent=None, monitor_host=None):
         super().__init__(parent)
+        # v0.27.0: monitor_host = callable of the main window that shows its MONITOR SDR panel: the monitor page
+        # (self.monitor_page) lives there, resizable and detachable, not in a tab of this window
+        self.monitor_host = monitor_host
         self.setWindowTitle("Pd4Pdx Desktop — " + T("Satellites"))
         self.store, self.sounds, self.open_sstv = store, sounds, open_sstv
         self.tle = satellites.read_tle()
@@ -85,7 +88,9 @@ class SatWindow(W.QWidget):
         lay.addLayout(top)
         self.tabs = W.QTabWidget()
         self.tabs.addTab(self.build_sats(), T("SATELLITES"))
-        self.tabs.addTab(self.build_monitor(), "MONITOR SDR")
+        self.monitor_page = self.build_monitor()
+        if monitor_host is None:
+            self.tabs.addTab(self.monitor_page, "MONITOR SDR")
         self.tabs.addTab(self.build_rotor(), T("ROTATOR"))
         self.tabs.addTab(self.build_auto(), "SSTV AUTO")
         lay.addWidget(self.tabs, 1)
@@ -170,6 +175,8 @@ class SatWindow(W.QWidget):
             self.info.setText(self.info.text() + " · " + err)
 
     def body(self, name):
+        if not name:                                 # a plain frequency (band click, memory): no satellite
+            return None
         if name not in self.bodies:
             self.bodies[name] = S.body(name, self.tle)
         return self.bodies[name]
@@ -244,7 +251,7 @@ class SatWindow(W.QWidget):
         return page
 
     def sat_rows(self, name):
-        return self.txs.get(name.upper(), [])
+        return self.txs.get((name or "").upper(), [])
 
     def fill_list(self):
         q = self.search.text().strip().upper()
@@ -385,7 +392,7 @@ class SatWindow(W.QWidget):
         self.mrx.setCurrentIndex(max(0, self.mrx.findData(self.setting("satmon_rx", "rtl"))))
         self.mlo = W.QDoubleSpinBox()
         self.mlo.setRange(0.0, 30000.0)
-        self.mlo.setDecimals(3)
+        self.mlo.setDecimals(6)                      # v0.28.3: the beacon alignment gives Hz (3 decimals = 1 kHz)
         self.mlo.setSuffix(" MHz")
         self.mlo.setSpecialValueText(T("0 = direct"))
         self.mlo.setValue(float(self.setting("satmon_lo", 0.0)))
@@ -396,8 +403,11 @@ class SatWindow(W.QWidget):
         self.follow = W.QCheckBox(T("Follow signal"))
         self.follow.setToolTip(T("Follow the strongest signal in a window around the predicted frequency "
                                  "(+-6 kHz FM, +-3 kHz SSB/CW): lock at 6 dB over the floor, lost under 4 dB"))
-        self.follow.setChecked(str(self.setting("satmon_follow", "true")).lower() == "true")
-        self.follow.toggled.connect(lambda v: (self.save_setting("satmon_follow", v), self.follower.reset()))
+        # v0.27.0: FOLLOW SIGNAL disabled for now (the user: it made the reception less stable, not more): the
+        # receiver stays on the predicted frequency + Doppler + the manual offset; the code is kept for later
+        self.follow.setChecked(False)
+        self.follow.setEnabled(False)
+        self.follow.hide()
         self.vol = W.QSlider(QtCore.Qt.Horizontal)
         self.vol.setRange(0, 100)
         self.vol.setValue(int(self.setting("satmon_vol", 70)))
@@ -455,7 +465,7 @@ class SatWindow(W.QWidget):
         self.mmode.blockSignals(False)
         self.mtitle.setText(f"{self.sel} · {T(S.tx_label(row[0], row[6], row[7]))} · {row[5]} · DL "
                             f"{fmt_mhz(S.centre(row[3], row[4]))} MHz")
-        self.tabs.setCurrentIndex(1)
+        self.show_monitor()
         if self.auto is not None and self.auto.running:
             self.mstate.setText(T("SSTV AUTO is using the receiver: stop it first"))
             return
@@ -470,16 +480,17 @@ class SatWindow(W.QWidget):
         self.mon_row = ("DOWNLINK", 0.0, 0.0, dl_mhz, dl_mhz, mode, "SSB" if mode != "FM" else "FM", 0, 0, label)
         self.manual = 0.0
         self.follower.reset()
-        if lo_mhz is not None:
+        if lo_mhz is not None and abs(self.mlo.value() - lo_mhz) > 1e-7:
             self.mlo.blockSignals(True)
             self.mlo.setValue(lo_mhz)
             self.mlo.blockSignals(False)
+            self.save_setting("satmon_lo", lo_mhz)
         self.follow.setChecked(False)
         self.mmode.blockSignals(True)
         self.mmode.setCurrentIndex(max(0, self.mmode.findData(mode)))
         self.mmode.blockSignals(False)
         self.mtitle.setText(f"{label} · {dl_mhz:.4f} MHz · " + T("click on the spectrum to tune, wheel = fine"))
-        self.tabs.setCurrentIndex(1)
+        self.show_monitor()
         if self.auto is not None and self.auto.running:
             self.mstate.setText(T("SSTV AUTO is using the receiver: stop it first"))
             return
@@ -487,6 +498,12 @@ class SatWindow(W.QWidget):
             self.open_monitor()
         else:
             self.mstart.setChecked(True)
+
+    def show_monitor(self):
+        if self.monitor_host is not None:
+            self.monitor_host()
+        else:
+            self.tabs.setCurrentWidget(self.monitor_page)
 
     def predicted(self):
         """(nominal DL MHz, Doppler Hz, Doppler known)"""
@@ -537,7 +554,7 @@ class SatWindow(W.QWidget):
         band = (300.0, 1100.0) if mode == "CW" else (300.0, 3000.0)
         try:
             self.mon = sdr_audio.SdrAudio(self.mrx.currentData(), self.target_dial(), dmode, self.store, band=band,
-                                          lo_mhz=self.mlo.value())
+                                          lo_mhz=self.mlo.value(), owner="MONITOR SDR")
         except Exception as e:
             self.mon = None
             self.mstate.setText(f"SDR: {e}")
@@ -600,6 +617,7 @@ class SatWindow(W.QWidget):
             elif self.mmode.currentData() in ("USB", "LSB"):
                 centre += self.audio_offset()
             half = S.window_hz(self.mon_row[6], known)
+            m.follow_half_hz = half if self.follow.isChecked() else 0.0   # v0.26.2: shown on the main spectrum
             self.follower.step(spec, m.mid, half, self.follow.isChecked(), centre_hz=centre)
         f = self.target_dial()
         if abs(f - m.dial) > 2e-6:
@@ -607,15 +625,13 @@ class SatWindow(W.QWidget):
                 self.open_monitor()
                 return
             self.mrf.setup(m.mid, f, "USB" if self.mmode.currentData() == "CW" else self.mmode.currentData())
-        lock = self.follower.locked
         self.mfreq.setText(f"RX {f + (CW_TONE / 1e6 if self.mmode.currentData() == 'CW' else 0):.6f} MHz  "
                            f"{self.mmode.currentData()}")
         self.mstate.setText(
-            f"Doppler {dop / 1000:+.2f} kHz" + ("" if known else " (" + T("no elements") + ")") +
-            f" · {T('window')} ±{S.window_hz(self.mon_row[6], known) / 1000:g} kHz · " +
-            (T("SIGNAL LOCKED") if lock else T("searching")) + f" · {self.follower.snr:.1f} dB · " +
-            (T("follow ON") if self.follow.isChecked() else T("follow OFF")))
-        self.mstate.setStyleSheet("color:#32ff6e" if lock else "")
+            ("" if self.mon_sat is None else
+             f"Doppler {dop / 1000:+.2f} kHz" + ("" if known else " (" + T("no elements") + ")") + " · ") +
+            f"S/N {self.follower.snr:.1f} dB")
+        self.mstate.setStyleSheet("")
 
     # --- ROTATOR tab --------------------------------------------------------------------------------------------
     def build_rotor(self):
@@ -703,7 +719,8 @@ class SatWindow(W.QWidget):
             self.save_setting("rotor_address", self.raddr.text().strip())
             self.save_setting("rotor_port", self.rport.currentText().strip())
             try:
-                self.rot = R.open_rotor(kind, self.raddr.text().strip(), self.rport.currentText().strip())
+                self.rot = R.open_rotor(kind, self.raddr.text().strip(), self.rport.currentText().strip(),
+                                         background=True)
             except Exception as e:
                 self.rlog.setText(f"{T('Rotator')}: {e}")
                 self.rot = None
@@ -859,7 +876,6 @@ class SatWindow(W.QWidget):
             self.update_list_positions()
             self.show_position()
         if self.rot is not None:
-            self.rot.read() if isinstance(self.rot, R.ProsistelWifi) and int(time.time()) % 2 == 0 else None
             if self.rot.online and self.rot.az is not None:
                 self.rpos.setText(f"AZ {self.rot.az:.1f}°" + (f"   EL {self.rot.el:.1f}°" if self.rot.el is not None
                                                                 else ""))
@@ -873,7 +889,8 @@ class SatWindow(W.QWidget):
             self.refresh_passes()
 
     def closeEvent(self, e):
-        self.close_monitor()
+        if self.monitor_host is None:                # in the main window the monitor goes on without this window
+            self.close_monitor()
         if self.auto is not None:
             self.auto.stop("window closed")
             self.auto = None

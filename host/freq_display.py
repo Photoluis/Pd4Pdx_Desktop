@@ -45,8 +45,10 @@ class FreqDisplay(W.QFrame):
         self.setSizePolicy(W.QSizePolicy.Fixed, W.QSizePolicy.Fixed)
         self.setFixedSize(470, 72)
 
-    def set_state(self, mhz, sub="", badge="", badge_on=False, active=True):
-        text = f"{mhz:.3f}" if mhz is not None else "-----.---"
+    def set_state(self, mhz, sub="", badge="", badge_on=False, active=True, decimals=3):
+        """decimals: 3 = kHz (DATV), 5 = 10 Hz (SSB / CW / SSTV receivers, v0.29.1)."""
+        text = f"{mhz:.{decimals}f}" if mhz is not None else "-----." + "-" * decimals
+        self.digits = 5 + decimals
         new = (text, sub, badge, badge_on, active)
         if new != (self.text, self.sub, self.badge, self.badge_on, self.active):
             self.text, self.sub, self.badge, self.badge_on, self.active = new

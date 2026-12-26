@@ -36,10 +36,14 @@ def read_wav(path):
 
 
 class CwRxWindow(W.QWidget):
-    def __init__(self, store=None, parent=None):
+    def __init__(self, store=None, parent=None, sdr_provider=None):
         super().__init__(parent, QtCore.Qt.Window)
         self.setWindowTitle("CW RX · decoder")
         self.store = store
+        # v0.33.0: sdr_provider() -> the SdrAudio of the MONITOR SDR (CW mode of the main window) or None
+        self.sdr_provider = sdr_provider
+        self.tap_sdr = self.tap = self.resampler = None
+        self.sdr_on = False
         self.dec = None
         self.audio = None
         self.io = None
@@ -48,6 +52,8 @@ class CwRxWindow(W.QWidget):
         lay = W.QVBoxLayout(self)
         row = W.QHBoxLayout()
         self.source = W.QComboBox()
+        if sdr_provider is not None:
+            self.source.addItem("MONITOR SDR (CW)", "sdr")
         for dev in M.QAudioDeviceInfo.availableDevices(M.QAudio.AudioInput):
             self.source.addItem(dev.deviceName(), dev)
         self.source.addItem("WAV file…", "file")
@@ -105,7 +111,12 @@ class CwRxWindow(W.QWidget):
         if self.store is not None:
             self.store.setValue("cwrx_source", self.source.currentText())
             self.store.setValue("cwrx_tone", self.tone.value())
-        if wav_path or src == "file":
+        if src == "sdr" and not wav_path:
+            self.sdr_on = True
+            self.attach_sdr()
+            if self.tap is None:
+                self.text.appendPlainText("[MONITOR SDR off: RX START]")
+        elif wav_path or src == "file":
             path = wav_path or W.QFileDialog.getOpenFileName(self, "WAV", "", "WAV (*.wav)",
                                                              options=W.QFileDialog.DontUseNativeDialog)[0]
             if not path:
@@ -138,6 +149,8 @@ class CwRxWindow(W.QWidget):
         if self.audio:
             self.audio.stop()
         self.audio = self.io = None
+        self.detach_sdr()
+        self.sdr_on = False
         self.file_x = None
         if self.dec:
             self.show_text(self.dec.flush())
@@ -166,8 +179,37 @@ class CwRxWindow(W.QWidget):
             x = np.interp(t, np.arange(len(x)) / rate, x).astype(np.float32)
         return x
 
+    def attach_sdr(self):
+        """Reads the audio of the MONITOR SDR; it follows the monitor when it is reopened (new tuning)."""
+        cur = self.sdr_provider() if self.sdr_provider else None
+        if cur is self.tap_sdr and (cur is None or cur.running):
+            return
+        self.detach_sdr()
+        if cur is not None and cur.running:
+            import sdr_audio
+            self.tap_sdr, self.tap = cur, cur.add_tap()
+            self.resampler = sdr_audio.Resampler(sdr_audio.FS, FS)
+
+    def detach_sdr(self):
+        if self.tap_sdr is not None and self.tap is not None:
+            self.tap_sdr.remove_tap(self.tap)
+        self.tap_sdr = self.tap = self.resampler = None
+
+    def samples_from_sdr(self):
+        self.attach_sdr()
+        if self.tap is None:
+            return None
+        a = self.tap_sdr.take_tap(self.tap)
+        if not len(a):
+            return None
+        return np.asarray(self.resampler.run(a), np.float32)
+
     def poll(self):
-        if self.file_x is not None:                         # file: in real time, 50 ms per tick
+        if self.sdr_on:
+            x = self.samples_from_sdr()
+            if x is None or not len(x):
+                return
+        elif self.file_x is not None:                         # file: in real time, 50 ms per tick
             n = int(FS * self.timer.interval() / 1000)
             x = self.file_x[self.file_pos:self.file_pos + n]
             self.file_pos += n

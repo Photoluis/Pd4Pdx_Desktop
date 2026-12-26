@@ -61,14 +61,14 @@ class OrbitTest(unittest.TestCase):
     def setUp(self):
         import ephem
         self.sat = ephem.readtle(*ISS_TLE)
-        lat, lon = S.loc_to_ll("JN80PS")
+        lat, lon = S.loc_to_ll("JN61FV")
         self.obs = S.observer(lat, lon)
         self.t0 = datetime.datetime(2026, 12, 23, 12, 0, 0)
 
     def test_locator(self):
-        lat, lon = S.loc_to_ll("JN80PS")
-        self.assertAlmostEqual(lat, 40.77, 1)
-        self.assertAlmostEqual(lon, 17.29, 1)
+        lat, lon = S.loc_to_ll("JN61FV")
+        self.assertAlmostEqual(lat, 41.90, 1)
+        self.assertAlmostEqual(lon, 12.46, 1)
         with self.assertRaises(ValueError):
             S.loc_to_ll("X1")
 

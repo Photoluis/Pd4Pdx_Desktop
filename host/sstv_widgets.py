@@ -141,7 +141,7 @@ class AudioScope(W.QWidget):
             fill = QtGui.QColor(self.color)
             fill.setAlpha(60)
             p.fillPath(path, fill)
-            p.setPen(QtGui.QPen(self.color, 1.4))
+            p.setPen(QtGui.QPen(self.color, 1))
             poly = QtGui.QPolygonF([QtCore.QPointF(float(x), float(y)) for x, y in zip(xs, ys)])
             p.drawPolyline(poly)
         img = QtGui.QImage(self.water.data, self.bins, self.ROWS, self.bins, QtGui.QImage.Format_Indexed8)
@@ -302,6 +302,7 @@ class RfScope(W.QWidget):
             self.hi += .1 * (max(hi, self.lo + 30) - self.hi)
             self.water = np.roll(self.water, 1, 0)
             self.water[0] = np.clip((db - self.lo) / max(self.hi - self.lo, 1) * 255, 0, 255).astype(np.uint8)
+            self.water_img = None                      # rebuilt once at the next paint
         self.message = ""
         self.update()
 
@@ -360,13 +361,17 @@ class RfScope(W.QWidget):
         if self.db is not None:
             xs = np.linspace(0, w, len(self.db))
             ys = top - np.clip((self.db - self.lo) / max(self.hi - self.lo, 1), 0, 1) * (top - 16)
-            poly = QtGui.QPolygonF([QtCore.QPointF(float(u), float(v)) for u, v in zip(xs, ys)])
-            p.setPen(QtGui.QPen(QtGui.QColor("#32ff6e"), 1.2))
+            step = max(1, len(xs) // max(1, w))        # never more points than pixels
+            poly = QtGui.QPolygonF([QtCore.QPointF(u, v) for u, v in zip(xs[::step].tolist(), ys[::step].tolist())])
+            p.setPen(QtGui.QPen(QtGui.QColor("#32ff6e"), 1))
             p.drawPolyline(poly)
         if self.water is not None:
-            nb = self.water.shape[1]
-            img = QtGui.QImage(self.water.data, nb, self.ROWS, nb, QtGui.QImage.Format_Indexed8)
-            img.setColorTable(self.lut)
+            img = getattr(self, "water_img", None)
+            if img is None:                            # v0.26.2: converted once per new row, not at every paint
+                nb = self.water.shape[1]
+                src = QtGui.QImage(self.water.data, nb, self.ROWS, nb, QtGui.QImage.Format_Indexed8)
+                src.setColorTable(self.lut)
+                img = self.water_img = src.convertToFormat(QtGui.QImage.Format_RGB32)
             p.drawImage(QtCore.QRect(0, top + 1, w, h - top - 1), img)
             p.fillRect(QtCore.QRectF(self.x_of(a), top + 1, self.x_of(b) - self.x_of(a), h - top), band)
         if self.message:
@@ -375,12 +380,21 @@ class RfScope(W.QWidget):
 
 
 class LiveOut(QtCore.QObject):
-    """Live audio (float at FS) to the speakers: write() as it arrives, at most 0.5 s queued."""
+    """Live audio (float at FS) to the speakers. v0.26.2: a jitter buffer filled by its own 20 ms timer: the audio
+    arrives in bursts (SDR blocks, GUI timer late while windows repaint) and a card kept almost empty played every
+    late burst as a gap. Starts after PREFILL_S, keeps ~TARGET_S queued, refills after an underrun, and drops the
+    excess when the SDR clock runs ahead of the card (never more than MAX_S of delay)."""
+    PREFILL_S, CARD_S, MAX_S, TARGET_S = 0.25, 0.5, 1.0, 0.35
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.out = self.io = None
         self.pending = np.zeros(0, np.float32)
+        self.playing = False
+        self.underruns = 0
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(20)
+        self.timer.timeout.connect(self.pump)
 
     def start(self, device=None, volume=1.0):
         self.stop()
@@ -395,21 +409,46 @@ class LiveOut(QtCore.QObject):
         if not device.isFormatSupported(fmt):
             fmt = device.nearestFormat(fmt)
         self.fmt = fmt
+        self.bpf = fmt.channelCount() * fmt.sampleSize() // 8
         self.out = M.QAudioOutput(device, fmt, self)
-        self.out.setBufferSize(int(fmt.sampleRate() * fmt.channelCount() * fmt.sampleSize() // 8 * .3))
+        self.out.setBufferSize(int(fmt.sampleRate() * self.bpf * self.CARD_S))
         self.out.setVolume(volume)
         self.io = self.out.start()
+        self.playing = False
+        self.timer.start()
+
+    def queued_s(self):
+        """Audio waiting: in the card + not yet written."""
+        if self.out is None:
+            return 0.0
+        card = (self.out.bufferSize() - self.out.bytesFree()) / self.bpf / self.fmt.sampleRate()
+        return max(0.0, card) + len(self.pending) / sstv.FS
 
     def write(self, x):
+        if self.out is None or not len(x):
+            return
+        self.pending = np.concatenate([self.pending, np.asarray(x, np.float32)])
+        if self.queued_s() > self.MAX_S:              # SDR clock ahead of the card: back to the target delay
+            drop = int((self.queued_s() - self.TARGET_S) * sstv.FS)
+            self.pending = self.pending[min(drop, len(self.pending)):]
+        self.pump()
+
+    def pump(self):
         if self.out is None:
             return
-        f = self.fmt
-        self.pending = np.concatenate([self.pending, x])[-sstv.FS // 2:]
-        bpf = f.channelCount() * f.sampleSize() // 8
-        n = int(self.out.bytesFree() // bpf * sstv.FS / f.sampleRate())
+        card = (self.out.bufferSize() - self.out.bytesFree()) / self.bpf / self.fmt.sampleRate()
+        if self.playing and card <= 0.005 and not len(self.pending):
+            self.playing = False                      # underrun: wait for a new reserve instead of crackling
+            self.underruns += 1
+        if not self.playing:
+            if len(self.pending) < self.PREFILL_S * sstv.FS:
+                return
+            self.playing = True
+        n = int(self.out.bytesFree() // self.bpf * sstv.FS / self.fmt.sampleRate())
         chunk, self.pending = self.pending[:n], self.pending[n:]
         if not len(chunk):
             return
+        f = self.fmt
         y = sstv.resample(chunk, sstv.FS, f.sampleRate()) if f.sampleRate() != sstv.FS else chunk
         y = np.repeat(y[:, None], f.channelCount(), 1).ravel()
         if f.sampleType() == M.QAudioFormat.Float:
@@ -423,7 +462,9 @@ class LiveOut(QtCore.QObject):
         self.io.write(data)
 
     def stop(self):
+        self.timer.stop()
         if self.out is not None:
             self.out.stop()
         self.out = self.io = None
         self.pending = np.zeros(0, np.float32)
+        self.playing = False
