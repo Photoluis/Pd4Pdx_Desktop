@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-Любительская станция DATV и узкополосных видов связи для ПК (**Windows 10/11 и Linux**) в стиле Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+Любительская станция DATV и узкополосных видов связи для ПК (**Windows 10/11 и Linux**) в стиле Pd4Pdx.
 
 - **DATV TX** DVB-S / DVB-S2 с платами **ESP32-C3 / S3 / C5**, **ADALM-Pluto** или **HackRF One**.
 - **DATV RX** DVB-S2 с **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** или **HackRF One** (спектр QO-100 WB, щелчок для настройки).
@@ -13,7 +13,7 @@
 - **Режим работы** (строка MODE): DATV QO-100, DATV TROPO (корреспондент по локатору, GOTO поворотного устройства, журнал QSO с передачей в Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, телефония: приёмник, индикаторы, спектр и PTT принадлежат только одному режиму.
 - Интерфейс на **12 языках** (Настройки → Язык).
 
-Версия **0.34.0** · Полная документация — в [README на английском](README.md).
+Версия **0.35.0** · Полная документация — в [README на английском](README.md).
 
 ## Спутники
 
@@ -63,4 +63,4 @@ Windows 10/11: установщик `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (без п�
 
 ## Лицензия
 
-Основано на **ESP32-DATV v0.1.1 от SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, см. `LICENSE`); сторонние компоненты сохраняют свои лицензии (см. английский README). Только для любительской радиосвязи в рамках вашей лицензии.
+См. `LICENSE` и `THIRD_PARTY.md`. Только для любительской радиосвязи в рамках вашей лицензии.

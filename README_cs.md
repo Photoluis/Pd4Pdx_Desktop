@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/11 a Linux**) ve stylu Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/11 a Linux**) ve stylu Pd4Pdx.
 
 - **DATV TX** DVB-S / DVB-S2 s deskami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** nebo **HackRF One**.
 - **DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).
@@ -13,7 +13,7 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-Verze **0.34.0** · Úplná dokumentace je v [anglickém README](README.md).
+Verze **0.35.0** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 
@@ -63,4 +63,4 @@ Windows 10/11: instalátor `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez práv správce)
 
 ## Licence
 
-Založeno na **ESP32-DATV v0.1.1 od SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, viz `LICENSE`); části třetích stran mají vlastní licence (viz anglické README). Pouze pro radioamatérský provoz v mezích vaší licence.
+Viz `LICENSE` a `THIRD_PARTY.md`. Pouze pro radioamatérský provoz v mezích vaší licence.

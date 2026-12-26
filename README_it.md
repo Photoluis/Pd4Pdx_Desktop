@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-Stazione DATV e banda stretta radioamatoriale per il PC (**Windows 10/11 e Linux**) nello stile di Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+Stazione DATV e banda stretta radioamatoriale per il PC (**Windows 10/11 e Linux**) nello stile di Pd4Pdx.
 
 - **DATV TX** DVB-S / DVB-S2 con schede **ESP32-C3 / S3 / C5**, **ADALM-Pluto** o **HackRF One**.
 - **DATV RX** DVB-S2 con **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** o **HackRF One** (spettro QO-100 WB, clic per sintonizzare).
@@ -13,7 +13,7 @@ Stazione DATV e banda stretta radioamatoriale per il PC (**Windows 10/11 e Linux
 - **Modalità operativa** (riga MODO): DATV QO-100, DATV TROPO (corrispondente dal locatore, GOTO del rotore, registro QSO inviato a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: un solo modo alla volta possiede ricevitore, display, spettro e PTT.
 - Interfaccia in **12 lingue** (Impostazioni → Lingua).
 
-Versione **0.34.0** · La documentazione completa è nel [README in inglese](README.md).
+Versione **0.35.0** · La documentazione completa è nel [README in inglese](README.md).
 
 ## Satelliti
 
@@ -63,4 +63,4 @@ Windows 10/11: installatore `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (senza diritti di a
 
 ## Licenza
 
-Basato su **ESP32-DATV v0.1.1 di SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, vedi `LICENSE`); le parti di terzi mantengono le loro licenze (vedi il README in inglese). Solo uso radioamatoriale, nei limiti della propria licenza.
+Vedi `LICENSE` e `THIRD_PARTY.md`. Solo uso radioamatoriale, nei limiti della propria licenza.

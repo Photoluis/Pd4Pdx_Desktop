@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/11 と Linux**）。Pd4Pdx（Portsdown 4 - IZ7PDX Edition）のスタイルです。
+PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/11 と Linux**）。Pd4Pdx のスタイルです。
 
 - **DATV TX** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** ボード、**ADALM-Pluto**、**HackRF One**。
 - **DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。
@@ -13,7 +13,7 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
-バージョン **0.34.0** · 完全なドキュメントは[英語の README](README.md) にあります。
+バージョン **0.35.0** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 
@@ -63,4 +63,4 @@ Windows 10/11：インストーラー `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（管理�
 
 ## ライセンス
 
-**SP8ESA の ESP32-DATV v0.1.1** に基づいています（PolyForm Noncommercial 1.0.0、Required Notice: Copyright (c) 2026 SP8ESA、`LICENSE` を参照）。第三者のコンポーネントはそれぞれのライセンスに従います（英語の README を参照）。アマチュア無線の用途に限り、免許の範囲内でご使用ください。
+`LICENSE` と `THIRD_PARTY.md` を参照してください。アマチュア無線の用途に限り、免許の範囲内でご使用ください。

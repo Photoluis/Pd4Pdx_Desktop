@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) in de stijl van Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) in de stijl van Pd4Pdx.
 
 - **DATV TX** DVB-S / DVB-S2 met **ESP32-C3 / S3 / C5**-borden, **ADALM-Pluto** of **HackRF One**.
 - **DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).
@@ -13,7 +13,7 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-Versie **0.34.0** · De volledige documentatie staat in de [Engelse README](README.md).
+Versie **0.35.0** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 
@@ -63,4 +63,4 @@ Windows 10/11: installatieprogramma `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (zonder beh
 
 ## Licentie
 
-Gebaseerd op **ESP32-DATV v0.1.1 van SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zie `LICENSE`); onderdelen van derden houden hun licenties (zie de Engelse README). Alleen voor zendamateurgebruik, binnen uw vergunning.
+Zie `LICENSE` en `THIRD_PARTY.md`. Alleen voor zendamateurgebruik, binnen uw vergunning.

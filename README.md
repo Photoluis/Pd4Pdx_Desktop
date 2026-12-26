@@ -6,8 +6,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in the style of Pd4Pdx
-(Portsdown 4 - IZ7PDX Edition).
+Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in the style of Pd4Pdx.
 
 - **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards, an **ADALM-Pluto** or a **HackRF One**.
 - **DATV RX** DVB-S2 with **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** or **HackRF One** (QO-100 WB spectrum, click to tune).
@@ -21,8 +20,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.34.0** (pre-release). Based on **ESP32-DATV v0.1.1 by SP8ESA** -
-https://github.com/SP8ESA/ESP32-DATV (see *Licence*).
+Version **0.35.0** (pre-release).
 
 ## Main window
 
@@ -53,7 +51,7 @@ DATV TROPO, the NB = voice). The centre of the window follows the mode; every pa
 | DATV TROPO | the same + the **TROPO page** | DATV RX on the band itself (no LNB) | DATV TX |
 | SSTV / SSDV | the SSTV window (RX, SSDV, TX, gallery) | SSTV RX on the chosen SDR | picture TX |
 | CW | CW TX + CW RX, MONITOR SDR in CW above | MONITOR SDR in CW + decoder | CW TX |
-| Voice FM·AM·SSB | MONITOR SDR + the **VOICE page** | MONITOR SDR | (next version) |
+| Voice FM·AM·SSB | MONITOR SDR + the **VOICE page** | MONITOR SDR | voice TX with the microphone |
 
 ![DATV TROPO](docs/img/tropo.png)
 
@@ -67,7 +65,11 @@ ADIF: MODE ATV (DATV is not an ADIF mode), PROP_MODE TR, DVB-S2 data in the comm
 
 **VOICE mode** (RX): demodulator FM / AM / USB / LSB, filter of each mode (SSB 1.8-3.0 kHz, AM 4-9 kHz, FM channel
 6.25 / 12.5 / 25 kHz), AGC FAST / MED / SLOW / OFF, squelch over the noise floor, tuning step 10 Hz - 25 kHz,
-S-meter (S/N over the floor, level in dBFS). Transmitting with a microphone comes in a next version.
+S-meter (S/N over the floor, level in dBFS).
+**VOICE TX** with the microphone: USB / LSB / AM / FM (±2.5 or ±5 kHz, CTCSS) on an **ADALM-Pluto** or a
+**HackRF One** (or an IQ file to test without RF); microphone gain, compressor, level, time-out. With TX⇄RX SYNC the
+TX follows the receiver (QO-100 NB: its uplink). RF only after a confirmation; the receiver is muted while you
+transmit, except on QO-100 where you hear your own downlink.
 
 **CW mode**: the CW decoder reads the MONITOR SDR audio; with TX⇄RX SYNC the CW TX follows the listened carrier
 (QO-100 NB: its uplink); the TX tile (Pluto / HackRF) is the CW transmitter; RF with the Pluto or the HackRF only
@@ -189,7 +191,7 @@ group and adds a menu entry.
 | Folder | Content |
 |---|---|
 | `host/` | the program (Python, PyQt5) and its tests (`python -m unittest discover -p "test_*.py"`) |
-| `firmware/` | headers of the ESP32-C3 firmware of SP8ESA (the firmware itself is the SP8ESA release binary) |
+| `firmware/` | headers of the ESP32-C3 firmware (the firmware itself is the original release binary) |
 | `firmware_s3/`, `firmware_c5/` | ESP32-S3 and ESP32-C5 firmware for this host (ESP-IDF) |
 | `rx/` | leansdr / leandvb and LDPC decoder for DVB-S2 RX, Windows build script and patches |
 | `tools/` | release, logo, ssdv, HSmodem, Pico firmware helpers, RTL debug tool |
@@ -197,12 +199,7 @@ group and adds a menu entry.
 
 ## Licence
 
-The original ESP32-DATV code is under **PolyForm Noncommercial 1.0.0**
-(Required Notice: Copyright (c) 2026 SP8ESA) - see `LICENSE`; the original documentation is in
-`README_SP8ESA.md`. Third-party parts keep their own licences: leansdr (GPL-3.0), LDPC decoder by Ahmet Inan,
-ssdv (GPL-3.0), HSmodem (GPL-3.0), libiio (LGPL-2.1), libhackrf (GPL-2.0), libwdi (LGPL-3.0), FFmpeg (GPL),
-PyQt5 (GPL-3.0), Python (PSF). The SDRplay API, VB-CABLE and the ADALM-Pluto drivers are not included: they
-come from their makers.
+See [`LICENSE`](LICENSE) and [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 Amateur radio use only, within the limits of your licence. The program checks hardware limits, not band plans
 or power.

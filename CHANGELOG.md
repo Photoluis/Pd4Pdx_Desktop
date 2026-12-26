@@ -2,6 +2,22 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.35.0 — 26/12/2026
+
+- OPERATING MODE phase 5b, VOICE TX with the microphone: `host/voice_tx.py` (all our own DSP, numpy only):
+  microphone of any rate -> 12 kHz, band-pass 250-2800 Hz, mic gain -20..+30 dB, compressor (up to +20 dB, 0.5 s
+  release), soft clip; USB / LSB (complex band-pass FIR, opposite sideband and carrier below -45 dB), AM (carrier +
+  audio), FM ±2.5 / ±5 kHz with CTCSS 67-250.3 Hz; polyphase interpolator to 2.4 MS/s (out-of-channel products below
+  -60 dBc), LO 100 kHz below the dial, magnitude limiter, 10 ms ramp at the end; ~10 % of one core.
+- VOICE page: "Voice TX" row (transmitter ADALM-Pluto / HackRF One / IQ file for tests, TX frequency, level,
+  HackRF RF amp, microphone, gain, compressor, FM deviation, CTCSS, time-out 1-30 min, mic meter, PTT). PTT of the
+  display row works in VOICE. Pluto / HackRF ask for a confirmation before going on the air (Yes / Yes until I close
+  the program / No). TX⇄RX SYNC: the TX follows the MONITOR SDR (QO-100 NB: uplink = DL − 8089.5); the TX tile Pluto /
+  HackRF chooses the transmitter. Receiver audio muted while transmitting (not on the QO-100 uplink: you hear your own
+  downlink); a HackRF receiving is stopped first and restarted after the TX (half duplex). Mode change refused while
+  on the air; the TX stops when the window closes.
+- Tests: `test_voice_tx.py` (10); suite 247/247. Only IQ files were written: no RF.
+
 ## v0.34.0 — 26/12/2026
 
 - OPERATING MODE phase 5, VOICE (RX): page VOICE FM·AM·SSB under the MONITOR SDR: demodulator FM / AM / USB / LSB

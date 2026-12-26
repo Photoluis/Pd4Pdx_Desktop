@@ -493,6 +493,18 @@ IT = {
         "Doppio clic: nominativo e locatore di quel QSO vanno nella stazione corrispondente",
     "no LNB: the RX receives the band directly": "senza LNB: l'RX riceve la banda direttamente",
     "TX voice: next phase": "TX in fonia: prossima fase",
+    "Voice TX": "TX fonia", "VOICE TX": "TX FONIA", "Microphone": "Microfono", "Compressor": "Compressore",
+    "Default microphone": "Microfono predefinito", "no CTCSS": "senza CTCSS", "Transmitter": "Trasmettitore",
+    "IQ file (test, no RF)": "File IQ (prova, nessuna RF)", "microphone not available": "microfono non disponibile",
+    "Microphone gain": "Guadagno del microfono", "HackRF RF amplifier (+11 dB)": "Amplificatore RF della HackRF (+11 dB)",
+    "Time-out: the transmission stops by itself after this time":
+        "Tempo massimo: la trasmissione si ferma da sola dopo questo tempo",
+    "Voice TX: time-out ({m} min)": "TX fonia: tempo massimo raggiunto ({m} min)",
+    "Voice TX: {t} (the TX tile)": "TX fonia: {t} (la tessera TX)",
+    "TX frequency (suppressed carrier in SSB). With TX⇄RX SYNC it follows the receiver; QO-100 NB: the uplink of the downlink you listen to":
+        "Frequenza TX (portante soppressa in SSB). Con TX⇄RX SYNC segue il ricevitore; QO-100 NB: l'uplink del downlink che ascolti",
+    "Click a signal on the spectrum, or RX START. PTT = transmit with the microphone.":
+        "Clic su un segnale dello spettro, o RX START. PTT = trasmetti col microfono.",
     "Demodulator": "Demodulatore", "Filter": "Filtro", "Squelch": "Squelch", "Tuning": "Sintonia",
     "channel": "canale", "receiver stopped": "ricevitore fermo", "OFF": "OFF",
     "Squelch: the audio opens when the channel is this many dB over the floor (0 = always open)":

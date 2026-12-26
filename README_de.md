@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**) im Stil von Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**) im Stil von Pd4Pdx.
 
 - **DATV TX** DVB-S / DVB-S2 mit **ESP32-C3 / S3 / C5**, **ADALM-Pluto** oder **HackRF One**.
 - **DATV RX** DVB-S2 mit **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** oder **HackRF One** (QO-100-WB-Spektrum, Klick zum Abstimmen).
@@ -13,7 +13,7 @@ Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**)
 - **Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.
 - Oberfläche in **12 Sprachen** (Einstellungen → Sprache).
 
-Version **0.34.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
+Version **0.35.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
 
 ## Satelliten
 
@@ -63,4 +63,4 @@ Windows 10/11: Installer `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (ohne Administratorrec
 
 ## Lizenz
 
-Basiert auf **ESP32-DATV v0.1.1 von SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, siehe `LICENSE`); Fremdkomponenten behalten ihre Lizenzen (siehe englisches README). Nur für den Amateurfunk, im Rahmen Ihrer Lizenz.
+Siehe `LICENSE` und `THIRD_PARTY.md`. Nur für den Amateurfunk, im Rahmen Ihrer Lizenz.

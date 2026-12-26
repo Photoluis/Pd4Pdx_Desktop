@@ -53,7 +53,7 @@ ZOOM_CHOICES = (100, 110, 125, 150, 175, 200, 225, 250)
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.34.0"
+EDITION_VERSION = "0.35.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -1828,6 +1828,24 @@ class MainWindow(W.QMainWindow):
         if abs(cw.freq.value() - tx) > 1e-6 and cw.freq.minimum() <= tx <= cw.freq.maximum():
             cw.freq.setValue(tx)
 
+    def voice_sync(self):
+        """v0.35.0 (FONIA mode): the TX tile Pluto / HackRF is the voice transmitter (when the tile changes), and with
+        TX⇄RX SYNC on the voice TX follows the MONITOR SDR (direct bands: the same frequency; QO-100 NB: uplink)."""
+        v = getattr(self, "voice", None)
+        if v is None or v.on_air():
+            return
+        if self.board != getattr(self, "_voice_board_seen", None):
+            self._voice_board_seen = self.board
+            if self.board in ("pluto", "hackrf") and v.set_tx_kind(self.board):
+                self.log_line(T("Voice TX: {t} (the TX tile)").format(t=v.tx_kind.currentText()))
+        link = getattr(self.rx_band, "link", None)
+        mon = self.monitor_sdr()
+        if mon is None or link is None or not link.isChecked():
+            return
+        tx = round(mon.dial - 8089.5, 6) if mon.dial > 10000 else round(mon.dial, 6)
+        if abs(v.tx_freq.value() - tx) > 1e-6 and v.tx_freq.minimum() <= tx <= v.tx_freq.maximum():
+            v.tx_freq.setValue(tx)
+
     def open_cw(self):
         """v0.30.0: the CW mode (its page holds CW TX and CW RX)."""
         self.ensure_cw()
@@ -2455,8 +2473,11 @@ class MainWindow(W.QMainWindow):
             self.tx_display.set_state(stx.up.value(), " · ".join((stx.side.currentText(),
                                       stx.output.currentText().split(" ")[0], self.op_mode.upper() + " TX")),
                                       "ON AIR", bool(self.tx_on_air()), True, decimals=5)
-        elif self.op_mode == op_modes.VOICE:
-            self.tx_display.set_state(None, T("TX voice: next phase"), "ON AIR", False, False, decimals=5)
+        elif self.op_mode == op_modes.VOICE and getattr(self, "voice", None) is not None:
+            self.voice_sync()
+            v = self.voice
+            self.tx_display.set_state(v.tx_freq.value(), " · ".join((v.tx_mode(), v.tx_kind.currentText().split(" ")[0],
+                                      T("VOICE TX"))), "ON AIR", v.on_air(), True, decimals=5)
         elif mtx:
             stx = self.sstv_win.tx
             self.tx_display.set_state(stx.up.value(), " · ".join((stx.side.currentText(), mtx.upper(), "SSTV TX")),
@@ -2516,7 +2537,7 @@ class MainWindow(W.QMainWindow):
         on = bool(self.tx_on_air())
         self.start_button.setChecked(on)
         self.start_button.setText("PTT STOP" if on else "PTT")
-        self.start_button.setEnabled(self.op_mode != op_modes.VOICE)
+        self.start_button.setEnabled(True)
 
     def set_qrz(self, text):
         self.qrz = "".join(ch for ch in str(text).upper() if ch.isalnum() or ch == "/")[:12]
@@ -2785,6 +2806,9 @@ class MainWindow(W.QMainWindow):
         cw = getattr(self, "cw_win", None)
         if cw is not None and (cw.keyer is not None or cw.sender is not None or cw.tune_button.isChecked()):
             return "CW"
+        v = getattr(self, "voice", None)
+        if v is not None and v.on_air():                  # v0.35.0
+            return "VOICE"
         return ""
 
     def choose_band(self, view):
@@ -2910,7 +2934,7 @@ class MainWindow(W.QMainWindow):
             b.setChecked(k == self.op_mode)
         notes = {op_modes.DATV_QO100: "", op_modes.DATV_TROPO: T("no LNB: the RX receives the band directly"),
                  op_modes.SSTV: "", op_modes.SSDV: "", op_modes.CW: "",
-                 op_modes.VOICE: T("TX voice: next phase")}
+                 op_modes.VOICE: ""}
         if hasattr(self, "mode_note"):
             self.mode_note.setText(notes.get(self.op_mode, ""))
 
@@ -2990,7 +3014,9 @@ class MainWindow(W.QMainWindow):
         """v0.34.0: FONIA page = demodulator FM / AM / USB / LSB, filter, AGC, squelch, step, S-meter of the
         MONITOR SDR (which stays above it with its spectrum)."""
         import voice_panel
-        self.voice = voice_panel.VoicePanel(self.store, self.ensure_sats, sounds=getattr(self, "sounds", None))
+        self.voice = voice_panel.VoicePanel(self.store, self.ensure_sats, sounds=getattr(self, "sounds", None),
+                                            log=self.log_line)
+        self.voice.tx_changed.connect(lambda _on: self.update_displays())
         i18n.translate_tree(self.voice)
         return self.voice
 
@@ -3084,8 +3110,10 @@ class MainWindow(W.QMainWindow):
                 cw.stop()
             else:
                 cw.send()
-        else:
-            self.log_line(T("TX voice: next phase"))
+        else:                                              # v0.35.0: voice TX with the microphone
+            if getattr(self, "voice", None) is None:
+                self.show_mode_page(op_modes.VOICE)
+            self.voice.ptt_toggle()
         self.update_displays()
 
     def fill_sdr_dock(self):
@@ -3446,6 +3474,8 @@ class MainWindow(W.QMainWindow):
                 w.rot.close()
             w.close()
         self.rx_panel.close_window()
+        if getattr(self, "voice", None) is not None:     # v0.35.0: the voice TX stops with the window
+            self.voice.shutdown()
         for name in ("sstv_win", "cw_win", "cw_rx_win", "hs_win"):     # v0.30.0: embedded tools stop too
             win = getattr(self, name, None)
             if win is not None:

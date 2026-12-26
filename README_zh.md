@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-面向 PC 的业余无线电 DATV 与窄带电台（**Windows 10/11 和 Linux**），采用 Pd4Pdx（Portsdown 4 - IZ7PDX Edition）风格。
+面向 PC 的业余无线电 DATV 与窄带电台（**Windows 10/11 和 Linux**），采用 Pd4Pdx 风格。
 
 - **DATV 发射** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** 板卡、**ADALM-Pluto** 或 **HackRF One**。
 - **DATV 接收** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP** 或 **HackRF One**（QO-100 宽带频谱，点击即可调谐）。
@@ -13,7 +13,7 @@
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
-版本 **0.34.0** · 完整文档见[英文 README](README.md)。
+版本 **0.35.0** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 
@@ -63,4 +63,4 @@ Windows 10/11：安装程序 `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（无需管理员�
 
 ## 许可
 
-基于 **SP8ESA 的 ESP32-DATV v0.1.1**（PolyForm Noncommercial 1.0.0，Required Notice: Copyright (c) 2026 SP8ESA，见 `LICENSE`）；第三方组件保留各自的许可（见英文 README）。仅限业余无线电用途，并须在您的执照范围内使用。
+见 `LICENSE` 和 `THIRD_PARTY.md`。仅限业余无线电用途，并须在您的执照范围内使用。

@@ -4,7 +4,7 @@
 
 ![Pd4Pdx Desktop](docs/img/main_en.png)
 
-Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w stylu Pd4Pdx (Portsdown 4 - IZ7PDX Edition).
+Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w stylu Pd4Pdx.
 
 - **DATV TX** DVB-S / DVB-S2 z płytkami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** lub **HackRF One**.
 - **DATV RX** DVB-S2 z **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** lub **HackRF One** (widmo QO-100 WB, kliknij, aby dostroić).
@@ -13,7 +13,7 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
-Wersja **0.34.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
+Wersja **0.35.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 
@@ -63,4 +63,4 @@ Windows 10/11: instalator `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez uprawnień admin
 
 ## Licencja
 
-Na bazie **ESP32-DATV v0.1.1 autorstwa SP8ESA** (PolyForm Noncommercial 1.0.0, Required Notice: Copyright (c) 2026 SP8ESA, zob. `LICENSE`); części zewnętrzne zachowują swoje licencje (zob. README po angielsku). Tylko do użytku krótkofalarskiego, w granicach Twojej licencji.
+Zob. `LICENSE` i `THIRD_PARTY.md`. Tylko do użytku krótkofalarskiego, w granicach Twojej licencji.

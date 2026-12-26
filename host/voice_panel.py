@@ -4,12 +4,27 @@ The receiver is the MONITOR SDR of the Satellites window (shown above this page 
 page chooses its demodulator FM / AM / USB / LSB, the filter width of each mode, the AGC speed, the squelch and the
 tuning step, and shows an S-meter (level of the filtered channel and S/N over the floor followed by the meter).
 The settings are applied to the MONITOR SDR only in the FONIA mode (MainWindow sets sat_win.mon_setup).
-TX with the microphone: a later phase, after an explicit ok for the RF."""
+v0.35.0 TX: microphone (any input device) -> voice_tx (USB / LSB / AM / FM with CTCSS) -> ADALM-Pluto, HackRF One
+or an IQ file (test, no RF). PTT here or on the display row; Pluto / HackRF only after a confirmation (Yes / Yes until
+I close the program / No); time-out timer; the receiver audio is muted while transmitting (except QO-100, where you
+listen to your own downlink with headphones), the HackRF (half duplex) stops its MONITOR SDR first."""
+import os
+import tempfile
+import time
+
+import numpy as np
 from PyQt5 import QtCore, QtGui
+from PyQt5 import QtMultimedia as M
 from PyQt5 import QtWidgets as W
 
 import sdr_audio
+import voice_tx
 from i18n import T
+
+TX_KINDS = {"pluto": ("ADALM-Pluto", (70.0, 6000.0), (-89.75, 0.0), -20.0),
+            "hackrf": ("HackRF One", (1.0, 6000.0), (-47.0, 0.0), -20.0),
+            "file": ("IQ file (test, no RF)", (1.0, 6000.0), (-89.75, 0.0), -20.0)}
+FILE_PATH = os.path.join(tempfile.gettempdir(), "pd4pdx_voice_tx.cf32")
 
 VOICE_MODES = ("FM", "AM", "USB", "LSB")
 STEPS_HZ = (10, 100, 500, 1000, 5000, 6250, 12500, 25000)
@@ -96,14 +111,46 @@ class SMeter(W.QWidget):
                        QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter, "SQL")
 
 
-class VoicePanel(W.QWidget):
-    def __init__(self, store, sats_host, sounds=None, parent=None):
+class MicMeter(W.QWidget):
+    """Microphone level after the chain: bar -40..0 dBFS, red over -3."""
+
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.store, self.sats_host, self.sounds = store, sats_host, sounds
+        self.db = -120.0
+        self.setFixedHeight(16)
+        self.setMinimumWidth(120)
+
+    def set_db(self, db):
+        self.db = db
+        self.update()
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        r = self.rect()
+        p.fillRect(r, QtGui.QColor("#20242b"))
+        frac = min(1.0, max(0.0, (self.db + 40) / 40))
+        col = "#ff3426" if self.db > -3 else "#ffd21f" if self.db > -12 else "#32ff6e"
+        p.fillRect(QtCore.QRectF(0, 0, r.width() * frac, r.height()), QtGui.QColor(col))
+        p.setPen(QtGui.QColor("#dfe6ee"))
+        p.drawText(r, QtCore.Qt.AlignCenter, "MIC" if self.db < -100 else f"MIC {self.db:.0f} dB")
+
+
+class VoicePanel(W.QWidget):
+    tx_changed = QtCore.pyqtSignal(bool)
+
+    def __init__(self, store, sats_host, sounds=None, parent=None, log=print):
+        super().__init__(parent)
+        self.store, self.sats_host, self.sounds, self.log = store, sats_host, sounds, log
+        self.sender = self.iq = self.chain = self.audio = self.io = None
+        self.rf_ok_session = False
+        self.tx_t0 = 0.0
+        self.muted_vol = None
+        self.restart_monitor = False
         outer = W.QVBoxLayout(self)
         outer.setContentsMargins(6, 4, 6, 4)
         lay = W.QHBoxLayout()
         outer.addLayout(lay)
+        outer.addLayout(self.build_tx())
         outer.addStretch(1)                               # taller dock: the controls stay at the top
 
         # demodulator + filter
@@ -193,7 +240,7 @@ class VoicePanel(W.QWidget):
         l4.addWidget(self.vol, 1, 1)
         lay.addWidget(g4, 1)
 
-        self.note = W.QLabel(T("Click a signal on the spectrum, or RX START. TX with the microphone: next phase."))
+        self.note = W.QLabel(T("Click a signal on the spectrum, or RX START. PTT = transmit with the microphone."))
         self.note.setWordWrap(True)
         self.note.setMaximumWidth(230)
         self.note.setStyleSheet("color:#8a93a0")
@@ -210,6 +257,316 @@ class VoicePanel(W.QWidget):
         self.timer.setInterval(200)
         self.timer.timeout.connect(self.poll)
         self.timer.start()
+
+    # --- TX section (v0.35.0) -----------------------------------------------------------------------------------
+    def build_tx(self):
+        g = W.QGroupBox(T("Voice TX"))
+        row = W.QHBoxLayout(g)
+        self.tx_kind = W.QComboBox()
+        for k, (label, _r, _l, _d) in TX_KINDS.items():
+            self.tx_kind.addItem(T(label), k)
+        self.tx_kind.setCurrentIndex(max(0, self.tx_kind.findData(str(self.setting("voice_tx_kind", "file")))))
+        self.tx_freq = W.QDoubleSpinBox()
+        self.tx_freq.setDecimals(6)
+        self.tx_freq.setSuffix(" MHz")
+        self.tx_freq.setMinimumWidth(150)
+        self.tx_freq.setToolTip(T("TX frequency (suppressed carrier in SSB). With TX⇄RX SYNC it follows the receiver; "
+                                  "QO-100 NB: the uplink of the downlink you listen to"))
+        self.tx_level = W.QDoubleSpinBox()
+        self.tx_level.setDecimals(2)
+        self.tx_level.setSuffix(" dB")
+        self.tx_level.setToolTip(T("SDR output level below the maximum (Pluto: attenuation; HackRF: TX VGA 0..47 dB)"))
+        self.hackrf_amp = W.QCheckBox("RF amp")
+        self.hackrf_amp.setToolTip(T("HackRF RF amplifier (+11 dB)"))
+        self.hackrf_amp.setChecked(str(self.setting("voice_hackrf_amp", "false")).lower() == "true")
+        self.mic = W.QComboBox()
+        self.mic.setMinimumWidth(180)
+        self.fill_mics()
+        self.mic_gain = W.QSpinBox()
+        self.mic_gain.setRange(-20, 30)
+        self.mic_gain.setSuffix(" dB")
+        self.mic_gain.setValue(int(self.setting("voice_mic_gain", 0)))
+        self.mic_gain.setToolTip(T("Microphone gain"))
+        self.comp = W.QCheckBox(T("Compressor"))
+        self.comp.setChecked(str(self.setting("voice_comp", "true")).lower() == "true")
+        self.fm_dev = W.QComboBox()
+        for d in voice_tx.FM_DEVIATIONS:
+            self.fm_dev.addItem(f"FM ±{d / 1000:g} kHz", d)
+        self.fm_dev.setCurrentIndex(max(0, self.fm_dev.findData(float(self.setting("voice_fm_dev", 2500.0)))))
+        self.ctcss = W.QComboBox()
+        for c in voice_tx.CTCSS:
+            self.ctcss.addItem(T("no CTCSS") if c == 0 else f"CTCSS {c:.1f} Hz", c)
+        self.ctcss.setCurrentIndex(max(0, self.ctcss.findData(float(self.setting("voice_ctcss", 0.0)))))
+        self.tot = W.QSpinBox()
+        self.tot.setRange(1, 30)
+        self.tot.setSuffix(" min")
+        self.tot.setValue(int(self.setting("voice_tot", 5)))
+        self.tot.setToolTip(T("Time-out: the transmission stops by itself after this time"))
+        self.mic_meter = MicMeter()
+        self.ptt = W.QPushButton("PTT")
+        self.ptt.setCheckable(True)
+        self.ptt.setMinimumSize(110, 36)
+        self.ptt.toggled.connect(self.ptt_toggled)
+        self.tx_state = W.QLabel("")
+        self.tx_state.setStyleSheet("color:#8a93a0")
+        for label, w in ((T("Transmitter"), self.tx_kind), ("TX", self.tx_freq), (T("Level"), self.tx_level),
+                         ("", self.hackrf_amp), (T("Microphone"), self.mic), ("", self.mic_gain), ("", self.comp),
+                         ("", self.fm_dev), ("", self.ctcss), ("TOT", self.tot), ("", self.mic_meter),
+                         ("", self.ptt)):
+            if label:
+                row.addWidget(W.QLabel(label))
+            row.addWidget(w)
+        row.addWidget(self.tx_state, 1)
+        self.tx_kind.currentIndexChanged.connect(lambda _i: self.kind_changed())
+        self.tx_freq.valueChanged.connect(lambda v: self.save(f"voice_{self.kind()}_freq", float(v)))
+        self.tx_level.valueChanged.connect(lambda v: self.save(f"voice_{self.kind()}_level", float(v)))
+        self.hackrf_amp.toggled.connect(lambda on: self.save("voice_hackrf_amp", "true" if on else "false"))
+        self.mic.currentIndexChanged.connect(lambda _i: self.save("voice_mic", self.mic.currentText()))
+        self.mic_gain.valueChanged.connect(self.mic_gain_changed)
+        self.comp.toggled.connect(self.comp_changed)
+        self.fm_dev.currentIndexChanged.connect(lambda _i: self.save("voice_fm_dev", self.fm_dev.currentData()))
+        self.ctcss.currentIndexChanged.connect(lambda _i: self.save("voice_ctcss", self.ctcss.currentData()))
+        self.tot.valueChanged.connect(lambda v: self.save("voice_tot", int(v)))
+        self.kind_changed()
+        self.tx_timer = QtCore.QTimer(self)
+        self.tx_timer.setInterval(40)
+        self.tx_timer.timeout.connect(self.tx_poll)
+        return self.wrap(g)
+
+    @staticmethod
+    def wrap(widget):
+        lay = W.QHBoxLayout()
+        lay.addWidget(widget)
+        return lay
+
+    def kind(self):
+        return self.tx_kind.currentData() or "file"
+
+    def kind_changed(self):
+        k = self.kind()
+        _label, rng, lvl, lvl_def = TX_KINDS[k]
+        self.save("voice_tx_kind", k)
+        for box, r, key, d in ((self.tx_freq, rng, f"voice_{k}_freq", 2400.250 if k != "hackrf" else 145.500),
+                               (self.tx_level, lvl, f"voice_{k}_level", lvl_def)):
+            box.blockSignals(True)
+            box.setRange(*r)
+            try:
+                box.setValue(float(self.setting(key, d)))
+            except (TypeError, ValueError):
+                box.setValue(d)
+            box.blockSignals(False)
+        self.hackrf_amp.setVisible(k == "hackrf")
+
+    def set_tx_kind(self, kind):
+        """The TX tile of the main window (pluto / hackrf) chooses the transmitter (not while on the air)."""
+        if self.on_air() or kind not in TX_KINDS:
+            return False
+        i = self.tx_kind.findData(kind)
+        if i >= 0 and i != self.tx_kind.currentIndex():
+            self.tx_kind.setCurrentIndex(i)
+            return True
+        return False
+
+    def fill_mics(self):
+        want = str(self.setting("voice_mic", ""))
+        self.mic.clear()
+        self.mic.addItem(T("Default microphone"), None)
+        for d in M.QAudioDeviceInfo.availableDevices(M.QAudio.AudioInput):
+            self.mic.addItem(d.deviceName(), d)
+        i = self.mic.findText(want) if want else 0
+        self.mic.setCurrentIndex(max(0, i))
+
+    def mic_gain_changed(self, v):
+        self.save("voice_mic_gain", int(v))
+        if self.chain is not None:
+            self.chain.set_gain_db(v)
+
+    def comp_changed(self, on):
+        self.save("voice_comp", "true" if on else "false")
+        if self.chain is not None:
+            self.chain.compressor = on
+
+    # --- TX engine ---------------------------------------------------------------------------------------------
+    def on_air(self):
+        return self.sender is not None
+
+    def ptt_toggle(self):
+        self.ptt.setChecked(not self.ptt.isChecked())
+
+    def set_ptt(self, on):
+        self.ptt.blockSignals(True)
+        self.ptt.setChecked(on)
+        self.ptt.blockSignals(False)
+        self.ptt.setText("PTT STOP" if on else "PTT")
+        self.ptt.setStyleSheet("background:#c0182a; color:white; font-weight:bold" if on else "")
+
+    def rf_confirm(self, mode):
+        k = self.kind()
+        if k == "file" or self.rf_ok_session:
+            return True
+        box = W.QMessageBox(W.QMessageBox.Warning, T("RF transmission"),
+                            f"{T('Voice TX')} {mode} · {TX_KINDS[k][0]}\n\n{self.tx_freq.value():.6f} MHz · "
+                            f"{self.tx_level.value():g} dB" +
+                            (" · RF amp ON" if k == "hackrf" and self.hackrf_amp.isChecked() else ""), parent=self)
+        yes = box.addButton(T("Yes"), W.QMessageBox.YesRole)
+        always = box.addButton(T("Yes, until I close the program"), W.QMessageBox.YesRole)
+        no = box.addButton(T("No"), W.QMessageBox.NoRole)
+        box.setDefaultButton(no)
+        box.exec_()
+        if box.clickedButton() is always:
+            self.rf_ok_session = True
+        return box.clickedButton() in (yes, always)
+
+    def tx_mode(self):
+        m = self.mode or "USB"
+        return m if m in voice_tx.MODES else "USB"
+
+    def ptt_toggled(self, on):
+        if on:
+            self.start_tx()
+        else:
+            self.stop_tx()
+
+    def open_mic(self):
+        dev = self.mic.currentData() or M.QAudioDeviceInfo.defaultInputDevice()
+        fmt = M.QAudioFormat()
+        fmt.setSampleRate(48000)
+        fmt.setChannelCount(1)
+        fmt.setSampleSize(16)
+        fmt.setCodec("audio/pcm")
+        fmt.setByteOrder(M.QAudioFormat.LittleEndian)
+        fmt.setSampleType(M.QAudioFormat.SignedInt)
+        if not dev.isFormatSupported(fmt):
+            fmt = dev.nearestFormat(fmt)
+        self.fmt = fmt
+        self.audio = M.QAudioInput(dev, fmt, self)
+        self.audio.setBufferSize(fmt.sampleRate() * fmt.channelCount() * fmt.sampleSize() // 8 // 5)
+        self.io = self.audio.start()
+        if self.io is None:
+            raise RuntimeError(T("microphone not available"))
+        return fmt.sampleRate()
+
+    def mic_samples(self):
+        data = bytes(self.io.readAll()) if self.io is not None else b""
+        if not data:
+            return np.zeros(0, np.float32)
+        f = self.fmt
+        if f.sampleSize() == 16:
+            x = np.frombuffer(data[:len(data) // 2 * 2], "<i2").astype(np.float32) / 32768
+        elif f.sampleSize() == 32 and f.sampleType() == M.QAudioFormat.Float:
+            x = np.frombuffer(data[:len(data) // 4 * 4], "<f4").astype(np.float32)
+        elif f.sampleSize() == 32:
+            x = np.frombuffer(data[:len(data) // 4 * 4], "<i4").astype(np.float32) / 2 ** 31
+        else:
+            x = (np.frombuffer(data, np.uint8).astype(np.float32) - 128) / 128
+        ch = max(1, f.channelCount())
+        if ch > 1:
+            x = x[:len(x) // ch * ch].reshape(-1, ch).mean(axis=1)
+        return x
+
+    def start_tx(self):
+        mode = self.tx_mode()
+        k = self.kind()
+        f = self.tx_freq.value()
+        if self.on_air():
+            return
+        if not self.rf_confirm(mode):
+            self.set_ptt(False)
+            return
+        w = self.sats()
+        mon = w.mon if w is not None else None
+        try:
+            if k == "hackrf" and mon is not None and mon.kind == "hackrf":     # half duplex: the RX first stops
+                self.restart_monitor = True
+                w.mstart.setChecked(False)
+            fs = self.open_mic()
+            self.chain = voice_tx.MicChain(fs, self.mic_gain.value(), self.comp.isChecked())
+            self.iq = voice_tx.VoiceIq(mode, fm_dev=float(self.fm_dev.currentData() or 2500.0),
+                                       ctcss=float(self.ctcss.currentData() or 0.0) if mode == "FM" else 0.0,
+                                       pace=(k == "file"))
+            log = lambda line: QtCore.QMetaObject.invokeMethod(self.tx_state, "setText", QtCore.Qt.QueuedConnection,
+                                                               QtCore.Q_ARG(str, line))
+            self.sender = voice_tx.make_sender(k, self.iq, f, self.tx_level.value(), self.store,
+                                               self.hackrf_amp.isChecked(), FILE_PATH, log=log)
+            self.sender.start()
+        except Exception as e:
+            self.tx_state.setText(f"TX: {e}")
+            self.log(f"Voice TX: {e}")
+            self.cleanup_tx()
+            self.set_ptt(False)
+            return
+        self.tx_t0 = time.time()
+        if w is not None and not (2400.0 <= f <= 2400.5):           # no acoustic loop; QO-100: own downlink stays
+            self.muted_vol = w.vol.value()
+            if w.live.out is not None:
+                w.live.out.setVolume(0.0)
+        self.tx_timer.start()
+        self.set_ptt(True)
+        self.log(f"Voice TX {mode} {f:.6f} MHz · {TX_KINDS[k][0]}" + (f" ({FILE_PATH})" if k == "file" else ""))
+        if self.sounds is not None:
+            self.sounds.play("tx_on")
+        self.tx_changed.emit(True)
+
+    def tx_poll(self):
+        if self.iq is None:
+            return
+        x = self.mic_samples()
+        if len(x) and self.chain is not None:
+            a = self.chain.run(x)
+            if not self.iq.stopping:
+                self.iq.push(a)
+            self.mic_meter.set_db(self.chain.peak_db)
+        s = self.sender
+        if s is not None and not s.is_alive():
+            if s.error:
+                self.log(f"Voice TX: {s.error}")
+                self.tx_state.setText(f"TX: {s.error}")
+            self.finish_tx()
+            return
+        if self.iq.stopping:
+            if time.time() - getattr(self, "stop_t", time.time()) > 2.0:     # the sender did not end by itself
+                s.stop()
+            return
+        if time.time() - self.tx_t0 > self.tot.value() * 60:
+            self.log(T("Voice TX: time-out ({m} min)").format(m=self.tot.value()))
+            self.stop_tx()
+
+    def stop_tx(self):
+        if self.iq is None:
+            self.set_ptt(False)
+            return
+        self.stop_t = time.time()
+        self.iq.stop()                                     # 10 ms ramp, then the sender ends by itself
+
+    def cleanup_tx(self):
+        if self.audio is not None:
+            self.audio.stop()
+        self.audio = self.io = None
+        self.chain = None
+        self.mic_meter.set_db(-120.0)
+
+    def finish_tx(self):
+        self.tx_timer.stop()
+        self.cleanup_tx()
+        self.sender = self.iq = None
+        w = self.sats()
+        if w is not None and self.muted_vol is not None and w.live.out is not None:
+            w.live.out.setVolume(w.vol.value() / 100)
+        self.muted_vol = None
+        if self.restart_monitor and w is not None:
+            self.restart_monitor = False
+            w.mstart.setChecked(True)
+        self.set_ptt(False)
+        if self.sounds is not None:
+            self.sounds.play("tx_off")
+        self.tx_changed.emit(False)
+
+    def shutdown(self):
+        """Window closing: the transmission stops now."""
+        if self.sender is not None:
+            self.iq.stop()
+            self.sender.stop()
+            self.finish_tx()
 
     # --- settings --------------------------------------------------------------------------------------------
     def setting(self, key, default):
