@@ -15,7 +15,7 @@ Estación de radioaficionado DATV y banda estrecha para PC (**Windows 10/11 y Li
 - **Modo operativo** (fila MODO): DATV QO-100, DATV TROPO (corresponsal desde el locator, GOTO del rotor, registro de QSO enviado a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonía: un solo modo a la vez posee receptor, displays, espectro y PTT.
 - Interfaz en **12 idiomas** (Ajustes → Idioma).
 
-Versión **0.47.5** · La documentación completa está en el [README en inglés](README.md).
+Versión **0.48.0** · La documentación completa está en el [README en inglés](README.md).
 
 ## Satélites
 
@@ -30,6 +30,8 @@ Lista con búsqueda y filtros por modo y banda, AZ/EL actuales y próximo AOS pa
 Doble clic en un transmisor: el receptor va al enlace descendente con el Doppler y el demodulador adecuado (FM, USB, LSB, CW). **Seguir la señal** mantiene la señal más fuerte dentro de ±6 kHz (FM) o ±3 kHz (SSB/CW). Clic en el espectro para resintonizar, rueda para el ajuste fino.
 
 ### Rotor
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D (Wi-Fi o USB, solo acimut) o Combi-Track (AZ + EL): GOTO, STOP y SEGUIMIENTO del satélite elegido, preposicionado en el acimut del AOS 5 minutos antes. Al controlador solo se envían lecturas, GOTO y STOP.
 
@@ -53,6 +55,10 @@ Un clic en el espectro NB escucha allí en USB, LSB, CW o FM a través del LNB.
 
 RX desde la tarjeta de sonido, un archivo o un SDR (Martin, Scottie, Robot, PD; VIS hasta 0 dB, también sin VIS), galería con telemetría, TX por tarjeta de sonido, Pluto o HackRF en SSB; durante el envío se muestra la línea (SSTV) o el paquete (SSDV) en el aire.
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ Decodificador CW y CW TX con Pluto, HackRF o LMX2595: durante la transmisión el
 ## Ayuda a mejorar Pd4Pdx: opiniones, grados y clasificación
 
 **Herramientas → Opiniones y grados**: valora un módulo, informa de un error con los pasos o cuenta una prueba en el aire. Cada opinión vale puntos (1 valoración, 5 comentario o idea, 10 error o prueba) y sube de **grado** de Recluta a Generale, con **10 medallas** por ganar. **Ventajas:** obtienes grados, medallas y un **pergamino** PNG/PDF con tu indicativo; el proyecto recibe pruebas reales con equipos, antenas y PC distintos y corrige antes; todos ven la [clasificación pública](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), donde se descargan pergaminos y medallas. **Privacidad:** nada sale antes del registro y de ENVIAR; en la clasificación solo indicativo y puntos, y solo si lo eliges.
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## Instalación
 

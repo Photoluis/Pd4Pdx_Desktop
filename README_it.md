@@ -15,7 +15,7 @@ Stazione DATV e banda stretta radioamatoriale per il PC (**Windows 10/11 e Linux
 - **Modalità operativa** (riga MODO): DATV QO-100, DATV TROPO (corrispondente dal locatore, GOTO del rotore, registro QSO inviato a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: un solo modo alla volta possiede ricevitore, display, spettro e PTT.
 - Interfaccia in **12 lingue** (Impostazioni → Lingua).
 
-Versione **0.47.5** · La documentazione completa è nel [README in inglese](README.md).
+Versione **0.48.0** · La documentazione completa è nel [README in inglese](README.md).
 
 ## Satelliti
 
@@ -30,6 +30,8 @@ Elenco con ricerca e filtri per modo e banda, AZ/EL ora e prossimo AOS per il tu
 Doppio clic su un trasmettitore: il ricevitore va sul downlink con il Doppler e il demodulatore giusto (FM, USB, LSB, CW). **Segui il segnale** tiene il segnale più forte entro ±6 kHz (FM) o ±3 kHz (SSB/CW). Clic sullo spettro per risintonizzare, rotella per la sintonia fine.
 
 ### Rotore
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D (Wi-Fi o USB, solo azimut) o Combi-Track (AZ + EL): GOTO, STOP e TRACKING del satellite scelto, con preposizionamento sull'azimut dell'AOS 5 minuti prima. Al controller vanno solo letture, GOTO e STOP.
 
@@ -53,6 +55,10 @@ Un clic sullo spettro NB ascolta lì in USB, LSB, CW o FM attraverso l'LNB.
 
 RX dalla scheda audio, da file o da un SDR (Martin, Scottie, Robot, PD; VIS fino a 0 dB, anche senza VIS), galleria con telemetria, TX su scheda audio, Pluto o HackRF in SSB; durante l'invio si vede la riga (SSTV) o il pacchetto (SSDV) in aria.
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ Decoder CW e CW TX con Pluto, HackRF o LMX2595: durante la trasmissione il testo
 ## Aiuta a migliorare Pd4Pdx: feedback, gradi e classifica
 
 **Strumenti → Feedback e gradi**: valuta un modulo, segnala un errore con i passi o racconta un collaudo in aria. Ogni feedback vale punti (1 valutazione, 5 commento o idea, 10 errore o collaudo) e fa salire di **grado** da Recluta a Generale, con **10 medaglie** da conquistare. **Vantaggi:** tu ottieni gradi, medaglie e una **pergamena** PNG/PDF col tuo nominativo; il progetto riceve prove vere su apparati, antenne e PC diversi e corregge prima gli errori; tutti vedono la [classifica pubblica](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), dove si scaricano pergamene e medaglie. **Privacy:** nulla parte prima della registrazione e del tasto INVIA; in classifica solo nominativo e punti, e solo se lo scegli.
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## Installazione
 

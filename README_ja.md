@@ -15,7 +15,7 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
-バージョン **0.47.5** · 完全なドキュメントは[英語の README](README.md) にあります。
+バージョン **0.48.0** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 
@@ -30,6 +30,8 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 送信機をダブルクリックすると、受信機がドップラー補正と適切な復調（FM、USB、LSB、CW）でダウンリンクに同調します。**信号追従** は予測周波数の ±6 kHz（FM）または ±3 kHz（SSB/CW）内の最も強い信号を保持します。スペクトラムをクリックで再同調、ホイールで微調整。
 
 ### ローテーター
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D（Wi-Fi または USB、方位のみ）または Combi-Track（AZ + EL）：選んだ衛星の GOTO、STOP、追尾。AOS の 5 分前に AOS 方位へ事前移動します。コントローラーには位置の読み取り、GOTO、STOP のみを送ります。
 
@@ -53,6 +55,10 @@ NB スペクトラムをクリックすると、LNB 経由でその場所を USB
 
 サウンドカード、ファイル、SDR から受信（Martin、Scottie、Robot、PD。VIS は 0 dB まで、VIS なしでも可）、テレメトリ付きギャラリー、サウンドカード・Pluto・HackRF（SSB）で送信。送信中は送出中のライン（SSTV）またはパケット（SSDV）を表示します。
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ CW デコーダと Pluto、HackRF、LMX2595 による CW 送信。送信中は�
 ## Pd4Pdx の改善に協力：フィードバック、階級、ランキング
 
 **ツール → フィードバックと階級**：モジュールの評価、手順付きの不具合報告、実際の運用テストの報告ができます。フィードバックごとにポイント（評価 1、コメント・提案 5、不具合・テスト 10）が入り、**階級**が Recluta から Generale まで上がり、**10 個のメダル**があります。**メリット：** あなたは階級・メダル・コールサイン入りの**賞状** PNG/PDF を得られ、プロジェクトはさまざまな機器・アンテナ・PC での実際のテストを受けて早く不具合を直せます。誰でも賞状とメダルをダウンロードできる[公開ランキング](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec)を見られます。**プライバシー：** 登録して送信を押すまで何も送られません。ランキングに出るのはコールサインとポイントのみで、選んだ場合だけです。
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## インストール
 

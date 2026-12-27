@@ -15,7 +15,7 @@
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
-版本 **0.47.5** · 完整文档见[英文 README](README.md)。
+版本 **0.48.0** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 
@@ -30,6 +30,8 @@
 双击某个发射机：接收机按多普勒校正并用合适的解调方式（FM、USB、LSB、CW）调到下行频率。**跟踪信号** 在预测频率 ±6 kHz（FM）或 ±3 kHz（SSB/CW）范围内锁定最强信号。点击频谱重新调谐，滚轮微调。
 
 ### 天线转台
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D（Wi-Fi 或 USB，仅方位）或 Combi-Track（方位 + 仰角）：对所选卫星执行 GOTO、STOP 和跟踪，并提前 5 分钟转到 AOS 方位。发送给控制器的只有位置查询、GOTO 和 STOP。
 
@@ -53,6 +55,10 @@ Prosistel D（Wi-Fi 或 USB，仅方位）或 Combi-Track（方位 + 仰角）�
 
 从声卡、文件或 SDR 接收（Martin、Scottie、Robot、PD；VIS 低至 0 dB，也可无 VIS），带遥测的图库，通过声卡、Pluto 或 HackRF（SSB）发射；发送时显示正在发出的行（SSTV）或数据包（SSDV）。
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ CW 解码器以及使用 Pluto、HackRF 或 LMX2595 的 CW 发射：发射过程
 ## 帮助改进 Pd4Pdx：反馈、军衔与排行榜
 
 **工具 → 反馈与军衔**：为模块评分、报告带步骤的错误，或描述一次实际上空测试。每条反馈都有积分（评分 1，评论或建议 5，错误或测试 10），**军衔**从 Recluta 升到 Generale，共有 **10 枚奖章**。**好处：** 你获得军衔、奖章和带呼号的**奖状** PNG/PDF；项目获得不同设备、天线和电脑上的真实测试，更快修正错误；所有人都能看到[公开排行榜](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec)并下载奖状和奖章。**隐私：** 注册并按发送之前不会发出任何内容；排行榜只显示呼号和积分，且仅在你选择时显示。
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## 安装
 

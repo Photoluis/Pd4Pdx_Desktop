@@ -606,6 +606,7 @@ class MissionControlWindow(W.QWidget):
 import os                                                     # noqa: E402
 
 MAP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "maps")
+import map_tiles                                              # noqa: E402  v0.48.0
 MAP_FILE = os.path.join(MAP_DIR, "world_dark_5400x2700.jpg")             # v0.42.0: 15 px per degree
 if not os.path.exists(MAP_FILE):
     MAP_FILE = os.path.join(MAP_DIR, "world_dark_2048x1024.jpg")
@@ -709,11 +710,14 @@ class RadarTile(Tile):
 
 
 class MapTile(Tile):
-    """World map (v0.42.0): opens on the IARU region of the own station; wheel = zoom at the pointer, drag = move,
-    double click = back to the region, right click = region / all stations / world."""
+    """World map (v0.42.0): wheel = zoom at the pointer, drag = move, right click = views and map type.
+    v0.48.0: online tiles (Esri World Imagery, names, streets; map_tiles.py) over the built-in offline map, opens
+    around the own station (APRS is local: ~100 km), shapes true to scale (longitude scaled by 1/cos(lat))."""
     TITLE = "Map"
     _img = None
-    MIN_SPAN = 0.4                                         # degrees of latitude at the deepest zoom
+    MIN_SPAN = 0.4                                         # degrees of latitude at the deepest zoom (offline)
+    MIN_SPAN_TILES = 0.008                                 # ~900 m with the online tiles
+    LOCAL_SPAN = 2.0                                       # degrees of latitude around the station (~220 km)
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
@@ -722,7 +726,33 @@ class MapTile(Tile):
         self.drag = None
         self.cache = (None, None)
         self.setMouseTracking(True)
-        self.setToolTip(T("Wheel = zoom · drag = move · double click = IARU region · right click = views"))
+        self.store = None                                  # QSettings of the program (set by the panel)
+        self.provider = map_tiles.DEFAULT if map_tiles.network_allowed() else "offline"
+        self.tiles_hooked = False
+        self.credit = ""
+        self.setToolTip(T("Wheel = zoom · drag = move · double click = my station · right click = views and map type"))
+
+    def set_store(self, store):
+        self.store = store
+        if store not in (None, False):
+            v = str(store.value("aprs_map", self.provider))
+            if v in map_tiles.PROVIDERS:
+                self.provider = v
+
+    def set_provider(self, key):
+        self.provider = key
+        if self.store not in (None, False):
+            self.store.setValue("aprs_map", key)
+        self.cache = (None, None)
+        self.update()
+
+    def min_span(self):
+        return self.MIN_SPAN_TILES if self.provider != "offline" else self.MIN_SPAN
+
+    @staticmethod
+    def kx(lat_c):
+        """Degrees of longitude per degree of latitude on screen at lat_c (true shapes)."""
+        return 1.0 / max(0.2, math.cos(math.radians(lat_c)))
 
     # --- view --------------------------------------------------------------------------------------------------
     def region_view(self):
@@ -730,6 +760,14 @@ class MapTile(Tile):
         me = st.my_ll if st else None
         la0, la1, lo0, lo1 = IARU_VIEWS[iaru_region(*me) if me else 1]
         return ((la0 + la1) / 2, (lo0 + lo1) / 2, la1 - la0)
+
+    def home_view(self):
+        """v0.48.0: around the own station (APRS ~100 km), else the IARU region."""
+        st = self.values.get("_st")
+        me = st.my_ll if st else None
+        if not me:
+            return self.region_view()
+        return (me[0], me[1], self.LOCAL_SPAN)
 
     def all_view(self):
         st = self.values.get("_st")
@@ -740,13 +778,14 @@ class MapTile(Tile):
         if not lats:
             return self.region_view()
         r = self.area if self.area.width() > 10 else QtCore.QRectF(0, 0, 400, 300)
-        span = max(max(lats) - min(lats), (max(lons) - min(lons)) * r.height() / r.width(), 1.0) * 1.3
+        span = max(max(lats) - min(lats), (max(lons) - min(lons)) * r.height() / r.width()
+                   / self.kx((max(lats) + min(lats)) / 2), 0.05) * 1.3
         return ((max(lats) + min(lats)) / 2, (max(lons) + min(lons)) / 2, span)
 
     def bounds(self, r):
-        lat_c, lon_c, span = self.view or self.region_view()
-        span = max(self.MIN_SPAN, min(180.0, span))
-        hspan = span * r.width() / max(1.0, r.height())
+        lat_c, lon_c, span = self.view or self.home_view()
+        span = max(self.min_span(), min(180.0, span))
+        hspan = span * r.width() / max(1.0, r.height()) * (self.kx(lat_c) if span < 60 else 1.0)
         if hspan > 360:                                    # never wider than the world
             hspan, span = 360.0, 360.0 * r.height() / max(1.0, r.width())
         lat_c = max(-90 + span / 2, min(90 - span / 2, lat_c)) if span < 180 else 0.0
@@ -771,8 +810,8 @@ class MapTile(Tile):
         la0, la1, lo0, lo1 = self.bounds(self.area)
         lat, lon = self.geo_at(e.pos())
         f = 0.8 ** (e.angleDelta().y() / 120.0)
-        span = max(self.MIN_SPAN, min(180.0, (la1 - la0) * f))
-        hspan = span * self.area.width() / self.area.height()
+        span = max(self.min_span(), min(180.0, (la1 - la0) * f))
+        hspan = (lo1 - lo0) * span / max(1e-9, la1 - la0)
         fx = (e.pos().x() - self.area.left()) / self.area.width()
         fy = (e.pos().y() - self.area.top()) / self.area.height()
         self.set_view((lat + (fy - 0.5) * span, lon - (fx - 0.5) * hspan, span))
@@ -789,7 +828,8 @@ class MapTile(Tile):
             self.setCursor(QtCore.Qt.OpenHandCursor if self.area.contains(e.pos()) else QtCore.Qt.ArrowCursor)
             return
         p0, (lat_c, lon_c, span) = self.drag
-        hspan = span * self.area.width() / self.area.height()
+        la0, la1, lo0, lo1 = self.bounds(self.area)
+        hspan = (lo1 - lo0) * span / max(1e-9, la1 - la0)
         d = e.pos() - p0
         self.set_view((lat_c + d.y() / self.area.height() * span, lon_c - d.x() / self.area.width() * hspan, span))
 
@@ -802,9 +842,16 @@ class MapTile(Tile):
 
     def contextMenuEvent(self, e):
         m = W.QMenu(self)
-        m.addAction(T("IARU region"), lambda: self.set_view(None))
+        m.addAction(T("My station (~100 km)"), lambda: self.set_view(None))
+        m.addAction(T("IARU region"), lambda: self.set_view(self.region_view()))
         m.addAction(T("All stations"), lambda: self.set_view(self.all_view()))
         m.addAction(T("World"), lambda: self.set_view((0.0, 0.0, 180.0)))
+        m.addSeparator()
+        for key, (label, *_rest) in map_tiles.PROVIDERS.items():
+            a = m.addAction(T(label), lambda k=key: self.set_provider(k))
+            a.setCheckable(True)
+            a.setChecked(key == self.provider)
+            a.setEnabled(key == "offline" or map_tiles.network_allowed())
         m.exec_(e.globalPos())
 
     # --- drawing -----------------------------------------------------------------------------------------------
@@ -843,6 +890,12 @@ class MapTile(Tile):
         def xy(lat, lon):
             return QtCore.QPointF(r.left() + (lon - lo0) / (lo1 - lo0) * r.width(),
                                   r.top() + (la1 - lat) / (la1 - la0) * r.height())
+        self.credit = ""
+        if self.provider != "offline" and map_tiles.network_allowed():
+            if not self.tiles_hooked:
+                map_tiles.TileStore.get().ready.connect(self.update)
+                self.tiles_hooked = True
+            _drawn, _want, self.credit = map_tiles.draw_tiles(p, r, b, xy, self.provider)
         now = time.time()
         for s in pts[:200]:
             q = xy(s["lat"], s["lon"])
@@ -853,17 +906,25 @@ class MapTile(Tile):
             p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
             p.setBrush(col)
             p.drawEllipse(q, 4.5, 4.5)
-            p.setPen(col)
             p.setFont(font(11, True))
-            p.drawText(QtCore.QPointF(q.x() + 6, q.y() - 4), s["call"])
+            path = QtGui.QPainterPath()                    # v0.48.0: dark halo, readable on any map
+            path.addText(QtCore.QPointF(q.x() + 6, q.y() - 4), p.font(), s["call"])
+            p.strokePath(path, QtGui.QPen(QtGui.QColor(0, 0, 0, 200), 3))
+            p.fillPath(path, col)
         if me:
             q = xy(*me)
             p.setPen(QtGui.QPen(QtGui.QColor("#ffffff"), 1.5))
             p.setBrush(QtGui.QColor(C["red"]))
             p.drawEllipse(q, 6, 6)
         km = (la1 - la0) * 111.2
-        self.text(p, QtCore.QRectF(r.left() + 6, r.bottom() - 20, r.width() - 12, 18),
-                  f"{km:,.0f} km N-S".replace(",", "."), 11, C["muted"], QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
+        band = QtCore.QRectF(r.left(), r.bottom() - 20, r.width(), 20)
+        if self.credit:
+            p.fillRect(band, QtGui.QColor(0, 0, 0, 140))
+            self.text(p, band.adjusted(6, 0, -6, 0), self.credit, 10, "#c8d2dc",
+                      QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        self.text(p, band.adjusted(6, 0, -6, 0),
+                  (f"{km:,.1f} km N-S" if km < 10 else f"{km:,.0f} km N-S").replace(",", "."), 11,
+                  "#ffffff" if self.credit else C["muted"], QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
         p.restore()
 
 

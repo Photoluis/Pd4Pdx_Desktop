@@ -2,6 +2,12 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.48.0 — 27/12/2026
+
+- **APRS / packet map in high resolution:** online tiles of Esri World Imagery (satellite), satellite + place names, or Esri World Street Map, drawn natively (`host/map_tiles.py`, the same sources Leaflet / Folium use), over the built-in offline map. Downloaded in the background, cached on the PC for 30 days, coarser tile shown until the sharp one arrives; only tile coordinates are sent. Attribution shown on the map.
+- The map opens around the own station (~220 km: APRS is local), zooms down to ~1 km, true shapes (longitude scaled by 1/cos(lat)); right click = my station / IARU region / all stations / world and the map type (remembered, `aprs_map`). Call signs with a dark outline, readable on any map.
+- Guide: all pictures redone in the dark theme; new pictures of MISSION CONTROL (UmKA-1), the APRS map, the rotator window, the feedback rank and the certificate.
+
 ## v0.47.5 — 27/12/2026
 
 - Settings → Zoom: also 70, 80 and 90 % (default 100 %), for screens narrower than the 2050 px window.

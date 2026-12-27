@@ -23,7 +23,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.47.5**.
+Version **0.48.0**.
 
 ## Main window
 
@@ -55,6 +55,7 @@ DATV TROPO, the NB = voice). The centre of the window follows the mode; every pa
 | SSTV / SSDV | the SSTV window (RX, SSDV, TX, gallery) | SSTV RX on the chosen SDR | picture TX |
 | CW | CW TX + CW RX, MONITOR SDR in CW above | MONITOR SDR in CW + decoder | CW TX |
 | Voice FM·AM·SSB | MONITOR SDR + the **VOICE page** | MONITOR SDR | voice TX with the microphone |
+| Telemetry | **MISSION CONTROL** (own window, full screen) | MONITOR SDR on the satellite downlink + decoder | none (receive only) |
 
 ![DATV TROPO](docs/img/tropo.png)
 
@@ -98,10 +99,25 @@ after a confirmation.
 - **ROTATOR**: Prosistel D (Wi-Fi board or USB, azimuth only) or Prosistel Combi-Track (AZ + EL, USB). GOTO,
   STOP and **TRACKING** of the chosen satellite, pre-positioned on the AOS azimuth 5 minutes before. Only position
   readings, GOTO and STOP are ever sent to the controller.
+![ROTATOR](docs/img/rotator.png)
+
 - **SSTV AUTO**: the program receives the next SSTV satellite by itself (Doppler, rotator if wanted), skips to the
   next one when no SSTV is heard, and puts the pictures in the SSTV gallery.
 
 ![SSTV AUTO](docs/img/sstv_auto.png)
+
+### Telemetry and APRS (MISSION CONTROL)
+
+| UmKA-1 (GMSK USP 9600) | APRS / packet on 144.800 |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
+The **TELEMETRY** mode opens MISSION CONTROL: **UmKA-1** (GMSK 9600, USP with Reed-Solomon) with battery, sun and
+shadow, solar panels, power channels, status flags and trends; **AX.25 satellites** (AFSK 1200, G3RUH 9600) and
+**terrestrial APRS / packet**: stations heard with distance and azimuth from your locator, radar, messages,
+telemetry and a high-resolution **map** (Esri satellite imagery with names, street map or offline world map:
+wheel to zoom, drag to move, right click for *My station*, *All stations*, *World*); **BPSK beacons** (QO-100 400 bps,
+AO-73 / JO-97 1200). A recording (SatNOGS ogg, WAV) can be decoded too. Frames are saved as CSV.
 
 ### QO-100 NB SDR receiver (SSB - CW)
 A click on the NB spectrum (or *Tools → QO-100 NB SDR receiver*) listens there in USB, LSB, CW or FM through the
@@ -164,6 +180,10 @@ Every feedback is worth points and raises your **rank** from *Recluta* to *Gener
 | Rating only | 1 |
 | Comment or suggestion (20+ characters) | 5 |
 | Bug report with the steps, or module tested on the air (40+ characters) | 10 |
+
+| My rank | Certificate |
+|---|---|
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
 
 Why it is worth it:
 

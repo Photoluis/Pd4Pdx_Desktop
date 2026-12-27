@@ -15,7 +15,7 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-Verze **0.47.5** · Úplná dokumentace je v [anglickém README](README.md).
+Verze **0.48.0** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 
@@ -30,6 +30,8 @@ Seznam s hledáním a filtry podle provozu a pásma, AZ/EL nyní a další AOS p
 Dvojklik na vysílač: přijímač se naladí na downlink s Dopplerem a správným demodulátorem (FM, USB, LSB, CW). **Sledovat signál** drží nejsilnější signál v okně ±6 kHz (FM) nebo ±3 kHz (SSB/CW). Kliknutím do spektra přeladíte, kolečkem jemně dolaďujete.
 
 ### Rotátor
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D (Wi-Fi nebo USB, jen azimut) nebo Combi-Track (AZ + EL): GOTO, STOP a SLEDOVÁNÍ zvolené družice, 5 minut předem natočeno na azimut AOS. Do řídicí jednotky jdou jen dotazy, GOTO a STOP.
 
@@ -53,6 +55,10 @@ Kliknutím do spektra NB posloucháte na tom místě v USB, LSB, CW nebo FM pře
 
 RX ze zvukové karty, souboru nebo SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, i bez VIS), galerie s telemetrií, TX zvukovou kartou, Pluto nebo HackRF v SSB; při vysílání se zobrazuje aktuální řádek (SSTV) nebo paket (SSDV).
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ Dekodér CW a CW TX s Pluto, HackRF nebo LMX2595: během vysílání se text zob
 ## Pomozte zlepšit Pd4Pdx: zpětná vazba, hodnosti a žebříček
 
 **Nástroje → Zpětná vazba a hodnosti**: ohodnoťte modul, nahlaste chybu s postupem nebo popište zkoušku na pásmu. Každá zpětná vazba dává body (1 hodnocení, 5 komentář nebo nápad, 10 chyba nebo zkouška) a zvyšuje **hodnost** od Recluta po Generale, s **10 medailemi**. **Výhody:** získáte hodnosti, medaile a **diplom** PNG/PDF se svou značkou; projekt dostane skutečné zkoušky s různými zařízeními, anténami a PC a opraví chyby dříve; všichni vidí [veřejný žebříček](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), kde lze stáhnout diplomy a medaile. **Soukromí:** nic se neodešle před registrací a ODESLAT; v žebříčku jen značka a body, a jen pokud si to zvolíte.
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## Instalace
 

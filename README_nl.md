@@ -15,7 +15,7 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-Versie **0.47.5** · De volledige documentatie staat in de [Engelse README](README.md).
+Versie **0.48.0** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 
@@ -30,6 +30,8 @@ Lijst met zoeken en filters op modus en band, AZ/EL nu en volgende AOS voor uw l
 Dubbelklik op een zender: de ontvanger gaat naar de downlink met Doppler en de juiste demodulator (FM, USB, LSB, CW). **Signaal volgen** houdt het sterkste signaal binnen ±6 kHz (FM) of ±3 kHz (SSB/CW). Klik in het spectrum om af te stemmen, scrollwiel voor fijnafstemming.
 
 ### Rotor
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D (wifi of USB, alleen azimut) of Combi-Track (AZ + EL): GOTO, STOP en VOLGEN van de gekozen satelliet, 5 minuten vooraf op het AOS-azimut gezet. Naar de controller gaan alleen uitlezingen, GOTO en STOP.
 
@@ -53,6 +55,10 @@ Een klik in het NB-spectrum luistert daar in USB, LSB, CW of FM via de LNB.
 
 RX van geluidskaart, bestand of SDR (Martin, Scottie, Robot, PD; VIS tot 0 dB, ook zonder VIS), galerij met telemetrie, TX via geluidskaart, Pluto of HackRF in SSB; tijdens het zenden ziet u de lijn (SSTV) of het pakket (SSDV) in de lucht.
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ CW-decoder en CW TX met Pluto, HackRF of LMX2595: tijdens het zenden wordt de te
 ## Help Pd4Pdx verbeteren: feedback, rangen en ranglijst
 
 **Extra → Feedback en rangen**: beoordeel een module, meld een fout met de stappen of beschrijf een test in de lucht. Elke feedback levert punten op (1 beoordeling, 5 opmerking of idee, 10 fout of test) en verhoogt de **rang** van Recluta tot Generale, met **10 medailles**. **Voordelen:** u krijgt rangen, medailles en een **oorkonde** PNG/PDF met uw roepnaam; het project krijgt echte tests met verschillende apparatuur, antennes en pc's en lost fouten sneller op; iedereen ziet de [openbare ranglijst](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec) met oorkondes en medailles om te downloaden. **Privacy:** er gaat niets weg vóór registratie en VERZENDEN; in de ranglijst alleen roepnaam en punten, en alleen als u dat kiest.
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## Installatie
 

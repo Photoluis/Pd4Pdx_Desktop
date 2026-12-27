@@ -15,7 +15,7 @@ Station radioamateur DATV et bande étroite pour PC (**Windows 10/11 et Linux**)
 - **Mode opératoire** (ligne MODE) : DATV QO-100, DATV TROPO (correspondant d'après le locator, GOTO du rotator, journal des QSO envoyé à Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, phonie : un seul mode à la fois possède récepteur, afficheurs, spectre et PTT.
 - Interface en **12 langues** (Paramètres → Langue).
 
-Version **0.47.5** · La documentation complète est dans le [README en anglais](README.md).
+Version **0.48.0** · La documentation complète est dans le [README en anglais](README.md).
 
 ## Satellites
 
@@ -30,6 +30,8 @@ Liste avec recherche et filtres par mode et bande, AZ/EL actuels et prochain AOS
 Double clic sur un émetteur : le récepteur se place sur la descente avec le Doppler et le bon démodulateur (FM, USB, LSB, CW). **Suivre le signal** garde le signal le plus fort dans ±6 kHz (FM) ou ±3 kHz (SSB/CW). Clic sur le spectre pour réaccorder, molette pour l'accord fin.
 
 ### Rotator
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D (Wi-Fi ou USB, azimut seul) ou Combi-Track (AZ + EL) : GOTO, STOP et SUIVI du satellite choisi, prépositionné sur l'azimut de l'AOS 5 minutes avant. Seules des lectures, GOTO et STOP sont envoyés au contrôleur.
 
@@ -53,6 +55,10 @@ Un clic sur le spectre NB écoute à cet endroit en USB, LSB, CW ou FM via le LN
 
 RX depuis la carte son, un fichier ou un SDR (Martin, Scottie, Robot, PD ; VIS jusqu'à 0 dB, aussi sans VIS), galerie avec télémesure, TX vers la carte son, la Pluto ou la HackRF en SSB ; pendant l'envoi la ligne (SSTV) ou le paquet (SSDV) en cours est affiché.
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ Décodeur CW et CW TX avec Pluto, HackRF ou LMX2595 : pendant l'émission le tex
 ## Aidez à améliorer Pd4Pdx : retours, grades et classement
 
 **Outils → Retours et grades** : notez un module, signalez une erreur avec les étapes ou décrivez un essai en l'air. Chaque retour vaut des points (1 note, 5 commentaire ou idée, 10 erreur ou essai) et fait monter en **grade** de Recluta à Generale, avec **10 médailles** à gagner. **Avantages :** vous obtenez grades, médailles et un **parchemin** PNG/PDF à votre indicatif ; le projet reçoit de vrais essais sur des appareils, antennes et PC différents et corrige plus vite ; tout le monde voit le [classement public](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), où l'on télécharge parchemins et médailles. **Confidentialité :** rien ne part avant l'inscription et ENVOYER ; au classement seulement indicatif et points, et seulement si vous le choisissez.
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## Installation
 

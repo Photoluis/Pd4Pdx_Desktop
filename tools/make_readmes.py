@@ -7,7 +7,7 @@ NAMES = (("en", "English", "README.md"), ("it", "Italiano", "README_it.md"), ("d
          ("fr", "Français", "README_fr.md"), ("es", "Español", "README_es.md"), ("pt", "Português", "README_pt.md"),
          ("nl", "Nederlands", "README_nl.md"), ("pl", "Polski", "README_pl.md"), ("cs", "Čeština", "README_cs.md"),
          ("ru", "Русский", "README_ru.md"), ("ja", "日本語", "README_ja.md"), ("zh", "中文", "README_zh.md"))
-VERSION = "0.47.5"
+VERSION = "0.48.0"
 
 # keys: intro, b_tx, b_rx, b_nb, b_sat, b_lang, ver, full, h_sat, sat, h_mon, mon, h_rot, rot, h_auto, auto, h_nb, nb,
 #       h_sstv, sstv, h_cw, cw, h_inst, inst, h_lic, lic
@@ -271,6 +271,8 @@ def page(code):
 
 ### {t['h_rot']}
 
+![ROTATOR](docs/img/rotator.png)
+
 {t['rot']}
 
 ### {t['h_auto']}
@@ -293,6 +295,10 @@ def page(code):
 
 {t['sstv']}
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## {t['h_cw']}
 
 ![CW TX](docs/img/cw_tx.png)
@@ -302,6 +308,9 @@ def page(code):
 ## {t['h_fb']}
 
 {t['fb'].format(url=FEEDBACK_PAGE)}
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## {t['h_inst']}
 

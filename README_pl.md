@@ -15,7 +15,7 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
-Wersja **0.47.5** · Pełna dokumentacja jest w [README po angielsku](README.md).
+Wersja **0.48.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 
@@ -30,6 +30,8 @@ Lista z wyszukiwaniem i filtrami trybu i pasma, AZ/EL teraz i najbliższy AOS dl
 Dwuklik na nadajniku: odbiornik przechodzi na downlink z Dopplerem i właściwym demodulatorem (FM, USB, LSB, CW). **Śledź sygnał** trzyma najsilniejszy sygnał w oknie ±6 kHz (FM) lub ±3 kHz (SSB/CW). Kliknij widmo, aby przestroić, kółko do dostrajania.
 
 ### Rotator
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D (Wi-Fi lub USB, tylko azymut) lub Combi-Track (AZ + EL): GOTO, STOP i ŚLEDZENIE wybranego satelity, wstępne ustawienie na azymut AOS 5 minut wcześniej. Do sterownika trafiają tylko odczyty, GOTO i STOP.
 
@@ -53,6 +55,10 @@ Kliknięcie widma NB słucha w tym miejscu w USB, LSB, CW lub FM przez LNB.
 
 RX z karty dźwiękowej, pliku lub SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, także bez VIS), galeria z telemetrią, TX przez kartę dźwiękową, Pluto lub HackRF w SSB; podczas nadawania widać bieżącą linię (SSTV) lub pakiet (SSDV).
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ Dekoder CW i CW TX z Pluto, HackRF lub LMX2595: podczas nadawania tekst jest pok
 ## Pomóż ulepszyć Pd4Pdx: opinie, stopnie i ranking
 
 **Narzędzia → Opinie i stopnie**: oceń moduł, zgłoś błąd z krokami lub opisz test w eterze. Każda opinia daje punkty (1 ocena, 5 komentarz lub pomysł, 10 błąd lub test) i podnosi **stopień** od Recluta do Generale, z **10 medalami** do zdobycia. **Korzyści:** otrzymujesz stopnie, medale i **dyplom** PNG/PDF ze swoim znakiem; projekt dostaje prawdziwe testy na różnym sprzęcie, antenach i komputerach i szybciej poprawia błędy; wszyscy widzą [publiczny ranking](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), gdzie można pobrać dyplomy i medale. **Prywatność:** nic nie jest wysyłane przed rejestracją i WYŚLIJ; w rankingu tylko znak i punkty, i tylko jeśli tak wybierzesz.
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## Instalacja
 

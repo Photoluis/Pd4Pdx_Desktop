@@ -39,3 +39,5 @@ come with their sources or the address of their sources.
 | World map | `host/maps` | Natural Earth "NE1_50M_SR_W" (naturalearthdata.com), public domain; darkened / lightened copies made for the Pd4Pdx |
 
 The SDRplay API, VB-CABLE and the ADALM-Pluto drivers are not included: they come from their makers.
+
+**Online maps (APRS map, v0.48.0):** tiles of Esri World Imagery, World Boundaries and Places and World Street Map, downloaded at run time (never shipped), shown with the attribution required by Esri ("Tiles © Esri — …"); use subject to the Esri terms of use. Only the tile coordinates are sent; tiles are cached on the PC for 30 days. The built-in offline map (Natural Earth, public domain) stays available.

@@ -15,7 +15,7 @@ Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**)
 - **Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.
 - Oberfläche in **12 Sprachen** (Einstellungen → Sprache).
 
-Version **0.47.5** · Die vollständige Dokumentation steht im [englischen README](README.md).
+Version **0.48.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
 
 ## Satelliten
 
@@ -30,6 +30,8 @@ Liste mit Suche und Filtern nach Betriebsart und Band, AZ/EL jetzt und nächster
 Doppelklick auf einen Sender: der Empfänger geht mit Doppler und passendem Demodulator (FM, USB, LSB, CW) auf den Downlink. **Signal folgen** hält das stärkste Signal innerhalb ±6 kHz (FM) bzw. ±3 kHz (SSB/CW). Klick ins Spektrum zum Abstimmen, Mausrad für die Feinabstimmung.
 
 ### Rotor
+
+![ROTATOR](docs/img/rotator.png)
 
 Prosistel D (WLAN oder USB, nur Azimut) oder Combi-Track (AZ + EL): GOTO, STOP und NACHFÜHRUNG des gewählten Satelliten, 5 Minuten vorher auf den AOS-Azimut vorpositioniert. An das Steuergerät gehen nur Abfragen, GOTO und STOP.
 
@@ -53,6 +55,10 @@ Ein Klick ins NB-Spektrum hört dort in USB, LSB, CW oder FM über den LNB.
 
 RX von Soundkarte, Datei oder SDR (Martin, Scottie, Robot, PD; VIS bis 0 dB, auch ohne VIS), Galerie mit Telemetrie, TX über Soundkarte, Pluto oder HackRF in SSB; beim Senden wird die Zeile (SSTV) bzw. das Paket (SSDV) angezeigt.
 
+| MISSION CONTROL · UmKA-1 | APRS |
+|---|---|
+| ![MISSION CONTROL](docs/img/mission_control.png) | ![APRS](docs/img/aprs.png) |
+
 ## CW
 
 ![CW TX](docs/img/cw_tx.png)
@@ -62,6 +68,9 @@ CW-Dekoder und CW TX mit Pluto, HackRF oder LMX2595: während der Sendung wird d
 ## Pd4Pdx verbessern: Feedback, Dienstgrade und Rangliste
 
 **Werkzeuge → Feedback und Dienstgrade**: ein Modul bewerten, einen Fehler mit den Schritten melden oder einen Test auf Sendung beschreiben. Jedes Feedback bringt Punkte (1 Bewertung, 5 Kommentar oder Idee, 10 Fehler oder Test) und hebt den **Dienstgrad** von Recluta bis Generale, mit **10 Medaillen**. **Vorteile:** Sie erhalten Dienstgrade, Medaillen und eine **Urkunde** PNG/PDF mit Ihrem Rufzeichen; das Projekt bekommt echte Tests mit verschiedenen Geräten, Antennen und PCs und behebt Fehler schneller; alle sehen die [öffentliche Rangliste](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec) mit Urkunden und Medaillen zum Herunterladen. **Datenschutz:** nichts wird vor der Registrierung und SENDEN übertragen; in der Rangliste nur Rufzeichen und Punkte, und nur wenn Sie es wählen.
+
+| ![Feedback](docs/img/feedback.png) | ![Certificate](docs/img/certificate.png) |
+|---|---|
 
 ## Installation
 

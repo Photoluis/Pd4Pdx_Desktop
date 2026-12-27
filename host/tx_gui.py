@@ -55,7 +55,7 @@ ZOOM_CHOICES = (70, 80, 90, 100, 110,   # v0.47.5: 70-90 % for screens narrower 
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.47.5"
+EDITION_VERSION = "0.48.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 

@@ -223,6 +223,7 @@ class TelemetryPanel(W.QWidget):
         lay.addWidget(self.tabs, 1)
         self.dash = mission_control.Dashboard()
         self.pdash = mission_control.PacketDashboard()
+        self.pdash.map.set_store(self.store)              # v0.48.0: map type remembered (aprs_map)
         self.dash_stack = W.QStackedWidget()
         self.dash_stack.addWidget(self.dash)
         self.dash_stack.addWidget(self.pdash)
