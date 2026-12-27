@@ -7,8 +7,8 @@ The page gets from the main window:
   rotor_host() -> the Satellites window (owner of the one rotator connection), or None
 The rotator moves ONLY with the GOTO key of this page (or STOP); it never moves by itself.
 """
-from PyQt5 import QtCore
-from PyQt5 import QtWidgets as W
+from qt import QtCore
+from qt import QtWidgets as W
 
 import json
 import os

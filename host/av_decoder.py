@@ -14,7 +14,8 @@ import subprocess
 import threading
 import time
 
-from PyQt5 import QtCore, QtGui, QtMultimedia as M
+from qt import QtCore, QtGui
+import qt_audio as M
 
 from tx_media import popen_flags
 

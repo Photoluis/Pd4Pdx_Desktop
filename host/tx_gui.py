@@ -17,9 +17,9 @@ import time
 import portable  # noqa: F401  (portable package: bundled FFmpeg first in the PATH)
 
 try:
-    from PyQt5 import QtCore, QtGui, QtWidgets as W
+    from qt import QtCore, QtGui, QtWidgets as W, alive, enum_int  # noqa: F401
 except ImportError:
-    raise SystemExit("GUI requires PyQt5: python3 -m pip install -r host/requirements-gui.txt")
+    raise SystemExit("GUI requires PySide6: python3 -m pip install -r host/requirements-gui.txt")
 
 from serial.tools import list_ports
 from tx_gui_model import REPO, SCRIPT, TX_STATE, Settings, camera_devices, fec_choices, load_live_state, process_matches, level_limits
@@ -41,6 +41,7 @@ import i18n
 from i18n import T
 from sysmon import SysMonitor
 from mem_keys import MemoryKeys, UtcClock
+from live_badge import LiveBadge
 from band_selector import BandSelector
 import band_views
 import op_modes
@@ -48,12 +49,13 @@ from freq_display import FreqDisplay, TX_RED, RX_GREEN
 from device_tiles import DeviceTile, SideLabel, TX_COLOR, RX_COLOR, receivers_present
 from sounds import Sounds, KeySound, EVENTS as SOUND_EVENTS, NAMES as SOUND_NAMES
 
-ZOOM_CHOICES = (100, 110, 125, 150, 175, 200, 225, 250)
+ZOOM_CHOICES = (70, 80, 90, 100, 110,   # v0.47.5: 70-90 % for screens narrower than the 2050 px window
+                125, 150, 175, 200, 225, 250)
 
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.35.0"
+EDITION_VERSION = "0.47.5"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -289,6 +291,23 @@ class LevelSlider(W.QWidget):
         self.valueChanged.emit(db)
 
 
+class DatvOnlyDock(QtCore.QObject):
+    """v0.38.5 (the user): the TX PROGRAM · RX monitor dock opens only in the DATV modes (QO-100, TROPO). Shown in
+    another mode (View menu, a saved state...) it is hidden again at once. (v0.38.3 kept its width with a guard:
+    with the central panel hidden Qt gave it 6 px at every relayout and the guard took them back = slow vibration.)"""
+
+    def __init__(self, win, dock):
+        super().__init__(win)
+        self.win, self.dock = win, dock
+        dock.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if obj is self.dock and event.type() == QtCore.QEvent.Show and \
+                getattr(self.win, "op_mode", None) not in op_modes.DATV_MODES:
+            QtCore.QTimer.singleShot(0, self.dock.hide)
+        return False
+
+
 class MainWindow(W.QMainWindow):
     def __init__(self, adopt=True, settings_store=None, state_path=TX_STATE):
         super().__init__()
@@ -429,7 +448,10 @@ class MainWindow(W.QMainWindow):
         tools.addAction(T("HSmodem (DJ0ABR) · NB pictures") + "…", self.open_hsmodem)
         tools.addSeparator()
         tools.addAction(T("Satellites (tracking · rotator · MONITOR SDR · SSTV AUTO)") + "…", self.open_sats)
+        tools.addAction(T("Satellite images (load · credits)") + "…", lambda: self.open_sat_images())
         tools.addAction(T("QO-100 NB SDR receiver (SSB · CW)") + "…", lambda: self.listen_nb(10489.750))
+        tools.addSeparator()
+        tools.addAction(T("Feedback and ranks") + "…", self.open_feedback)
         heading = W.QHBoxLayout()
         self.logo = W.QLabel()              # the Pd4Pdx logo with DESKTOP in place of EDITION (tools/make_logo.py)
         logo = QtGui.QPixmap(str(Path(__file__).with_name("pd4pdx_logo.png")))
@@ -495,12 +517,16 @@ class MainWindow(W.QMainWindow):
         heading.addWidget(self.status)
         top_layout.addLayout(heading)
         # TX and RX frequency, large and symmetric, radio-style 7-segment digits (TX red, RX green)
-        freq_row = W.QHBoxLayout()
-        freq_row.addStretch(1)
+        freq_row = W.QHBoxLayout()           # v0.47.3: displays + bands + memories in one block, left edges aligned
         self.tx_display = FreqDisplay("TX", TX_RED)
         self.rx_display = FreqDisplay("RX", RX_GREEN)
-        self.tx_display.setToolTip(T("TX frequency (uplink)"))
-        self.rx_display.setToolTip(T("RX frequency (downlink)"))
+        self.tx_display.step.connect(lambda d: self.display_step("tx", d))     # v0.41.0: drum dial
+        self.rx_display.step.connect(lambda d: self.display_step("rx", d))
+        self.tx_display.label_clicked.connect(lambda: self.band_menu("tx"))       # v0.47.3: split / cross band
+        self.rx_display.label_clicked.connect(lambda: self.band_menu("rx"))
+        self.tx_display.setToolTip(T("TX frequency (uplink)") + " · " + T("click TX to choose the TX band"))
+        self.tx_live = LiveBadge(self.tx_display, 13)   # v0.38.1: LIVE while the signal really goes out
+        self.rx_display.setToolTip(T("RX frequency (downlink)") + " · " + T("click RX to choose the RX band"))
         self.start_button = W.QPushButton("PTT")
         self.start_button.setObjectName("start")
         self.start_button.setCheckable(True)
@@ -540,7 +566,7 @@ class MainWindow(W.QMainWindow):
         # memory keys and UTC clock (with the 4 view keys and the memories in the display row the window became
         # wider than a 2560 px screen)
         band_row = W.QHBoxLayout()
-        band_row.setSpacing(6)
+        band_row.setSpacing(8)
         self.band_selector = BandSelector()
         self.band_selector.band_chosen.connect(self.choose_band)
         band_row.addWidget(self.band_selector)
@@ -565,19 +591,23 @@ class MainWindow(W.QMainWindow):
         self.mem_keys.recall.connect(self.mem_recall)
         band_row.addWidget(self.mem_keys)
         band_row.addStretch(1)
-        self.utc_clock = UtcClock()                 # v0.27.0
-        band_row.addWidget(self.utc_clock)
+        self.utc_clock = UtcClock()                 # v0.27.0; v0.47.3: at the end of the MODE row
         freq_row.addSpacing(16)
         freq_row.addLayout(modes)
         freq_row.addStretch(1)
-        top_layout.addLayout(freq_row)
-        top_layout.addLayout(band_row)
+        block = W.QVBoxLayout()
+        block.setSpacing(6)
+        block.addLayout(freq_row)
+        block.addLayout(band_row)
+        disp_block = W.QHBoxLayout()
+        disp_block.addStretch(1)
+        disp_block.addLayout(block)
+        disp_block.addStretch(1)
+        top_layout.addLayout(disp_block)
         # v0.30.0: OPERATING MODE row
         mode_row = W.QHBoxLayout()
         mode_row.setSpacing(6)
-        mlabel = W.QLabel(T("MODE"))
-        mlabel.setObjectName("monitorInfo")
-        mode_row.addWidget(mlabel)
+        # v0.47.4: MODE keys under the displays, left edge = PTT (no 'MODE' label in front)
         self.mode_keys = {}
         for key in op_modes.KEYS:
             b = W.QToolButton()
@@ -594,7 +624,12 @@ class MainWindow(W.QMainWindow):
         self.mode_note.setObjectName("monitorInfo")
         mode_row.addSpacing(12)
         mode_row.addWidget(self.mode_note, 1)
-        top_layout.addLayout(mode_row)
+        self.split_label = W.QLabel("")              # v0.47.3: SPLIT · TX 23 cm · RX 13 cm
+        self.split_label.setStyleSheet("color:#ffd23c;font-weight:bold;padding:0 10px")
+        self.split_label.hide()
+        mode_row.addWidget(self.split_label)
+        mode_row.addWidget(self.utc_clock)
+        block.addLayout(mode_row)
         self.display_timer = QtCore.QTimer(self)
         self.display_timer.timeout.connect(self.update_displays)
         self.display_timer.start(200)
@@ -792,6 +827,7 @@ class MainWindow(W.QMainWindow):
         self.preview_dock.setFeatures(W.QDockWidget.DockWidgetMovable | W.QDockWidget.DockWidgetFloatable | W.QDockWidget.DockWidgetClosable)
         self.addDockWidget(QtCore.Qt.RightDockWidgetArea, self.preview_dock)
         self.preview.setMinimumWidth(360)
+        self.preview_guard = DatvOnlyDock(self, self.preview_dock)
         QtCore.QTimer.singleShot(400, self.size_monitor_dock)
         self.preview_button.clicked.connect(lambda: (self.preview_dock.show(), self.preview_dock.raise_()))
         # v0.27.0: MONITOR SDR in the main window (it was a tab of the Satellites window): resizable, detachable;
@@ -830,6 +866,13 @@ class MainWindow(W.QMainWindow):
             act = dock.toggleViewAction()
             act.setText(T(label))
             self.view_menu.addAction(act)
+            if dock is self.preview_dock:
+                self.preview_action = act                  # v0.38.5: enabled only in the DATV modes
+        self.sstv_sep_action = self.view_menu.addAction(T("SSTV · SSDV in a separate window (full screen)"))
+        self.sstv_sep_action.setCheckable(True)           # v0.36.0
+        self.sstv_sep_action.setChecked(self.sstv_detached())
+        self.sstv_sep_action.toggled.connect(self.set_sstv_detached)
+        self.setup_window_tools()                         # v0.45.0: guides, layouts, window bar
         self.osd_action = self.view_menu.addAction(T("Information over the RX video"))
         self.osd_action.setCheckable(True)
         self.osd_action.setShortcut("Ctrl+I")
@@ -841,7 +884,8 @@ class MainWindow(W.QMainWindow):
                                                             self.osd_action.blockSignals(False)))
         if self.store not in (None, False) and str(self.store.value("log_visible", "true")).lower() == "false":
             self.log_dock.hide()
-        self.log_dock.visibilityChanged.connect(lambda v: self.store not in (None, False) and not self.isMinimized()
+        self.log_dock.visibilityChanged.connect(lambda v: self.store not in (None, False) and alive(self)
+                                                and not self.isMinimized()
                                                 and self.isVisible() and self.store.setValue("log_visible", v))
         # Pd4Pdx system sounds
         self.sounds = Sounds(self.store)
@@ -1224,16 +1268,40 @@ class MainWindow(W.QMainWindow):
             marks.append({"kind": "rx", "dial": round(a.dial, 6), "mode": a.mode, "band": tuple(a.band),
                           "view_half": a.view_half_hz, "follow_half": a.follow_half_hz,
                           "owner": a.owner or "SDR"})
-        tx = getattr(getattr(self, "sstv_win", None), "tx", None)
-        if tx is not None and tx.output.currentData() in ("pluto", "hackrf"):
-            on_air = tx.sender is not None and tx.sender.running
-            marks.append({"kind": "tx", "dl": round(tx.up.value() + self.rx_band.offset, 6), "side": tx.side.currentText(),
-                          "on_air": bool(on_air), "owner": "SSTV"})
+        tx_mark = self.tx_mark()
+        if tx_mark:
+            marks.append(tx_mark)
         self.rx_band.set_sdr_marks(marks)
         holder = self.module_holder() or self.sdr_holder(self.pan_device())
         if holder is not None and holder.wide is not None and self.sweep is None:
             c, span, db = holder.wide                     # (hw centre already in downlink MHz, as the dial)
             self.rx_band.set_live(c, span, db)
+
+    def tx_mark(self):
+        """v0.42.1 (27/12, the user): the TX slot drawn on the spectrum is the one of the operating mode (CW,
+        VOICE, SSTV / SSDV) and follows its frequency; before it was always the SSTV TX (TX USB 2400.2000 in CW)."""
+        mode, off = self.op_mode, self.rx_band.offset
+        if mode == op_modes.CW:
+            cw = getattr(self, "cw_win", None)
+            if cw is None:
+                return None
+            on = cw.keyer is not None or cw.sender is not None or cw.tune_button.isChecked()
+            return {"kind": "tx", "dl": round(cw.freq.value() + off, 6), "side": "CW", "on_air": bool(on),
+                    "owner": "CW"}
+        if mode == op_modes.VOICE:
+            v = getattr(self, "voice", None)
+            if v is None:
+                return None
+            return {"kind": "tx", "dl": round(v.tx_freq.value() + off, 6), "side": v.tx_mode(),
+                    "on_air": bool(v.on_air()), "owner": "VOICE"}
+        if mode in op_modes.PICTURE_MODES:
+            tx = getattr(getattr(self, "sstv_win", None), "tx", None)
+            if tx is None or tx.output.currentData() not in ("pluto", "hackrf"):
+                return None
+            on = tx.sender is not None and tx.sender.running
+            return {"kind": "tx", "dl": round(tx.up.value() + off, 6), "side": tx.side.currentText(),
+                    "on_air": bool(on), "owner": "SSTV"}
+        return None
 
     def toggle_scan(self, on):
         if not on:
@@ -1763,7 +1831,7 @@ class MainWindow(W.QMainWindow):
         apply_theme(W.QApplication.instance(), self.theme_name)
         for w in W.QApplication.topLevelWidgets():
             if w.isVisible():
-                theme.dark_title_bar(w, theme.is_dark(self.theme_name))
+                theme.dark_title_bar(w, True)            # v0.36.1: always dark, whatever the theme
         self.color_tiles()
         BandplanWidget.dark = theme.is_dark(self.theme_name)
         self.bandplan.update()
@@ -1891,6 +1959,8 @@ class MainWindow(W.QMainWindow):
         if getattr(self, "sat_win", None) is None:
             self.sat_win = sat_window.SatWindow(self.store, getattr(self, "sounds", None), self.sstv_for_auto,
                                                 monitor_host=self.show_sdr_dock)
+            self.sat_win.row_host = self.sat_row_mode            # v0.45.2
+            self.sat_win.mrx.currentIndexChanged.connect(lambda _i: self.monitor_rx_changed())   # v0.45.3
             self.sat_win.resize(1500, 900)
             i18n.translate_tree(self.sat_win.monitor_page)
             old = self.sdr_stack.widget(0)
@@ -1912,6 +1982,37 @@ class MainWindow(W.QMainWindow):
             if not self.set_mode(op_modes.CW if w.mmode.currentData() == "CW" else op_modes.VOICE, view=view):
                 return
         self.raw_sdr_dock()
+
+    def open_feedback(self):
+        """v0.43.0: registration, feedback, rank, medals, certificate and leaderboard."""
+        import feedback_window
+        w = getattr(self, "feedback_win", None)
+        if w is None:
+            w = self.feedback_win = feedback_window.FeedbackWindow(self.store, EDITION_VERSION)
+        w.refresh()
+        w.show()
+        w.raise_()
+        w.activateWindow()
+
+    def open_sat_images(self, satellite=None):
+        """v0.37.0: the user loads a picture for a satellite (checked, converted, with its credits)."""
+        import sat_img_window
+        w = getattr(self, "sat_img_win", None)
+        if w is None:
+            w = self.sat_img_win = sat_img_window.SatImageWindow(self, satellite)
+            w.changed.connect(self.sat_images_changed)
+        elif satellite:
+            w.select(satellite)
+        w.show()
+        w.raise_()
+        w.activateWindow()
+
+    def sat_images_changed(self, _name):
+        import source_info
+        for top in W.QApplication.topLevelWidgets():
+            for ph in top.findChildren(source_info.SatPhoto):
+                if not getattr(ph, "no_edit", False):
+                    ph.reload()
 
     def open_sats(self):
         self.ensure_sats()
@@ -1996,6 +2097,59 @@ class MainWindow(W.QMainWindow):
         seg = band_views.segment_at(self.spectrum_view, mhz)
         w.listen(mhz, mode, f"{label} · {T(seg)}" if seg else label, 0.0)
 
+    def tlm_listen(self, mhz, label="APRS / PACKET"):
+        """v0.40.0: TELEMETRY on a terrestrial channel: MONITOR SDR in FM (wide enough for 9600) on the chosen
+        receiver that reaches mhz, no LNB. False if none."""
+        w = self.ensure_sats()
+        kind = self.direct_device(mhz - 0.001, mhz + 0.001)
+        if kind is None:
+            self.log_line(T("No chosen receiver reaches {f:.4f} MHz (RX tiles, or the Pluto / HackRF as TX)")
+                          .format(f=mhz))
+            return False
+        if w.mrx.currentData() != kind:
+            w.mrx.blockSignals(True)
+            w.mrx.setCurrentIndex(max(0, w.mrx.findData(kind)))
+            w.mrx.blockSignals(False)
+        w.listen(mhz, "FM", label, 0.0)
+        return True
+
+    def sat_row_mode(self, sat, row):
+        """v0.45.2: a transmitter double clicked in SATELLITES: the OPERATING MODE follows its type. Returns True
+        when the reception was taken over here (telemetry decoder, SSTV RX, DATV), False = MONITOR SDR goes on."""
+        import sat_track as S
+        dl = S.centre(row[3], row[4])
+        mode = op_modes.mode_of_tx(row[0], row[5], row[6], dl)
+        view = "qo100nb" if 10489.5 <= dl <= 10490.0 else "qo100" if mode == op_modes.DATV_QO100 else \
+            band_views.view_for_frequency(dl, self.spectrum_view)
+        if not self.set_mode(mode, view=view if view in VIEWS else None):
+            return True                                   # refused (TX on the air): the receiver is not touched
+        self.follow_rx_tile(self.rx_panel.source.currentData())   # v0.45.3: the receiver of the RX tile
+        self.log_line(T("Satellite {s}: {t} -> mode {m}").format(s=sat, t=T(S.tx_label(row[0], row[6], row[7])),
+                                                                   m=T(op_modes.LABELS[mode])))
+        if mode in op_modes.DATV_MODES:
+            return True                                   # DATV: the DATV RX of the main window, not the monitor
+        if mode in op_modes.PICTURE_MODES:
+            w = self.sat_win
+            b = w.body(sat)
+            dop = 0.0
+            if b is not None and w.obs_ok:
+                dop = S.state(b, w.obs, dl_mhz=dl)["dl_doppler_hz"]
+            lo = float(self.store.value("lnb_lo", 9750.0)) if self.store and dl > 6000 else 0.0
+            self.picture_listen(dl + dop / 1e6, "FM" if S.demod_of(row) == "FM" else "USB", lo)
+            return True
+        if mode == op_modes.TLM:
+            p = getattr(self, "tlm", None)
+            if p is not None and p.select_source(sat, dl):
+                p.start()                                 # decoder + MONITOR SDR with Doppler
+                return True
+        return False
+
+    def tlm_view(self, mhz):
+        """v0.45.1: TELEMETRY listening on mhz (downlink): the spectrum on that band (QO-100 NB for its beacons)."""
+        view = "qo100nb" if 10489.5 <= mhz <= 10490.0 else band_views.view_for_frequency(mhz, self.spectrum_view)
+        if view and view != self.spectrum_view and op_modes.allows(op_modes.TLM, view) and self.op_mode == op_modes.TLM:
+            self.set_spectrum(view)
+
     def picture_listen(self, dial, mode, lo, kind=None):
         """SSTV / SSDV mode: a click on the spectrum tunes the SSTV RX (SDR source) and starts it."""
         rx = self.ensure_sstv().rx
@@ -2071,7 +2225,7 @@ class MainWindow(W.QMainWindow):
 
         for key, title in (("general", T("General")), ("tx", T("Transmission (TX)")), ("rx", T("Reception (RX)")),
                            ("rtl", "RTL-SDR"), ("pluto", "ADALM-Pluto"), ("hackrf", "HackRF One"), ("sdrplay", "SDRplay RSP"),
-                           ("lmx", "LMX2595 (USBDAALBFER)"), ("sounds", T("Sounds"))):
+                           ("lmx", "LMX2595 (USBDAALBFER)"), ("sounds", T("Sounds")), ("windows", T("Windows"))):
             page(key, title)
         nav.currentRowChanged.connect(stack.setCurrentIndex)
         section(P["general"], T("Station"))
@@ -2136,6 +2290,28 @@ class MainWindow(W.QMainWindow):
         lnb.setToolTip(T("0 = no LNB: the RTL tunes the frequency itself"))
         lnb.valueChanged.connect(lambda v: store.setValue("lnb_lo", v))
         P["rx"].addRow(T("LNB LO"), lnb)
+        section(P["windows"], T("Windows of the modules"))      # v0.45.0
+        wbar = W.QComboBox()
+        for key, label in (("auto", "Auto (only with one monitor)"), ("always", "Always"), ("off", "Off")):
+            wbar.addItem(T(label), key)
+        wbar.setCurrentIndex(max(0, wbar.findData(self.win_bar.mode)))
+        wbar.currentIndexChanged.connect(lambda _i: self.set_winbar(wbar.currentData()))
+        P["windows"].addRow(T("Window bar"), wbar)
+        guides = W.QCheckBox(T("Guides when moving a panel"))
+        guides.setChecked(self.dock_guide.on)
+        guides.toggled.connect(self.set_guides)
+        P["windows"].addRow("", guides)
+        lstart = W.QComboBox()
+        lstart.addItem(T("Last used"), self.WT.LAST)
+        lstart.addItem(T("Factory layout (default)"), self.WT.FACTORY)
+        for n in (self.layouts.names() if self.layouts else []):
+            lstart.addItem(n, n)
+        lstart.setCurrentIndex(max(0, lstart.findData(str(store.value("layout_startup", self.WT.LAST)))))
+        lstart.currentIndexChanged.connect(lambda _i: store.setValue("layout_startup", lstart.currentData()))
+        P["windows"].addRow(T("Layout at start"), lstart)
+        fac = W.QPushButton(T("Factory layout (default)"))
+        fac.clicked.connect(lambda: self.load_layout(self.WT.FACTORY))
+        P["windows"].addRow("", fac)
         pan = W.QComboBox()
         for key, label in (("auto", T("Automatic (SDRplay wide, else BATC online, else the RX)")),
                            ("rx", T("Same as the RX")), ("batc", T("BATC online (internet)")), ("rtl", "RTL-SDR"),
@@ -2445,6 +2621,7 @@ class MainWindow(W.QMainWindow):
         """The two frequency displays: TX = TX MHz field (ON AIR lit during the TX), RX = RX monitor (LOCK lit)."""
         if not hasattr(self, "rx_panel"):
             return
+        self.mem_context_update()
         try:
             tx_mhz = float(self.value("freq"))
         except (TypeError, ValueError):
@@ -2485,6 +2662,9 @@ class MainWindow(W.QMainWindow):
         else:
             self.tx_display.set_state(tx_mhz, " · ".join(x for x in (baud, str(self.value("mod") or "").upper(), board)
                                                          if x), "ON AIR", on_air, True)
+        self.tx_live.set_mode("live" if self.tx_flowing() else "")
+        h = self.tx_display.height()
+        self.tx_live.move(int(10 + (h - 2) * .62 + 6), 8)
         sdr = None
         if not running:
             active = sdr_audio.active()
@@ -2520,6 +2700,38 @@ class MainWindow(W.QMainWindow):
         self.play_button.setChecked(scanning)
         self.play_button.setText("■ STOP" if scanning else "▶ PLAY")
 
+    def display_step(self, side, d):
+        """v0.41.0: a digit of a display moved (wheel / click on the drum): d MHz on the frequency that display
+        shows in the operating mode. RX: the MONITOR SDR / SSTV RX / DATV RX field (a DATV RX restarts after a
+        pause, as the fine tuning of the monitor window)."""
+        def spin(w):
+            w.setValue(round(w.value() + d, 6))
+        if side == "tx":
+            if self.op_mode == op_modes.CW and getattr(self, "cw_win", None) is not None:
+                spin(self.cw_win.freq)
+            elif self.op_mode in op_modes.PICTURE_MODES and getattr(self, "sstv_win", None) is not None:
+                spin(self.sstv_win.tx.up)
+            elif self.op_mode == op_modes.VOICE and getattr(self, "voice", None) is not None:
+                spin(self.voice.tx_freq)
+            elif self.op_mode in op_modes.DATV_MODES:
+                d = max(d, 0.001) if d > 0 else min(d, -0.001)     # the DATV field has 3 decimals
+                spin(self.widgets["freq"])
+                self.follow_frequency()
+            self.update_displays()
+            return
+        rx = self.rx_panel
+        sw = getattr(self, "sat_win", None)
+        if not rx.running() and sw is not None and sw.mon is not None and \
+                (self.op_mode not in op_modes.PICTURE_MODES or getattr(self, "sstv_win", None) is None):
+            sw.manual += d * 1e6                          # the monitor tick retunes (software mix or reopen)
+        elif self.op_mode in op_modes.PICTURE_MODES and getattr(self, "sstv_win", None) is not None:
+            spin(self.sstv_win.rx.dial)
+        else:
+            d = max(d, 0.001) if d > 0 else min(d, -0.001)
+            spin(rx.freq)
+            rx.live_change(700)
+        self.update_displays()
+
     def mode_rx_running(self, datv_running):
         m = self.op_mode
         if m in op_modes.DATV_MODES:
@@ -2537,7 +2749,7 @@ class MainWindow(W.QMainWindow):
         on = bool(self.tx_on_air())
         self.start_button.setChecked(on)
         self.start_button.setText("PTT STOP" if on else "PTT")
-        self.start_button.setEnabled(True)
+        self.start_button.setEnabled(self.op_mode != op_modes.TLM or on)
 
     def set_qrz(self, text):
         self.qrz = "".join(ch for ch in str(text).upper() if ch.isalnum() or ch == "/")[:12]
@@ -2628,7 +2840,44 @@ class MainWindow(W.QMainWindow):
             self.log_line(T("RX stopped: new receiver chosen (SWAP off)"))
         if i >= 0:
             self.rx_panel.source.setCurrentIndex(i)
+        self.follow_rx_tile(key, log=True)
         self.refresh_boards(force=True)
+
+    def follow_rx_tile(self, key, log=False):
+        """v0.45.3: the RX tile is the receiver of the mode in use too (MONITOR SDR of TELEMETRY / CW / VOICE, SSTV
+        RX of SSTV / SSDV): a reception in progress stops and starts again on the new receiver."""
+        import sdr_audio
+        if key not in sdr_audio.RECEIVERS:
+            return False
+        if self.op_mode in op_modes.SDR_MONITOR_MODES and getattr(self, "sat_win", None) is not None:
+            m = self.sat_win.mrx
+            if m.currentData() != key:
+                was = self.sat_win.mon is not None
+                m.setCurrentIndex(max(0, m.findData(key)))     # saved; a running monitor reopens on it
+                if log and was:
+                    self.log_line(T("MONITOR SDR moved to {r}").format(r=m.currentText()))
+                return True
+        if self.op_mode in op_modes.PICTURE_MODES and getattr(self, "sstv_win", None) is not None:
+            rx = self.sstv_win.rx
+            if rx.receiver.currentData() != key:
+                was = rx.start_button.isChecked()
+                if was:
+                    rx.start_button.setChecked(False)
+                rx.receiver.setCurrentIndex(max(0, rx.receiver.findData(key)))
+                if was:
+                    rx.start_button.setChecked(True)
+                    if log:
+                        self.log_line(T("SSTV RX moved to {r}").format(r=rx.receiver.currentText()))
+                return True
+        return False
+
+    def monitor_rx_changed(self):
+        """v0.45.3: receiver chosen in the MONITOR SDR panel = the RX tile follows (same receiver everywhere)."""
+        key = self.sat_win.mrx.currentData()
+        if self.op_mode in op_modes.SDR_MONITOR_MODES and self.rx_panel.source.currentData() != key:
+            i = self.rx_panel.source.findData(key)
+            if i >= 0:
+                self.rx_panel.source.setCurrentIndex(i)
 
     def color_tiles(self):
         c = theme.colors(self.theme_name)
@@ -2729,15 +2978,141 @@ class MainWindow(W.QMainWindow):
             self.refresh_boards(force=True)
 
     def follow_frequency(self):
+        if getattr(self, "split_bands", False):       # v0.47.3: TX on another band than the RX: the view stays
+            return
         view = view_for_frequency(self.widgets["freq"].value(), self.spectrum_view)
         if view and view != self.spectrum_view:
             self.set_spectrum(view)
+
+    # --- v0.47.3: the DATV TX follows the band; split / cross band from the displays ---------------------------------
+    DATV_TX_DEFAULT = {"qo100": 2403.75, "70cm": 434.5, "23cm": 1255.0, "13cm": 2375.0, "9cm": 3405.0, "6cm": 5750.0}
+
+    def tx_range(self, view):
+        return band_views.VIEW_RANGE.get(view)        # qo100 = the WB uplink 2401-2410
+
+    def tx_fits(self, f, view):
+        rng = self.tx_range(view)
+        if rng is None or not rng[0] <= f <= rng[1]:
+            return False
+        if view == "13cm" and self.op_mode == op_modes.DATV_TROPO and 2400.0 <= f <= 2410.0:
+            return False                              # the QO-100 uplink is not a terrestrial 13 cm channel
+        return True
+
+    def remember_tx_freq(self, view=None):
+        view = view or self.spectrum_view
+        if not self.store or self.op_mode not in op_modes.DATV_MODES:
+            return
+        f = self.widgets["freq"].value()
+        if self.tx_fits(f, view):
+            self.store.setValue("tx_freq_" + view, f)
+
+    def fit_tx_freq(self, view=None):
+        """27/12 (the user): in DATV TROPO the TX stayed on the previous band after a band key (only 13/6 cm went
+        to the beacon). Now the DATV TX goes to the last frequency used on that band, else the beacon / a default."""
+        view = view or self.spectrum_view
+        if self.op_mode not in op_modes.DATV_MODES or self.tx_range(view) is None:
+            return
+        f = self.widgets["freq"].value()
+        if self.tx_fits(f, view):
+            return
+        try:
+            last = float(self.store.value("tx_freq_" + view, 0) or 0) if self.store else 0.0
+        except (TypeError, ValueError):
+            last = 0.0
+        lo, hi = self.tx_range(view)
+        new = next(c for c in (last, VIEW_BEACON.get(view, 0.0), self.DATV_TX_DEFAULT.get(view, 0.0), (lo + hi) / 2)
+                   if c and self.tx_fits(c, view))
+        self.widgets["freq"].setValue(new)
+        if not any(a <= new <= b for a, b in BOARD_BANDS[self.board]):
+            self.log_line(T("TX {f:.3f} MHz: the chosen TX board does not transmit DATV on this band").format(f=new))
+
+    def band_menu(self, side):
+        """Click on TX / RX of a display: the band of that side only (SPLIT / CROSS BAND; SYNC goes off)."""
+        rx_kind = self.rx_panel.source.currentData() if hasattr(self.rx_panel, "source") else "rtl"
+        if self.op_mode == op_modes.DATV_QO100:
+            views = ("qo100",)
+        elif self.op_mode == op_modes.DATV_TROPO:
+            views = op_modes.TROPO_VIEWS
+        else:
+            views = tuple(v for v in band_views.BAND_ORDER if op_modes.allows(self.op_mode, v))
+        menu = W.QMenu(self)
+        menu.addSection(T("TX band") if side == "tx" else T("RX band"))
+        for v in views:
+            rx_ok, tx_ok = band_views.band_access(v, rx_kind, self.board)
+            a = menu.addAction(band_views.BAND_KEYS[v])
+            a.setEnabled(tx_ok if side == "tx" else rx_ok)
+            a.triggered.connect(lambda _c=False, v=v: self.choose_side_band(side, v))
+        disp = self.tx_display if side == "tx" else self.rx_display
+        self.popup_menu(menu, disp.mapToGlobal(QtCore.QPoint(8, disp.height())))
+
+    def popup_menu(self, menu, pos):              # replaced by the tests (a real menu waits for the mouse)
+        menu.exec(pos)
+
+    def choose_side_band(self, side, view):
+        if self.tx_on_air() and side == "tx":
+            self.log_line(T("Band not changed: {w} is on the air (PTT STOP first)").format(w=self.tx_on_air()))
+            self.sounds.play("unlock")
+            return
+        rng = band_views.VIEW_RANGE.get(view)
+        if self.op_mode in op_modes.DATV_MODES:
+            if side == "tx":
+                self.remember_tx_freq()
+                self.split_bands = True
+                self.fit_tx_freq(view)
+            else:
+                self.split_bands = True
+                self.set_spectrum(view)                 # the view (and the RX field in TROPO) follows the RX
+        else:
+            if side == "tx":
+                mark = dict((lbl, f) for f, lbl in band_views.VIEWS.get(view, {}).get("markers", ()))
+                key = {op_modes.CW: "CW", op_modes.VOICE: "SSB"}.get(self.op_mode, "SSB")
+                cur = self.mode_tx_freq()
+                if cur is None or rng is None:
+                    return
+                new = mark.get(key) or mark.get("FM") or (rng[0] + rng[1]) / 2
+                self.split_bands = True
+                self.display_step("tx", new - cur)
+            else:
+                self.split_bands = True
+                self.set_spectrum(view)
+        if self.rx_band.link.isChecked():
+            self.rx_band.link.setChecked(False)         # cross band = TX and RX free
+        self.update_split_note()
+        self.update_displays()
+
+    def mode_tx_freq(self):
+        if self.op_mode == op_modes.CW and getattr(self, "cw_win", None) is not None:
+            return self.cw_win.freq.value()
+        if self.op_mode in op_modes.PICTURE_MODES and getattr(self, "sstv_win", None) is not None:
+            return self.sstv_win.tx.up.value()
+        if self.op_mode == op_modes.VOICE and getattr(self, "voice", None) is not None:
+            return self.voice.tx_freq.value()
+        if self.op_mode in op_modes.DATV_MODES:
+            return self.widgets["freq"].value()
+        return None
+
+    def update_split_note(self):
+        tx = self.mode_tx_freq()
+        tv = view_for_frequency(tx, self.spectrum_view) if tx else None
+        if tv == "qo100" or (tx and 2400.0 <= tx <= 2410.0 and self.spectrum_view in band_views.QO100_VIEWS):
+            tv = self.spectrum_view
+        split = bool(getattr(self, "split_bands", False) and tv and tv != self.spectrum_view)
+        if not split:
+            self.split_bands = False
+        if hasattr(self, "split_label"):
+            self.split_label.setVisible(split)
+            if split:
+                self.split_label.setText("SPLIT · TX " + band_views.BAND_KEYS.get(tv, "?") +
+                                         " · RX " + band_views.BAND_KEYS.get(self.spectrum_view, "?"))
 
     def set_spectrum(self, view, to_beacon=False):
         """to_beacon (view chosen in the settings): TX on the official beacon of the band, if the board has that band."""
         if hasattr(self, "mode_keys") and view in VIEWS and not op_modes.allows(self.op_mode, view):
             self.set_mode(op_modes.mode_for_view(view, self.op_mode), view=view)   # v0.30.0: the view brings its mode
             return
+        old_view = getattr(self, "spectrum_view", None)
+        if old_view and hasattr(self, "widgets") and not getattr(self, "split_bands", False):
+            self.remember_tx_freq(old_view)
         self.spectrum_view = view if view in VIEWS else "qo100"
         beacon = VIEW_BEACON.get(self.spectrum_view)
         if to_beacon and beacon and any(a <= beacon <= b for a, b in BOARD_BANDS[self.board]):
@@ -2746,6 +3121,8 @@ class MainWindow(W.QMainWindow):
         self.update_rx_band()
         if self.store:
             self.store.setValue("spectrum", self.spectrum_view)
+        if not getattr(self, "split_bands", False) and hasattr(self, "widgets"):
+            self.fit_tx_freq()                        # v0.47.3: the DATV TX follows the band
         self.apply_click_rules()
         self.fit_rx_freq()
         self.apply_view_layout()
@@ -2762,10 +3139,16 @@ class MainWindow(W.QMainWindow):
         prev = getattr(self, "_mode_layout", None)
         self._mode_layout = mode
         central = self.centralWidget()
+        if hasattr(self, "preview_action"):
+            self.preview_action.setEnabled(mode in op_modes.DATV_MODES)
+            self.preview_action.setToolTip("" if mode in op_modes.DATV_MODES else
+                                           T("Only in the DATV QO-100 and DATV TROPO modes"))
         if mode in op_modes.DATV_MODES:
             central.show()
             if getattr(self, "_preview_was", True):
                 self.preview_dock.show()
+                if not getattr(self, "_monitor_sized", False):     # v0.38.5: started in another mode
+                    QtCore.QTimer.singleShot(0, self.size_monitor_dock)
             if mode == op_modes.DATV_TROPO:            # v0.31.0: TROPO page (station, rotator, QSO log) below
                 self.show_mode_page(mode)
                 QtCore.QTimer.singleShot(0, lambda: self.resizeDocks(
@@ -2780,9 +3163,9 @@ class MainWindow(W.QMainWindow):
             self._preview_was = prev is None or not self.preview_dock.isHidden()
         central.hide()
         self.preview_dock.hide()
-        if mode in op_modes.PICTURE_MODES or mode in (op_modes.CW, op_modes.VOICE):
+        if mode in op_modes.PICTURE_MODES or mode in op_modes.SDR_MONITOR_MODES:
             self.show_mode_page(mode)
-            if mode in (op_modes.CW, op_modes.VOICE):
+            if mode in op_modes.SDR_MONITOR_MODES:
                 self.raw_sdr_dock()                         # CW / FONIA: the MONITOR SDR above the mode page
             elif not getattr(self, "module_owner", None):
                 self.sdr_dock.hide()
@@ -2796,6 +3179,18 @@ class MainWindow(W.QMainWindow):
         QtCore.QTimer.singleShot(0, self.fill_sdr_dock)
 
     # --- operating modes (v0.30.0) -----------------------------------------------------------------------------------
+    def tx_flowing(self):
+        """v0.38.1: LIVE on the TX display. DATV: PTT on AND the transport stream really reaching the transmitter
+        (the TX spectrum of tx_dvbs is made from the symbols sent to the board / the Pluto samples: data in the last
+        2 s). The other modes: their transmitter on the air."""
+        op = getattr(self, "op_mode", op_modes.DATV_QO100)
+        if op in op_modes.DATV_MODES:
+            if self.controller.state != "running":
+                return False
+            sp = getattr(getattr(self, "preview", None), "spectrum", None)
+            return bool(sp is not None and sp.live and sp.msg and time.time() - sp.t < 2.0)
+        return False        # v0.38.4 (the user): LIVE only for the video modes (DVB-S2, later DVB-T2), not narrow
+
     def tx_on_air(self):
         """Something of ours is transmitting (DATV, SSTV / SSDV, CW): '' = nothing, else what."""
         if self.controller.state != "idle":
@@ -2815,11 +3210,15 @@ class MainWindow(W.QMainWindow):
         """A band key: the view, and the mode that works there (DATV QO-100 for the WB, FONIA for the NB from DATV...)."""
         mode = op_modes.mode_for_view(view, self.op_mode)
         if mode != self.op_mode:
+            self.split_bands = False
             if not self.set_mode(mode, view=view):
                 self.band_selector.set_current(self.spectrum_view) if hasattr(self.band_selector, "set_current") \
                     else None
+            self.update_split_note()
             return
-        self.set_spectrum(view, to_beacon=view in ("13cm", "6cm") and mode in op_modes.DATV_MODES)
+        self.split_bands = False                      # v0.47.3: a band key = TX and RX on that band
+        self.set_spectrum(view)
+        self.update_split_note()
 
     def set_mode(self, mode, view=None):
         """Change the OPERATING MODE: the reception of the old mode stops; refused while something transmits."""
@@ -2828,6 +3227,12 @@ class MainWindow(W.QMainWindow):
         if mode == self.op_mode:
             if view and view != self.spectrum_view:
                 self.set_spectrum(view)
+            if mode in op_modes.PICTURE_MODES and view is None and self.sstv_detached() and \
+                    getattr(self, "sstv_win", None) is not None and self.sstv_win.isWindow():
+                self.show_sstv_full()                     # v0.36.0: the key brings the closed window back
+            if mode == op_modes.TLM and view is None and getattr(self, "tlm_page", None) is not None \
+                    and self.tlm_detached():
+                self.show_tlm_full()                      # v0.39.0: same for MISSION CONTROL
             self.mark_mode()
             return True
         on_air = self.tx_on_air()
@@ -2851,6 +3256,8 @@ class MainWindow(W.QMainWindow):
             self.set_spectrum(view, to_beacon=mode in op_modes.DATV_MODES and view in ("13cm", "6cm"))
         else:
             self.apply_click_rules()
+            if not getattr(self, "split_bands", False):
+                self.fit_tx_freq()
         self.fit_rx_freq()
         self.apply_view_layout()
         self.sounds.play("page")
@@ -2877,6 +3284,12 @@ class MainWindow(W.QMainWindow):
         if cw is not None and new != op_modes.CW and cw.start_button.isChecked():
             cw.start_button.setChecked(False)
             out.append("CW RX")
+        tlm = getattr(self, "tlm", None)
+        if tlm is not None and new != op_modes.TLM and tlm.running():
+            tlm.stop()
+            out.append("TELEMETRY")
+        if tlm is not None and new != op_modes.TLM and getattr(self, "tlm_win", None) is not None:
+            self.tlm_win.hide()                           # v0.39.0: MISSION CONTROL belongs to the TELEMETRY mode
         hs = getattr(self, "hs_win", None)
         if hs is not None and getattr(hs, "sdr", None) is not None:
             hs.stop()
@@ -2934,7 +3347,7 @@ class MainWindow(W.QMainWindow):
             b.setChecked(k == self.op_mode)
         notes = {op_modes.DATV_QO100: "", op_modes.DATV_TROPO: T("no LNB: the RX receives the band directly"),
                  op_modes.SSTV: "", op_modes.SSDV: "", op_modes.CW: "",
-                 op_modes.VOICE: ""}
+                 op_modes.VOICE: "", op_modes.TLM: T("receive only")}
         if hasattr(self, "mode_note"):
             self.mode_note.setText(notes.get(self.op_mode, ""))
 
@@ -2946,11 +3359,11 @@ class MainWindow(W.QMainWindow):
 
     def show_mode_page(self, mode):
         key = "pictures" if mode in op_modes.PICTURE_MODES else "tropo" if mode == op_modes.DATV_TROPO else \
-            "voice" if mode == op_modes.VOICE else "cw"
+            "voice" if mode == op_modes.VOICE else "tlm" if mode == op_modes.TLM else "cw"
         page = self.mode_pages.get(key)
         if page is None:
             page = self.make_tropo_page() if key == "tropo" else self.make_voice_page() if key == "voice" else \
-                self.make_mode_page(key)
+                self.make_tlm_page() if key == "tlm" else self.make_mode_page(key)
             self.mode_pages[key] = page
             self.mode_stack.addWidget(page)
         self.mode_stack.setCurrentWidget(page)
@@ -2963,10 +3376,24 @@ class MainWindow(W.QMainWindow):
             tabs = self.sstv_win.tabs
             tabs.setCurrentWidget(self.sstv_win.ssdv if mode == op_modes.SSDV else self.sstv_win.rx)
             self.mode_dock.setWindowTitle("SSTV · SSDV")
+            if self.sstv_detached():                      # v0.36.0: its own window, maximized
+                if page.wins[0].parent() is page.body:
+                    page.toggle()
+                else:
+                    self.show_sstv_full()
+                self.mode_dock.hide()
+                return
         elif key == "tropo":
             self.mode_dock.setWindowTitle("DATV TROPO")
         elif key == "voice":
             self.mode_dock.setWindowTitle(T("VOICE FM·AM·SSB"))
+        elif key == "tlm":
+            self.mode_dock.setWindowTitle(T("TELEMETRY"))
+            if self.tlm_detached():                       # v0.39.0: MISSION CONTROL window
+                self.place_tlm(True)
+                self.show_tlm_full()
+                self.mode_dock.hide()
+                return
         else:
             self.mode_dock.setWindowTitle("CW")
         self.mode_dock.show()
@@ -3001,14 +3428,68 @@ class MainWindow(W.QMainWindow):
                     win.setParent(None)
                     win.setWindowFlags(QtCore.Qt.Window)
                     win.resize(1400 if win is getattr(self, "sstv_win", None) else 900, 860 if len(wins) == 1 else 420)
-                    win.show()
+                    if key == "pictures":
+                        self.show_sstv_full()
+                    else:
+                        win.show()
                 detach.setText("⤓ " + T("Back in the main window"))
             else:
                 for win in wins:
                     self.embed(win, body)
                 detach.setText("⧉ " + T("Detach in a window"))
+                if key == "pictures" and self.sstv_detached():
+                    self.sstv_sep_action.setChecked(False)  # back in the main window = the user's choice
         detach.clicked.connect(toggle)
+        page.toggle = toggle
         return page
+
+    # --- v0.36.0: the SSTV / SSDV window on its own, maximized ------------------------------------------------
+    def sstv_detached(self):
+        if self.store in (None, False):
+            return True
+        return str(self.store.value("sstv_detached", "true")).lower() == "true"
+
+    def set_sstv_detached(self, on):
+        if self.store not in (None, False):
+            self.store.setValue("sstv_detached", "true" if on else "false")
+        page = getattr(self, "mode_pages", {}).get("pictures")
+        if page is None:
+            return
+        inside = page.wins[0].parent() is page.body
+        if on == inside:
+            page.toggle()
+        if self.op_mode in op_modes.PICTURE_MODES:
+            if on:
+                self.mode_dock.hide()
+            else:
+                self.show_mode_page(self.op_mode)
+
+    def sstv_screen(self):
+        """Screen of the SSTV window: the one it was last on, else another screen than the main window's, else
+        the same."""
+        screens = W.QApplication.screens()
+        want = str(self.store.value("sstv_screen", "")) if self.store not in (None, False) else ""
+        for s in screens:
+            if want and s.name() == want:
+                return s
+        mine = self.windowHandle().screen() if self.windowHandle() is not None else None
+        for s in screens:
+            if s is not mine:
+                return s
+        return mine or W.QApplication.primaryScreen()
+
+    def show_sstv_full(self):
+        win = self.sstv_win
+        scr = self.sstv_screen()
+        if scr is not None:
+            win.setGeometry(scr.availableGeometry().adjusted(40, 40, -40, -40))
+        win.showMaximized()
+        win.raise_()
+        win.activateWindow()
+        if not getattr(win, "_screen_hook", False) and win.windowHandle() is not None:
+            win._screen_hook = True
+            win.windowHandle().screenChanged.connect(
+                lambda s: self.store not in (None, False) and self.store.setValue("sstv_screen", s.name()))
 
     def make_voice_page(self):
         """v0.34.0: FONIA page = demodulator FM / AM / USB / LSB, filter, AGC, squelch, step, S-meter of the
@@ -3019,6 +3500,68 @@ class MainWindow(W.QMainWindow):
         self.voice.tx_changed.connect(lambda _on: self.update_displays())
         i18n.translate_tree(self.voice)
         return self.voice
+
+    def make_tlm_page(self):
+        """v0.37.0: TELEMETRY page = UmKA-1 GMSK USP decoder on the MONITOR SDR (values, frames, console, picture)."""
+        import tlm_panel
+        self.tlm = tlm_panel.TelemetryPanel(self.store, self.ensure_sats, log=self.log_line, band_host=self.tlm_listen,
+                                            sounds=getattr(self, "sounds", None), view_host=self.tlm_view)
+        i18n.translate_tree(self.tlm)
+        import mission_control                            # v0.39.0: MISSION CONTROL in its own window
+        page = W.QWidget()
+        lay = W.QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        bar = W.QHBoxLayout()
+        bar.addStretch(1)
+        self.tlm_detach = W.QToolButton()
+        self.tlm_detach.setText("⧉ " + T("MISSION CONTROL in a separate window"))
+        self.tlm_detach.clicked.connect(lambda: self.set_tlm_detached(True))
+        bar.addWidget(self.tlm_detach)
+        lay.addLayout(bar)
+        page.body = lay
+        self.tlm_page = page
+        self.tlm_win = mission_control.MissionControlWindow(self.tlm)
+        self.tlm_win.setWindowIcon(self.windowIcon())
+        self.tlm_win.back_requested.connect(lambda: self.set_tlm_detached(False))
+        i18n.translate_tree(self.tlm_win)
+        if not self.tlm_detached():
+            self.place_tlm(False)
+        return page
+
+    def tlm_detached(self):
+        if self.store in (None, False):
+            return True
+        return str(self.store.value("tlm_detached", "true")).lower() == "true"
+
+    def place_tlm(self, detached):
+        """The telemetry panel in the MISSION CONTROL window or in the page of the main window."""
+        if detached:
+            if self.tlm.parent() is not self.tlm_win:
+                self.tlm_win.take(self.tlm)
+        else:
+            self.tlm_win.hide()
+            if self.tlm.parent() is not self.tlm_page:
+                self.tlm_page.body.addWidget(self.tlm, 1)
+                self.tlm.show()
+
+    def set_tlm_detached(self, on):
+        if self.store not in (None, False):
+            self.store.setValue("tlm_detached", "true" if on else "false")
+        if getattr(self, "tlm_page", None) is None:
+            return
+        self.place_tlm(on)
+        if self.op_mode == op_modes.TLM:
+            self.show_mode_page(op_modes.TLM)
+
+    def show_tlm_full(self):
+        win = self.tlm_win
+        if not win.isVisible():
+            scr = self.sstv_screen()
+            if scr is not None:
+                win.setGeometry(scr.availableGeometry().adjusted(40, 40, -40, -40))
+            win.showMaximized()
+        win.raise_()
+        win.activateWindow()
 
     def make_tropo_page(self):
         """v0.31.0: DATV TROPO page = correspondent station (locator -> km / AZ), rotator GOTO, QSO and log."""
@@ -3073,6 +3616,11 @@ class MainWindow(W.QMainWindow):
         m = self.op_mode
         if m in op_modes.DATV_MODES:
             self.rx_panel.run_button.setChecked(on)
+        elif m == op_modes.TLM:
+            if getattr(self, "tlm", None) is None:
+                self.show_mode_page(op_modes.TLM)
+            if on != self.tlm.running():
+                self.tlm.start_btn.setChecked(on)
         elif m in op_modes.PICTURE_MODES:
             rx = self.ensure_sstv().rx
             if on and rx.source.currentData() != "sdr":
@@ -3104,6 +3652,8 @@ class MainWindow(W.QMainWindow):
                 tx.stop()
             else:
                 tx.play()                                 # (Pluto / HackRF: it asks for a confirmation first)
+        elif m == op_modes.TLM:
+            self.log_line(T("TELEMETRY: receive only, nothing to transmit"))
         elif m == op_modes.CW:
             cw = self.ensure_cw()
             if self.tx_on_air():
@@ -3141,17 +3691,30 @@ class MainWindow(W.QMainWindow):
             self.resizeDocks(docks, sizes, QtCore.Qt.Vertical)
 
     # --- memory keys (v0.27.0) ------------------------------------------------------------------------------------
+    def mem_context(self):
+        """v0.38.1: memories belong to the operating mode + band view in use."""
+        op = getattr(self, "op_mode", op_modes.DATV_QO100)
+        view = self.spectrum_view
+        label = op_modes.LABELS.get(op, op) + " · " + {"qo100": "QO-100 WB", "qo100nb": "QO-100 NB"}.get(view, view)
+        return f"{op}:{view}", T(op_modes.LABELS.get(op, op)) + label[len(op_modes.LABELS.get(op, op)):]
+
+    def mem_context_update(self):
+        if hasattr(self, "mem_keys"):
+            self.mem_keys.set_context(*self.mem_context())
+
     def mem_snapshot(self):
-        m = {"view": self.spectrum_view}
-        try:
-            m["tx"], m["baud"] = float(self.value("freq")), int(self.value("baud"))
-        except (TypeError, ValueError):
-            pass
-        m["rx"] = self.rx_panel.freq.value()
-        m["sr"] = int(self.rx_panel.sr.currentData() or 0)
+        op = getattr(self, "op_mode", op_modes.DATV_QO100)
+        m = {"view": self.spectrum_view, "op": op}
+        if op in op_modes.DATV_MODES:                 # DATV: TX slot and RX of the DVB-S2 receiver
+            try:
+                m["tx"], m["baud"] = float(self.value("freq")), int(self.value("baud"))
+            except (TypeError, ValueError):
+                pass
+            m["rx"] = self.rx_panel.freq.value()
+            m["sr"] = int(self.rx_panel.sr.currentData() or 0)
         w = getattr(self, "sat_win", None)
         if w is not None and w.mon is not None and w.mon_row is not None and \
-                (w.mon_row[0] == "DOWNLINK" or self.spectrum_view == "qo100nb"):
+                (op not in op_modes.DATV_MODES or w.mon_row[0] == "DOWNLINK" or self.spectrum_view == "qo100nb"):
             import sat_track
             mode = w.mmode.currentData()
             # the frequency given to listen() + the clicks on the spectrum, without the Doppler (added again live)
@@ -3164,11 +3727,12 @@ class MainWindow(W.QMainWindow):
         view = m.get("view")
         if view in VIEWS and view != self.spectrum_view:
             self.set_spectrum(view)
-        if m.get("tx") and self.controller.state == "idle":
+        datv = getattr(self, "op_mode", op_modes.DATV_QO100) in op_modes.DATV_MODES
+        if m.get("tx") and datv and self.controller.state == "idle":
             self.widgets["freq"].setValue(float(m["tx"]))
             if m.get("baud"):
                 self.set_value("baud", int(m["baud"]))
-        if m.get("rx") and m.get("sr") and view != "qo100nb":
+        if m.get("rx") and m.get("sr") and datv and view != "qo100nb":
             self.rx_panel.tune(float(m["rx"]), int(m["sr"]))
         if m.get("sdr"):
             f = float(m["sdr"])
@@ -3176,7 +3740,7 @@ class MainWindow(W.QMainWindow):
             lo = lnb if f > 10000 else float(m.get("lo", 0.0) or 0.0)
             self.ensure_sats().listen(f, m.get("mode", "USB"), "QO-100 NB" if f > 10000 else "MEM", lo)
         self.sounds.play("slot")
-        self.log_line(T("Memory recalled") + f": {m.get('view', '')} " +
+        self.log_line(T("Memory recalled") + f": {m.get('name', '')} {m.get('view', '')} " +
                       (f"SDR {float(m['sdr']):.4f} {m.get('mode', '')}" if m.get("sdr") else
                        f"RX {float(m.get('rx', 0)):.4f}"))
 
@@ -3228,7 +3792,9 @@ class MainWindow(W.QMainWindow):
         self.save_preferences()
         self.stop_source_test()
         self.preview.decoder.stop()
+        import single_instance
         subprocess.Popen([sys.executable, "-B"] + sys.argv, cwd=os.getcwd(),
+                         env=dict(os.environ, **{single_instance.RESTART_ENV: "1"}),   # waits for this copy
                          **({"creationflags": win_job.breakaway_flags()} if IS_WINDOWS else {}))
         W.QApplication.instance().quit()
 
@@ -3456,16 +4022,119 @@ class MainWindow(W.QMainWindow):
         QtCore.QTimer.singleShot(0, self.settings_changed)      # starts the audio meter of the chosen device
         QtCore.QTimer.singleShot(0, lambda: self.refresh_boards(force=True))   # TX port after the profile
 
+    # --- v0.45.0: placing and finding the windows ------------------------------------------------------------
+    def setup_window_tools(self):
+        import window_tools as WT
+        self.WT = WT
+        self.setDockNestingEnabled(True)
+        self.setDockOptions(self.dockOptions() | W.QMainWindow.AllowNestedDocks | W.QMainWindow.AllowTabbedDocks)
+        self.dock_guide = WT.DockGuide(self, skip=[self.top_dock])
+        self.dock_guide.on = self.flag("dock_guides", True)
+        self.win_bar = WT.WindowBar(self)
+        self.win_bar.mode = str(self.store.value("winbar_mode", "auto")) if self.store else "off"
+        self.layouts = None
+        self.layout_menu = self.view_menu.addMenu(T("Window layout"))
+        self.layout_menu.aboutToShow.connect(self.fill_layout_menu)
+        bar_menu = self.view_menu.addMenu(T("Window bar"))
+        group = W.QActionGroup(self)
+        self.winbar_actions = {}
+        for key, label in (("auto", "Auto (only with one monitor)"), ("always", "Always"), ("off", "Off")):
+            a = bar_menu.addAction(T(label))
+            a.setCheckable(True)
+            a.setChecked(self.win_bar.mode == key)
+            a.triggered.connect(lambda _c=False, k=key: self.set_winbar(k))
+            group.addAction(a)
+            self.winbar_actions[key] = a
+        self.guide_action = self.view_menu.addAction(T("Guides when moving a panel"))
+        self.guide_action.setCheckable(True)
+        self.guide_action.setChecked(self.dock_guide.on)
+        self.guide_action.toggled.connect(self.set_guides)
+        QtCore.QTimer.singleShot(700, self.layouts_ready)
+
+    def layouts_ready(self):
+        """The factory layout is what the program built; then the layout chosen for the start."""
+        self.layouts = self.WT.Layouts(self, self.store if self.store else None)
+        self.layout_watch = LayoutWatch(self.layouts, self)
+        W.QApplication.instance().installEventFilter(self.layout_watch)
+        start = str(self.store.value("layout_startup", self.WT.LAST)) if self.store else self.WT.FACTORY
+        if start != self.WT.FACTORY and self.layouts.get(start):
+            self.load_layout(start, quiet=True)
+
+    def load_layout(self, name, quiet=False):
+        if self.layouts is None or not self.layouts.load(name):
+            return
+        self.apply_view_layout()                          # the panels of the operating mode stay as they must be
+        self.dock_guide.attach()
+        if not quiet:
+            self.log_line(T("Window layout") + ": " + (T("factory") if name == self.WT.FACTORY else name))
+
+    def fill_layout_menu(self):
+        m, WT = self.layout_menu, self.WT
+        m.clear()
+        m.addAction(T("Factory layout (default)"), lambda: self.load_layout(WT.FACTORY))
+        names = self.layouts.names() if self.layouts else []
+        if names:
+            m.addSeparator()
+            for n in names:
+                m.addAction(n, lambda n=n: self.load_layout(n))
+        m.addSeparator()
+        m.addAction(T("Save the current layout as…"), self.save_layout_as)
+        if names:
+            dm = m.addMenu(T("Delete a saved layout"))
+            for n in names:
+                dm.addAction(n, lambda n=n: self.layouts.delete(n))
+        sm = m.addMenu(T("Layout at start"))
+        start = str(self.store.value("layout_startup", WT.LAST)) if self.store else WT.FACTORY
+        for key, label in [(WT.LAST, T("Last used")), (WT.FACTORY, T("Factory layout (default)"))] + \
+                [(n, n) for n in names]:
+            a = sm.addAction(label, lambda k=key: self.store and self.store.setValue("layout_startup", k))
+            a.setCheckable(True)
+            a.setChecked(key == start)
+
+    def save_layout_as(self, name=None):
+        if self.layouts is None or not self.store:
+            return
+        if name is None:
+            name, ok = W.QInputDialog.getText(self, T("Window layout"), T("Name of the layout"))
+            if not ok:
+                return
+        name = name.strip()[:40]
+        if not name:
+            return
+        self.layouts.save(name)
+        self.log_line(T("Window layout saved") + f": {name}")
+
+    def set_winbar(self, mode):
+        self.win_bar.mode = mode
+        if self.store:
+            self.store.setValue("winbar_mode", mode)
+        for k, a in self.winbar_actions.items():
+            a.setChecked(k == mode)
+        self.win_bar.refresh()
+
+    def set_guides(self, on):
+        self.dock_guide.on = bool(on)
+        if self.store:
+            self.store.setValue("dock_guides", bool(on))
+        self.guide_action.blockSignals(True)
+        self.guide_action.setChecked(bool(on))
+        self.guide_action.blockSignals(False)
+
     def size_monitor_dock(self):
         """TX PROGRAM · RX monitor: the width the user left (dragged), else 46 % of the window (12/12: more room for
         the videos, the TX and Source panels are compact)."""
         saved = int(float(self.store.value("monitor_w", 0))) if self.store not in (None, False) else 0
         width = saved if saved >= 360 else max(500, int(self.width() * 0.46))
+        if not self.preview_dock.isVisible():
+            return                                  # v0.38.5: sized when it is first shown (DATV modes only)
+        self._monitor_sized = True
         self.resizeDocks([self.preview_dock], [width], QtCore.Qt.Horizontal)
 
     def closeEvent(self, event):
         if self.store not in (None, False) and self.preview_dock.isVisible() and not self.preview_dock.isFloating():
             self.store.setValue("monitor_w", self.preview_dock.width())
+        if getattr(self, "layouts", None) is not None:   # v0.45.0: the layout of this session for the next start
+            self.layouts.save_last()
         self.sysmon.gpu.stop()
         w = getattr(self, "sat_win", None)
         if w is not None:
@@ -3476,6 +4145,9 @@ class MainWindow(W.QMainWindow):
         self.rx_panel.close_window()
         if getattr(self, "voice", None) is not None:     # v0.35.0: the voice TX stops with the window
             self.voice.shutdown()
+        if getattr(self, "tlm", None) is not None:       # v0.37.0
+            self.tlm.shutdown()
+            self.tlm_win.close()
         for name in ("sstv_win", "cw_win", "cw_rx_win", "hs_win"):     # v0.30.0: embedded tools stop too
             win = getattr(self, name, None)
             if win is not None:
@@ -3495,6 +4167,44 @@ class MainWindow(W.QMainWindow):
             event.accept()
 
 
+class LayoutWatch(QtCore.QObject):
+    """v0.45.0: a module window that opens takes its place from the loaded layout (once)."""
+
+    def __init__(self, layouts, parent=None):
+        super().__init__(parent)
+        self.layouts = layouts
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QtCore.QEvent.Show and self.layouts.pending and isinstance(obj, W.QWidget) and \
+                obj.isWindow() and not isinstance(obj, (W.QDialog, W.QMenu)):
+            self.layouts.window_shown(obj)
+        return False
+
+
+class DarkTitles(QtCore.QObject):
+    """Dark Windows title bar on every window of the program (main, settings, floating monitor, detached tools,
+    dialogs): always dark (v0.36.1), also when a widget becomes a window again (new native window)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.sweep = QtCore.QTimer(self)                # v0.37.1: a window still light (new native window after
+        self.sweep.setInterval(700)                     # a detach, re-created HWND) is fixed within a second
+        self.sweep.timeout.connect(self.check_all)
+        self.sweep.start()
+
+    def check_all(self):
+        for w in W.QApplication.topLevelWidgets():
+            if theme.dark_title_needed(w):
+                theme.dark_title_bar(w, True)
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QtCore.QEvent.Show, QtCore.QEvent.WinIdChange, QtCore.QEvent.WindowActivate) and \
+                isinstance(obj, W.QWidget) and obj.isWindow() and obj.testAttribute(QtCore.Qt.WA_WState_Created) \
+                and theme.dark_title_needed(obj):
+            theme.dark_title_bar(obj, True)
+        return False
+
+
 def apply_theme(app, name):
     app.setStyle("Fusion")
     app.setPalette(theme.palette(name))
@@ -3509,7 +4219,7 @@ def crash_log_path():
 
 
 def install_crash_guard():
-    """An exception in a Qt slot makes PyQt5 abort the whole program (no console with pythonw: it just vanishes).
+    """An exception in a Qt slot makes the Qt binding abort the whole program (no console with pythonw: it just vanishes).
     Errors go to crash.log and to the window log instead, and the program goes on; hard crashes are written by
     faulthandler to the same file."""
     import faulthandler
@@ -3587,7 +4297,14 @@ def main():
         os.environ["QT_SCALE_FACTOR"] = f"{zoom / 100:g}"  # must be set before QApplication
     W.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True)
     W.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps, True)
-    app = W.QApplication(sys.argv[:1])
+    W.QApplication.setAttribute(QtCore.Qt.AA_DontUseNativeDialogs, True)   # v0.36.1: file dialogs in the dark
+    app = W.QApplication(sys.argv[:1])                                       # theme too (native ones were white)
+    import single_instance
+    if not single_instance.acquire():              # v0.47.2: two copies fought over the same receivers
+        if not single_instance.bring_other_to_front():
+            W.QMessageBox.information(None, "Pd4Pdx Desktop", T(
+                "Pd4Pdx Desktop is already open. Two copies together retune the same receivers and transmitters."))
+        return 0
     crash_log = install_crash_guard()
     install_stall_watch(app, crash_log)
     icon = Path(__file__).with_name("pd4pdx_desktop.ico")
@@ -3599,14 +4316,6 @@ def main():
     app.installEventFilter(KeySound(window.sounds, app))       # TIC on every key, as on the Pd4Pdx
     if initial is not None:
         window.populate(initial)
-
-    class DarkTitles(QtCore.QObject):
-        """Dark Windows title bar on every window of the program (main, settings, floating monitor...)."""
-
-        def eventFilter(self, obj, event):
-            if event.type() == QtCore.QEvent.Show and isinstance(obj, W.QWidget) and obj.isWindow():
-                theme.dark_title_bar(obj, theme.is_dark(window.theme_name))
-            return False
 
     titles = DarkTitles(app)
     app.installEventFilter(titles)

@@ -8,6 +8,9 @@
 
 Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in the style of Pd4Pdx.
 
+> 🐣 Pd4Pdx Desktop is **just born**: it already works, but it can be much improved with your help.
+> Use **Tools → Feedback and ranks** to report bugs, ideas and tests on the air.
+
 - **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards, an **ADALM-Pluto** or a **HackRF One**.
 - **DATV RX** DVB-S2 with **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** or **HackRF One** (QO-100 WB spectrum, click to tune).
 - **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, an ADALM-Pluto or
@@ -20,7 +23,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.35.0** (pre-release).
+Version **0.47.5**.
 
 ## Main window
 
@@ -151,6 +154,27 @@ Receivers subtract the **LNB LO** of the Settings (9750 MHz by default). Without
 enter the direct frequency. Limits: RTL 24-1766 MHz, Pluto 70-6000 MHz, HackRF 1-6000 MHz, SDRplay 0.001-2000 MHz (on QO-100 through
 the shared wide stream, elsewhere opened alone for the narrow modes).
 
+## Help improve Pd4Pdx: feedback, ranks and leaderboard
+
+**Tools → Feedback and ranks**: rate a module, report a bug with the steps, or tell how a test on the air went.
+Every feedback is worth points and raises your **rank** from *Recluta* to *Generale*; there are **10 medals** to win.
+
+| Feedback | Points |
+|---|---|
+| Rating only | 1 |
+| Comment or suggestion (20+ characters) | 5 |
+| Bug report with the steps, or module tested on the air (40+ characters) | 10 |
+
+Why it is worth it:
+
+- **For you:** ranks, medals and a **scroll** (PNG / PDF) with your callsign and the date, also printable from
+  the program.
+- **For the project:** real tests on different radios, SDRs, antennas and PCs; bugs found and fixed sooner, the
+  modules you use most improved first.
+- **For everyone:** the [public leaderboard](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), where each tester downloads their scroll and medals.
+- **Privacy:** nothing leaves the PC before you register and press SEND; the leaderboard shows only callsign,
+  rank and points, and only if you tick it. The e-mail is optional and never shown.
+
 ## Install - Windows 10/11
 
 **Installer (recommended):** `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` from the Releases page: installs for your user
@@ -158,7 +182,7 @@ only (no administrator rights) in `%LOCALAPPDATA%\Programs\Pd4Pdx Desktop`, adds
 shortcuts, offers the drivers at the end; an update keeps the settings. Uninstall from *Settings → Apps*.
 
 **Portable package:** `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` from the Releases page. It carries
-everything the program needs: Python 3.14 (embedded) with PyQt5/numpy/pyserial/pyrtlsdr/pyadi-iio, FFmpeg 9.1
+everything the program needs: Python 3.14 (embedded) with PySide6/numpy/pyserial/pyadi-iio, FFmpeg 9.1
 (x264, x265, NVENC), leandvb + LDPC decoder, libiio (Pluto), libhackrf, ssdv, HSmodem, picotool.
 
 1. Extract the zip anywhere, e.g. `C:\Pd4Pdx_Desktop` (no admin rights, nothing written outside the folder).
@@ -190,7 +214,7 @@ group and adds a menu entry.
 
 | Folder | Content |
 |---|---|
-| `host/` | the program (Python, PyQt5) and its tests (`python -m unittest discover -p "test_*.py"`) |
+| `host/` | the program (Python, PySide6 / Qt 6) and its tests (`python -m unittest discover -p "test_*.py"`) |
 | `firmware/` | headers of the ESP32-C3 firmware (the firmware itself is the original release binary) |
 | `firmware_s3/`, `firmware_c5/` | ESP32-S3 and ESP32-C5 firmware for this host (ESP-IDF) |
 | `rx/` | leansdr / leandvb and LDPC decoder for DVB-S2 RX, Windows build script and patches |
@@ -199,7 +223,10 @@ group and adds a menu entry.
 
 ## Licence
 
-See [`LICENSE`](LICENSE) and [`THIRD_PARTY.md`](THIRD_PARTY.md).
+**PolyForm Noncommercial 1.0.0** ([`LICENSE`](LICENSE)): free for any noncommercial use (personal, amateur
+radio, study, clubs and associations); no commercial use. Whoever passes it on keeps the licence and its
+`Required Notice:` lines and credits **"Pd4Pdx Desktop by IZ7PDX"**. Parts with their own licence (separate
+programs and libraries) are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 Amateur radio use only, within the limits of your licence. The program checks hardware limits, not band plans
 or power.

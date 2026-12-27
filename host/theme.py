@@ -1,7 +1,7 @@
 """Looks for the IZ7PDX edition GUI: Pd4Pdx (default, retro CRT), dark, light."""
 import os
 
-from PyQt5 import QtGui
+from qt import QtGui
 
 CHECK_SVG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_mark.svg").replace("\\", "/")
 
@@ -133,6 +133,12 @@ def stylesheet(name):
                              background: {c['log_bg'] if name != 'light' else c['field']}; color: {c['text']}; }}
         QToolButton#memKey[empty="true"] {{ border-color: {c['border']}; color: {c['muted']}; }}
         QToolButton#memKey:hover {{ background: {c['button']}; color: white; }}
+        QListWidget#sstvGallery::indicator {{ width: 14px; height: 14px; border-radius: 3px; margin: 1px;
+                                           border: 1px solid {'#f2f5f8' if name != 'light' else '#33475b'};
+                                           background: rgba(0, 0, 0, 150); }}
+        QListWidget#sstvGallery::indicator:hover {{ border-color: {c['accent']}; }}
+        QListWidget#sstvGallery::indicator:checked {{ background: {c['ok']}; border-color: #ffffff;
+                                                   image: url({CHECK_SVG}); }}
         QCheckBox#autoPlay {{ color: {c['text']}; font-weight: 700; spacing: 8px; padding: 4px 8px;
                              background: {c['log_bg'] if name != 'light' else c['field']};
                              border: 1px solid {c['border']}; border-radius: 6px; }}
@@ -153,17 +159,60 @@ def status_colors(name):
             "stopping": (c["warn"], "transparent")}
 
 
+CAPTION = {"bg": "#12161c", "text": "#dfe6ee"}        # v0.37.1: colours of the title bar (the dark theme's)
+
+
+def _colorref(hexcolor):
+    c = hexcolor.lstrip("#")
+    r, g, b = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+    return r | (g << 8) | (b << 16)
+
+
 def dark_title_bar(widget, on=True):
-    """Windows 10/11: dark title bar of a top-level window (DWMWA_USE_IMMERSIVE_DARK_MODE). No-op elsewhere."""
+    """Windows 10/11: dark title bar of a top-level window. DWMWA_USE_IMMERSIVE_DARK_MODE (20/19) and, on Windows 11,
+    the caption, text and border colours set to the dark background (v0.37.1: dark mode alone left some windows
+    white); the frame is redrawn at once. Remembered per native window (property pdx_dark_hwnd). No-op elsewhere."""
     import sys
     if sys.platform != "win32":
         return
     try:
         import ctypes
         hwnd = int(widget.winId())
+        dwm = ctypes.windll.dwmapi
         value = ctypes.c_int(1 if on else 0)
         for attr in (20, 19):                      # 20 = Windows 11 / 10 20H1+, 19 = older Windows 10 builds
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+            if dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
                 break
+        if on:
+            for attr, col in ((35, CAPTION["bg"]), (36, CAPTION["text"]), (34, CAPTION["bg"])):
+                v = ctypes.c_uint(_colorref(col))   # 35 caption, 36 text, 34 border (Windows 11 build 22000+)
+                dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
+        widget.setProperty("pdx_dark_hwnd", hwnd if on else 0)
+        if widget.isVisible():                     # a window already on screen repaints its frame now
+            u = ctypes.windll.user32
+            u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+            u.RedrawWindow(hwnd, None, None, 0x0400 | 0x0001 | 0x0100)     # RDW_FRAME | INVALIDATE | UPDATENOW
     except Exception:
         pass
+
+
+def dark_title_needed(widget):
+    """True if this visible window has not got the dark title on its current native window (new HWND, etc.)."""
+    try:
+        return widget.isWindow() and widget.isVisible() and \
+            widget.property("pdx_dark_hwnd") != int(widget.effectiveWinId() or 0)
+    except Exception:
+        return False
+
+
+def title_is_dark(widget):
+    """Read back the dark title attribute (tests). None outside Windows."""
+    import sys
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    v = ctypes.c_int(0)
+    for attr in (20, 19):
+        if ctypes.windll.dwmapi.DwmGetWindowAttribute(int(widget.winId()), attr, ctypes.byref(v), ctypes.sizeof(v)) == 0:
+            return bool(v.value)
+    return None

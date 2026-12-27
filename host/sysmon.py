@@ -9,7 +9,7 @@ import subprocess
 import threading
 import time
 
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 
 def _cpu_times():

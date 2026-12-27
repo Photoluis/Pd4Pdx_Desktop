@@ -76,7 +76,7 @@ class SsdvToolTests(unittest.TestCase):
     def test_jpeg_packets_rtty_and_back(self):
         import os
         import tempfile
-        from PyQt5 import QtGui
+        from qt import QtGui
         img = QtGui.QImage(320, 240, QtGui.QImage.Format_RGB888)
         img.fill(QtGui.QColor(30, 70, 170))
         with tempfile.TemporaryDirectory() as tmp:

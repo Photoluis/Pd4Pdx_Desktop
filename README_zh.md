@@ -6,6 +6,8 @@
 
 面向 PC 的业余无线电 DATV 与窄带电台（**Windows 10/11 和 Linux**），采用 Pd4Pdx 风格。
 
+> 🐣 Pd4Pdx Desktop **刚刚诞生**：已经可以使用，但在您的帮助下还能大幅改进。请通过 **工具 → 反馈与军衔** 报告错误、想法和测试结果。
+
 - **DATV 发射** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** 板卡、**ADALM-Pluto** 或 **HackRF One**。
 - **DATV 接收** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP** 或 **HackRF One**（QO-100 宽带频谱，点击即可调谐）。
 - **窄带**：SSTV 收发、基于 RTTY 的 SSDV、CW 解码、CW 发射（LMX2595、Pluto、HackRF）、HSmodem 图像、**QO-100 窄带 SDR 接收机**（SSB / CW）。
@@ -13,7 +15,7 @@
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
-版本 **0.35.0** · 完整文档见[英文 README](README.md)。
+版本 **0.47.5** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 
@@ -57,10 +59,14 @@ Prosistel D（Wi-Fi 或 USB，仅方位）或 Combi-Track（方位 + 仰角）�
 
 CW 解码器以及使用 Pluto、HackRF 或 LMX2595 的 CW 发射：发射过程中实时显示文字（已发字符为黄色，当前字符为红色并附莫尔斯码）。
 
+## 帮助改进 Pd4Pdx：反馈、军衔与排行榜
+
+**工具 → 反馈与军衔**：为模块评分、报告带步骤的错误，或描述一次实际上空测试。每条反馈都有积分（评分 1，评论或建议 5，错误或测试 10），**军衔**从 Recluta 升到 Generale，共有 **10 枚奖章**。**好处：** 你获得军衔、奖章和带呼号的**奖状** PNG/PDF；项目获得不同设备、天线和电脑上的真实测试，更快修正错误；所有人都能看到[公开排行榜](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec)并下载奖状和奖章。**隐私：** 注册并按发送之前不会发出任何内容；排行榜只显示呼号和积分，且仅在你选择时显示。
+
 ## 安装
 
 Windows 10/11：安装程序 `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（无需管理员权限），或 zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip`，解压后运行 `Pd4Pdx_Desktop.bat`；驱动用 `Installa_driver.bat` 安装。Linux：`bash install_linux.sh`。
 
 ## 许可
 
-见 `LICENSE` 和 `THIRD_PARTY.md`。仅限业余无线电用途，并须在您的执照范围内使用。
+PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. 见 `LICENSE` 和 `THIRD_PARTY.md`。仅限业余无线电用途，并须在您的执照范围内使用。

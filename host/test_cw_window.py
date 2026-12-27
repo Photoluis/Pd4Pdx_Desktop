@@ -3,7 +3,7 @@ import time
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtWidgets  # noqa: E402
+from qt import QtCore, QtWidgets  # noqa: E402
 
 import cw_window  # noqa: E402
 import lmx2595 as L  # noqa: E402

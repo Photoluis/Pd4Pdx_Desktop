@@ -6,9 +6,9 @@ import sys
 import wave
 
 import numpy as np
-from PyQt5 import QtCore, QtGui
-from PyQt5 import QtWidgets as W
-from PyQt5 import QtMultimedia as M
+from qt import QtCore, QtGui
+from qt import QtWidgets as W
+import qt_audio as M
 
 import cw_decoder
 

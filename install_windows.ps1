@@ -3,7 +3,7 @@
 #
 # Run from the extracted folder:
 #   powershell -ExecutionPolicy Bypass -File .\install_windows.ps1
-# What it does: creates .venv in this folder, installs PyQt5/pyserial/numpy, checks FFmpeg
+# What it does: creates .venv in this folder, installs PySide6/pyserial/numpy, checks FFmpeg
 # (offers winget Gyan.FFmpeg), creates Desktop and Start menu shortcuts. Nothing outside this
 # folder except the shortcuts (and FFmpeg/Python only if you answer yes).
 # Portable package (python\ and ffmpeg\ next to this file): only the shortcuts and, if you want, the drivers.
@@ -18,7 +18,7 @@ $Portable = Test-Path "$Root\python\pythonw.exe"
 $PyW = if ($Portable) { "$Root\python\pythonw.exe" } else { "$Root\.venv\Scripts\pythonw.exe" }
 if ($Portable) {
     Write-Host "Pacchetto portatile: Python e FFmpeg inclusi, niente da installare per il programma." -ForegroundColor Green
-    & "$Root\python\python.exe" -c "import sys; sys.path.insert(0, r'$Root\host'); import PyQt5, serial, numpy, rtlsdr, pluto; pluto.load_iio(); print('Python', sys.version.split()[0], '- librerie OK')"
+    & "$Root\python\python.exe" -c "import sys; sys.path.insert(0, r'$Root\host'); import PySide6, serial, numpy, pluto, rtlsdr_lib; pluto.load_iio(); rtlsdr_lib.lib(); print('Python', sys.version.split()[0], '- librerie OK')"
 } else {
 
 # 1. Python 3.9+
@@ -45,7 +45,7 @@ if (-not (Test-Path "$Root\.venv\Scripts\python.exe")) {
 }
 & "$Root\.venv\Scripts\python.exe" -m pip install --upgrade pip --quiet
 & "$Root\.venv\Scripts\python.exe" -m pip install -r "$Root\host\requirements-gui.txt" --quiet
-& "$Root\.venv\Scripts\python.exe" -c "import PyQt5, serial, numpy, rtlsdr; print('Pacchetti Python OK (GUI, RTL-SDR)')"
+& "$Root\.venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, r'$Root\host'); import PySide6, serial, numpy, rtlsdr_lib; rtlsdr_lib.lib(); print('Pacchetti Python OK (GUI, RTL-SDR)')"
 & "$Root\.venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, r'$Root\host'); import pluto; pluto.load_iio(); print('ADALM-Pluto: libiio OK')"
 if (-not (Test-Path "$Root\sdr\libiio\libiio.dll")) {
     Write-Host "ADALM-Pluto: libiio 0.26 per Windows non trovata in sdr\libiio (vedi README): la Pluto restera' spenta." -ForegroundColor Yellow

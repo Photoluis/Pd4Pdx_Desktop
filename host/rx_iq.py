@@ -3,7 +3,7 @@
 
 Sources:
   SimSource   QPSK RRC 0.35 with noise and a frequency offset (tests without RF)
-  RtlSource   RTL2832U (pyrtlsdr): e.g. the IF of a QO-100 LNB, downlink - LO = 741.5..749.5 MHz
+  RtlSource   RTL2832U (helper rtl_pipe.py, GPL-2.0-or-later): e.g. the IF of a QO-100 LNB, downlink - LO = 741.5..749.5 MHz
   (ESP32-C5 13 cm on the RX USB: phase RX-4)
 """
 import math
@@ -167,147 +167,91 @@ class S2SimSource:
 RTL_BUSY = "RTL busy: another program (SDR#, DVBS GUI...) is using it, or it was not released yet"
 
 
-def open_rtl(wait_s=3.0):
-    """RtlSdr() with retries: right after an RX stop or a SCAN stop the previous handle may still be closing
-    (Windows/WinUSB answers LIBUSB_ERROR_ACCESS meanwhile). After wait_s the error says the RTL is busy."""
-    from rtlsdr import RtlSdr                                           # pyrtlsdr (+ pyrtlsdrlib on Windows)
-    end = time.time() + wait_s
-    while True:
+def read_iq(self, n):
+    """n complex samples from the u8 chunks of an RTL reader (shared by RtlSource)."""
+    need = int(n) * 2
+    with self.lock:
+        while self.have < need:
+            if not self.running:
+                raise IOError(self.error or "RTL stopped")
+            self.lock.wait(1.0)
+        raw = b"".join(self.chunks)
+        out, rest = raw[:need], raw[need:]
+        self.chunks, self.have = ([rest] if rest else []), len(rest)
+    u = np.frombuffer(out, np.uint8).astype(np.float32)
+    x = (u[0::2] - 127.4) / 128.0 + 1j * ((u[1::2] - 127.4) / 128.0)
+    return x.astype(np.complex64)
+
+
+def rtl_helper(freq_hz, rate, gain_db, ppm, mode="stream"):
+    """v0.46.0: the helper program rtl_pipe.py (GPL-2.0-or-later, the only one that loads librtlsdr)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    args = [sys.executable, "-u", "-B", str(Path(__file__).with_name("rtl_pipe.py")), "--freq", f"{freq_hz:.0f}",
+            "--rate", f"{rate:.0f}", "--gain", "auto" if gain_db in (None, "auto") else f"{float(gain_db):g}",
+            "--ppm", str(int(ppm or 0)), "--mode", mode]
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    return subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env=env)
+
+
+def busy_text(msg):
+    if "busy" in msg.lower() or "ACCESS" in msg:
         try:
-            return RtlSdr()
-        except Exception as e:
-            busy = "ACCESS" in str(e) or "BUSY" in str(e).upper()
-            if not busy:
-                raise
-            if time.time() >= end:
-                try:
-                    from i18n import T
-                except Exception:
-                    T = str
-                raise IOError(T(RTL_BUSY) + f" — {e}")
-            time.sleep(0.25)
+            from i18n import T
+        except Exception:
+            T = str
+        return T(RTL_BUSY) + f" — {msg}"
+    return msg
 
 
-class RtlSourceInProcess:
-    # 21/12/2026: read with librtlsdr's asynchronous loop (16 USB transfers of 256 KB always queued). The synchronous
-    # read_bytes() back to back lost ~1 % of the samples whenever Python was busy (GUI, analysis): beacon 1500 kS with
-    # the same RTL and signal, recordings decoded offline: sync 77 TS packets/s and 26 frame-lock losses in 20 s,
-    # async 1574 packets/s and none (tools/rtl_debug). ASYNC = False goes back to the old reading.
-    ASYNC = True
+class RtlSweeper:
+    """v0.46.0: the RTL of the panorama (rx_band.PanoramaSweep) through rtl_pipe.py --mode sweep: measure(freq, settle,
+    n) tunes, drops `settle` bytes and returns n raw u8 bytes."""
 
-    def __init__(self, freq_hz, rate, gain_db=30.0, ppm=0):
-        self.sdr = open_rtl()
-        self.sdr.sample_rate = rate
-        if ppm:
-            self.sdr.freq_correction = int(ppm)
-        self.sdr.center_freq = freq_hz
-        self.sdr.gain = "auto" if gain_db is None else gain_db
-        self.rate = self.sdr.sample_rate
-        # The RTL streams without pause: a thread reads raw bytes back to back (read_samples() with work in between
-        # lost 18 % of the samples -> leandvb framed but gave no TS). The buffer keeps at most ~2 s (old data dropped).
-        self.lock = threading.Condition()
-        self.chunks, self.have, self.lost = [], 0, 0
-        self.max_bytes = int(self.rate * 2 * 2)
-        self.error, self.running = "", True
-        self.async_read = self.ASYNC
-        self.thread = threading.Thread(target=self._reader_async if self.async_read else self._reader, daemon=True)
-        self.thread.start()
+    def __init__(self, rate, gain_db=30.0, ppm=0, freq_hz=750e6):
+        self.proc = rtl_helper(freq_hz, rate, gain_db, ppm, mode="sweep")
+        line = self.proc.stderr.readline().decode("utf-8", "replace").strip()
+        if not line.startswith("OK"):
+            self.close()
+            raise IOError(busy_text(line[4:] if line.startswith("ERR") else (line or "RTL helper did not start")))
+        self.rate = float(rate)
+        for kv in line.split()[1:]:
+            k, _, v = kv.partition("=")
+            if k == "rate":
+                self.rate = float(v)
 
-    def _push(self, data):
-        with self.lock:
-            self.chunks.append(data)
-            self.have += len(data)
-            while self.have > self.max_bytes and len(self.chunks) > 1:
-                old = self.chunks.pop(0)
-                self.have -= len(old)
-                self.lost += len(old) // 2
-            self.lock.notify_all()
-
-    def _reader_async(self):
-        """rtlsdr_read_async with an own ctypes prototype (pyrtlsdr's read_bytes_async: access violation on Windows)."""
-        import ctypes
-        try:
-            from rtlsdr.librtlsdr import librtlsdr
-            cb_t = ctypes.CFUNCTYPE(None, ctypes.POINTER(ctypes.c_ubyte), ctypes.c_uint32, ctypes.c_void_p)
-            read_async = librtlsdr["rtlsdr_read_async"]
-            read_async.restype = ctypes.c_int
-            read_async.argtypes = [ctypes.c_void_p, cb_t, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]
-            self._cancel = librtlsdr["rtlsdr_cancel_async"]
-            self._cancel.restype = ctypes.c_int
-            self._cancel.argtypes = [ctypes.c_void_p]
-            self._dev = ctypes.cast(self.sdr.dev_p, ctypes.c_void_p)
-
-            def cb(buf, n, ctx):
-                if not self.running:
-                    self._cancel(self._dev)
-                    return
-                self._push(ctypes.string_at(buf, n))
-
-            self._cb = cb_t(cb)                                         # kept alive while librtlsdr calls it
-            librtlsdr.rtlsdr_reset_buffer(self.sdr.dev_p)
-            r = read_async(self._dev, self._cb, None, 16, 262144)
-            if r != 0 and self.running:
-                self.error = f"RTL read error ({r})"
-        except Exception as e:
-            self.error = str(e) or "RTL read error"
-        with self.lock:
-            self.running = False
-            self.lock.notify_all()
-
-    def _reader(self):
-        size = 262144 * 2
-        while self.running:
-            try:
-                data = bytes(self.sdr.read_bytes(size))
-            except Exception as e:                                       # unplugged
-                self.error = str(e) or "RTL read error"
-                break
-            with self.lock:
-                self.chunks.append(data)
-                self.have += len(data)
-                while self.have > self.max_bytes and len(self.chunks) > 1:
-                    old = self.chunks.pop(0)
-                    self.have -= len(old)
-                    self.lost += len(old) // 2
-                self.lock.notify_all()
-        with self.lock:
-            self.running = False
-            self.lock.notify_all()
-
-    def read(self, n):
-        need = int(n) * 2
-        with self.lock:
-            while self.have < need:
-                if not self.running:
-                    raise IOError(self.error or "RTL stopped")
-                self.lock.wait(1.0)
-            raw = b"".join(self.chunks)
-            out, rest = raw[:need], raw[need:]
-            self.chunks, self.have = ([rest] if rest else []), len(rest)
-        u = np.frombuffer(out, np.uint8).astype(np.float32)
-        x = (u[0::2] - 127.4) / 128.0 + 1j * ((u[1::2] - 127.4) / 128.0)
-        return x.astype(np.complex64)
+    def measure(self, freq_hz, settle, n):
+        n = (int(n) + 511) // 512 * 512
+        self.proc.stdin.write(f"M {freq_hz:.0f} {int(settle)} {n}\n".encode())
+        self.proc.stdin.flush()
+        out, need = [], n
+        while need > 0:
+            b = self.proc.stdout.read(need)
+            if not b:
+                raise IOError("RTL helper ended")
+            out.append(b)
+            need -= len(b)
+        return b"".join(out)
 
     def close(self):
-        self.running = False
-        if self.async_read:
-            # rtlsdr_close while rtlsdr_read_async is still running = access violation: cancel and wait for it
-            t_end = time.time() + 8
-            while self.thread.is_alive() and time.time() < t_end:
-                if getattr(self, "_cancel", None):
-                    try:
-                        self._cancel(self._dev)
-                    except Exception:
-                        pass
-                self.thread.join(0.5)
-            if self.thread.is_alive():
-                return                                                  # never close under a running read
-        else:
-            self.thread.join(2)
+        p = self.proc
+        for f in (p.stdin,):
+            try:
+                f.close()
+            except Exception:
+                pass
         try:
-            self.sdr.close()
+            p.wait(3.0)
         except Exception:
-            pass
+            p.kill()
+        for f in (p.stdout, p.stderr):
+            try:
+                f.close()
+            except Exception:
+                pass
 
 
 class RtlSource:
@@ -319,16 +263,7 @@ class RtlSource:
     START_S = 8.0
 
     def __init__(self, freq_hz, rate, gain_db=30.0, ppm=0):
-        import subprocess
-        import sys
-        from pathlib import Path
-        args = [sys.executable, "-u", "-B", str(Path(__file__).with_name("rtl_pipe.py")), "--freq", f"{freq_hz:.0f}",
-                "--rate", f"{rate:.0f}", "--gain", "auto" if gain_db is None else f"{gain_db:g}", "--ppm", str(int(ppm))]
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        import os
-        env = dict(os.environ, PYTHONIOENCODING="utf-8")
-        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     bufsize=0, creationflags=flags, env=env)
+        self.proc = rtl_helper(freq_hz, rate, gain_db, ppm)
         self.lock = threading.Condition()
         self.chunks, self.have, self.lost = [], 0, 0
         self.error, self.running = "", True
@@ -336,7 +271,7 @@ class RtlSource:
         self.rate = float(rate)
         threading.Thread(target=self._status, daemon=True).start()
         if not self.ready.wait(self.START_S) or self.error:
-            msg = self.error or "RTL helper did not start"
+            msg = busy_text(self.error or "RTL helper did not start")
             self.close()
             raise IOError(msg)
         self.max_bytes = int(self.rate * 2 * 2)
@@ -384,7 +319,7 @@ class RtlSource:
             self.running = False
             self.lock.notify_all()
 
-    read = RtlSourceInProcess.read
+    read = read_iq
 
     def close(self):
         self.running = False

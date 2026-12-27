@@ -12,7 +12,7 @@ import threading
 import time
 
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 from i18n import T
 
@@ -106,18 +106,15 @@ class PanoramaSweep(threading.Thread):
         return self
 
     def open(self):
-        from rx_iq import open_rtl
-        sdr = open_rtl()
-        sdr.sample_rate = self.rate
-        if self.ppm:
-            sdr.freq_correction = int(self.ppm)
-        sdr.gain = "auto" if self.gain is None else self.gain
+        from rx_iq import RtlSweeper                                    # v0.46.0: the RTL through rtl_pipe.py
+        sdr = RtlSweeper(self.rate, self.gain, self.ppm, (self.centers[0] - self.lo) * 1e6)
+        self.rate = sdr.rate
         return sdr
 
     def measure(self, sdr, center):
-        sdr.center_freq = (center - self.lo) * 1e6
-        sdr.read_bytes(2 * 32768)                                       # settle after the retune
-        raw = np.frombuffer(bytes(sdr.read_bytes(2 * self.nfft * 48)), np.uint8).astype(np.float32)
+        # settle after the retune (2 x 32768 bytes), then the samples of the measurement
+        raw = np.frombuffer(sdr.measure((center - self.lo) * 1e6, 2 * 32768, 2 * self.nfft * 48),
+                            np.uint8).astype(np.float32)
         x = ((raw[0::2] - 127.4) + 1j * (raw[1::2] - 127.4)) / 128.0
         return self.spectrum(x, center)
 
@@ -601,7 +598,15 @@ class RxBandWidget(W.QWidget):
                 f = m["dl"]
                 if not self.low <= f <= self.high:
                     continue
-                lo, hi = (f - 3e-3, f - 3e-4) if m.get("side") == "LSB" else (f + 3e-4, f + 3e-3)
+                side = m.get("side")
+                if side == "LSB":
+                    lo, hi = f - 3e-3, f - 3e-4
+                elif side == "CW":                                # v0.42.1: the carrier, ±250 Hz
+                    lo, hi = f - 2.5e-4, f + 2.5e-4
+                elif side in ("AM", "FM"):
+                    lo, hi = f - 4e-3, f + 4e-3
+                else:
+                    lo, hi = f + 3e-4, f + 3e-3
                 col = QtGui.QColor(255, 52, 38)
                 p.fillRect(QtCore.QRectF(self.xd(lo), top, max(2.0, self.xd(hi) - self.xd(lo)), trace_h),
                            QtGui.QColor(255, 52, 38, 110 if m.get("on_air") else 45))

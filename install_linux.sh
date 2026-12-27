@@ -3,13 +3,13 @@
 # Based on ESP32-DATV v0.1.1 by SP8ESA (PolyForm Noncommercial 1.0.0)
 #   bash install_linux.sh            # asks before using sudo
 #   bash install_linux.sh --no-apt   # only launcher and menu entry
-# Uses the distribution packages for PyQt5/pyserial/numpy (no compiling on ARM boards).
+# v0.46.0: PySide6 (Qt for Python, LGPL) from pip in a .venv; pyserial/numpy/ffmpeg/librtlsdr from the distribution.
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 echo "Pd4Pdx Desktop by IZ7PDX - installation in $root"
 
 if [[ "${1:-}" != "--no-apt" ]]; then
-    pkgs="python3 python3-pyqt5 python3-serial python3-numpy ffmpeg"
+    pkgs="python3 python3-venv python3-pip python3-serial python3-numpy ffmpeg librtlsdr0 libxcb-cursor0"
     missing=""
     for p in $pkgs; do dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"; done
     if [[ -n "$missing" ]]; then
@@ -24,7 +24,11 @@ if [[ "${1:-}" != "--no-apt" ]]; then
     fi
 fi
 
-python3 -c 'import PyQt5, serial, numpy; print("Python packages OK")'
+if [[ ! -x "$root/.venv/bin/python" ]]; then
+    python3 -m venv --system-site-packages "$root/.venv"
+fi
+"$root/.venv/bin/python" -m pip install --quiet "PySide6-Essentials==6.12.1" "PySide6-Addons==6.12.1" ephem
+"$root/.venv/bin/python" -c 'import PySide6, serial, numpy; print("Python packages OK")'
 command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eo ' (libx264|libx265|h264_nvenc|hevc_nvenc) ' | tr -d ' ' | paste -sd, | sed 's/^/FFmpeg encoders: /' || echo "FFmpeg not found"
 
 chmod +x "$root/uruchom_nadajnik.sh"

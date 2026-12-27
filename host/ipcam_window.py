@@ -1,8 +1,8 @@
 """IP CAM: list of cameras (local file, password never shown) and the PROVA test (picture, codec, size, audio)."""
 import threading
 
-from PyQt5 import QtCore, QtGui
-from PyQt5 import QtWidgets as W
+from qt import QtCore, QtGui
+from qt import QtWidgets as W
 
 import ipcam
 from i18n import T, translate_tree

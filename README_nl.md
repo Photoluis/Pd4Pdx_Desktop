@@ -6,6 +6,8 @@
 
 Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) in de stijl van Pd4Pdx.
 
+> 🐣 Pd4Pdx Desktop is **net geboren**: het werkt al, maar kan met jouw hulp nog veel beter worden. Gebruik **Extra → Feedback en rangen** voor fouten, ideeën en tests.
+
 - **DATV TX** DVB-S / DVB-S2 met **ESP32-C3 / S3 / C5**-borden, **ADALM-Pluto** of **HackRF One**.
 - **DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).
 - **Smalband**: SSTV RX/TX, SSDV via RTTY, CW-decoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-beelden, **QO-100 NB SDR-ontvanger** (SSB / CW).
@@ -13,7 +15,7 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-Versie **0.35.0** · De volledige documentatie staat in de [Engelse README](README.md).
+Versie **0.47.5** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 
@@ -57,10 +59,14 @@ RX van geluidskaart, bestand of SDR (Martin, Scottie, Robot, PD; VIS tot 0 dB, o
 
 CW-decoder en CW TX met Pluto, HackRF of LMX2595: tijdens het zenden wordt de tekst live getoond (verzonden tekens geel, het huidige rood met zijn morse).
 
+## Help Pd4Pdx verbeteren: feedback, rangen en ranglijst
+
+**Extra → Feedback en rangen**: beoordeel een module, meld een fout met de stappen of beschrijf een test in de lucht. Elke feedback levert punten op (1 beoordeling, 5 opmerking of idee, 10 fout of test) en verhoogt de **rang** van Recluta tot Generale, met **10 medailles**. **Voordelen:** u krijgt rangen, medailles en een **oorkonde** PNG/PDF met uw roepnaam; het project krijgt echte tests met verschillende apparatuur, antennes en pc's en lost fouten sneller op; iedereen ziet de [openbare ranglijst](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec) met oorkondes en medailles om te downloaden. **Privacy:** er gaat niets weg vóór registratie en VERZENDEN; in de ranglijst alleen roepnaam en punten, en alleen als u dat kiest.
+
 ## Installatie
 
 Windows 10/11: installatieprogramma `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (zonder beheerdersrechten) of zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` via *Releases*, pak uit en start `Pd4Pdx_Desktop.bat`; stuurprogramma's met `Installa_driver.bat`. Linux: `bash install_linux.sh`.
 
 ## Licentie
 
-Zie `LICENSE` en `THIRD_PARTY.md`. Alleen voor zendamateurgebruik, binnen uw vergunning.
+PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. Zie `LICENSE` en `THIRD_PARTY.md`. Alleen voor zendamateurgebruik, binnen uw vergunning.

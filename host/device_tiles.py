@@ -6,7 +6,7 @@ busy (used by the other side). The icons are drawn with QPainter paths: no image
 import os
 import sys
 
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 TX_COLOR = QtGui.QColor("#e0313b")
 RX_COLOR = QtGui.QColor("#22c55e")

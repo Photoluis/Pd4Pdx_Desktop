@@ -10,7 +10,7 @@ scanline texture of the E (taken row by row from its left stroke). Everything el
 import sys
 from pathlib import Path
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 SRC = "Logo retro CRT Pd4Pdx Edition.png"     # the original logo (not in git), or give its path as argument
 OUT = Path(__file__).resolve().parents[1] / "host" / "pd4pdx_logo.png"

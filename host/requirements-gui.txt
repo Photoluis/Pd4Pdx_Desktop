@@ -1,7 +1,9 @@
 -r requirements.txt
-PyQt5>=5.15,<6
-# RX with the RTL-SDR (pyrtlsdrlib brings librtlsdr.dll on Windows)
-pyrtlsdr>=0.5
+# v0.46.0: Qt for Python (LGPL-3.0); Addons = QtMultimedia (sound cards)
+PySide6-Essentials==6.12.1
+PySide6-Addons==6.12.1
+# RX with the RTL-SDR: librtlsdr.dll from pyrtlsdrlib on Windows (librtlsdr0 package on Linux), loaded only by the
+# helper host/rtl_pipe.py (GPL-2.0-or-later)
 pyrtlsdrlib; sys_platform == "win32"
 # ADALM-Pluto RX/TX: pylibiio 0.25 matches libiio 0.26 (1.0 does not load on Windows / Python 3.14)
 pylibiio==0.25

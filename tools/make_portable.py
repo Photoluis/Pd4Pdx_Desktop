@@ -50,7 +50,8 @@ LOCAL_PARTS = [
     ("sdr/wdi", ["wdi-simple.exe"]),
     ("sdr/picotool", []),
 ]
-SKIP_SITE = {"pip", "setuptools", "_distutils_hack", "__pycache__"}
+SKIP_SITE = {"pip", "setuptools", "_distutils_hack", "__pycache__",
+             "PyQt5", "PyQt5_Qt5", "pyqt5_sip", "rtlsdr", "pyrtlsdr"}   # v0.46.0: PySide6; RTL via rtl_pipe.py
 SKIP_SUFFIX = (".pyc", ".pdb")
 
 

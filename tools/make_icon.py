@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 app = QtWidgets.QApplication(sys.argv[:1])
 host = Path(__file__).resolve().parent.parent / "host"
@@ -22,7 +22,7 @@ def draw(size):
     p.setBrush(QtCore.Qt.NoBrush)
     for i, color in enumerate(("#35d08a", "#3fa7ff", "#c0182a")):
         r = (34 + 26 * i) * s
-        p.setPen(QtGui.QPen(QtGui.QColor(color), 12 * s, cap=QtCore.Qt.RoundCap))
+        p.setPen(QtGui.QPen(QtGui.QBrush(QtGui.QColor(color)), 12 * s, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
         p.drawArc(QtCore.QRectF(128 * s - r, 100 * s - r, 2 * r, 2 * r), 40 * 16, 100 * 16)
     p.setBrush(QtGui.QColor("#dfe6ee"))
     p.setPen(QtCore.Qt.NoPen)

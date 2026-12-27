@@ -7,11 +7,14 @@ age of the elements. Nothing here opens a receiver or a network connection: elem
 the Satellites window (satellites.read_tle)."""
 import datetime
 import math
+import json
+import os
+import pathlib
 
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 try:
-    from i18n import tr as T
+    from i18n import T
 except Exception:                                   # pragma: no cover
     def T(text):
         return text
@@ -138,6 +141,224 @@ class SkyPlot(W.QWidget):
         p.end()
 
 
+PHOTO_EXT = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def photo_dirs():
+    """Folders searched for the satellite photos (v0.36.0): the user's own, then the program's."""
+    out = []
+    base = os.environ.get("PD4PDX_SAT_IMG")
+    if base:
+        out.append(pathlib.Path(base))
+    if os.name == "nt":
+        out.append(pathlib.Path(os.environ.get("LOCALAPPDATA", str(pathlib.Path.home()))) / "Pd4Pdx_Desktop" / "sat_img")
+    else:
+        out.append(pathlib.Path.home() / ".config" / "pd4pdx_desktop" / "sat_img")
+    out.append(pathlib.Path(__file__).resolve().parent / "sat_img")
+    return out
+
+
+PHOTO_SUBDIRS = ("", "images/photos", "images/illustrations")   # v0.37.0: layout of an image pack (never its placeholders)
+
+
+def photo_folders():
+    """Every folder searched, in order: each base folder and its pack subfolders."""
+    out = []
+    for d in photo_dirs():
+        for sub in PHOTO_SUBDIRS:
+            out.append(d / sub if sub else d)
+    return out
+
+
+def photo_credits():
+    """{satellite: credit} from credits.json (program) or manifest.json (image pack) of the base folders; the first
+    folder that knows a satellite wins, like the photo itself."""
+    out = {}
+    for d in photo_dirs():
+        for fn in ("credits.json", "manifest.json"):
+            try:
+                with open(d / fn, encoding="utf-8") as f:
+                    rows = json.load(f)
+            except (OSError, ValueError):
+                continue
+            for e in rows if isinstance(rows, list) else []:
+                if not isinstance(e, dict) or e.get("asset_type") == "PLACEHOLDER" or not e.get("license"):
+                    continue
+                out.setdefault(photo_norm(e.get("satellite", "")), e)
+    return out
+
+
+def photo_credit(name, path):
+    """Credit of the picture `path` of satellite `name`, read only from the base folder that holds that file."""
+    if not path:
+        return None
+    path = pathlib.Path(path).resolve()
+    for d in photo_dirs():
+        try:
+            path.relative_to(d.resolve())
+        except ValueError:
+            continue
+        for fn in ("credits.json", "manifest.json"):
+            try:
+                with open(d / fn, encoding="utf-8") as f:
+                    rows = json.load(f)
+            except (OSError, ValueError):
+                continue
+            for e in rows if isinstance(rows, list) else []:
+                if isinstance(e, dict) and e.get("asset_type") != "PLACEHOLDER" and e.get("license") and \
+                        photo_norm(e.get("satellite", "")) == photo_norm(name):
+                    return e
+        return None
+    return None
+
+
+def credit_line(e):
+    """Short credit shown under the photo: author · licence (+ render / schematic / detail); for an AI rendering
+    made from a reference picture: AI rendering · ref. author · licence."""
+    if not e:
+        return ""
+    if str(e.get("asset_type", "")).startswith("AI_RENDER"):
+        ref = str(e.get("reference_author") or "").split("(")[0].strip()
+        if len(ref) > 30:
+            ref = ref[:28] + "…"
+        return " · ".join(x for x in (T("AI rendering"), (T("ref.") + " " + ref) if ref else "", e.get("license", ""))
+                          if x)
+    kind = {"RENDER": T("render"), "SCHEMATIC": T("schematic"), "PHOTO_DETAIL": T("detail")}.get(e.get("asset_type"), "")
+    author = str(e.get("author") or e.get("author_credit") or "").split("(")[0].strip()
+    if len(author) > 38:
+        author = author[:36] + "…"
+    lic = e.get("license", "")
+    if lic.lower().startswith("public domain"):
+        lic = T("public domain")
+    return " · ".join(x for x in (author, lic, kind) if x)
+
+
+def photo_keys(name):
+    """File names tried for a satellite: as written, lower case, without - and spaces."""
+    n = str(name)
+    keys = [n, n.lower(), n.replace(" ", "_"), n.replace("-", "").replace(" ", "").lower()]
+    return list(dict.fromkeys(keys))
+
+
+def photo_norm(text):
+    """Name compared without case, spaces, - and _ (QO-100 = qo100 = QO_100)."""
+    return "".join(c for c in str(text).lower() if c.isalnum())
+
+
+def photo_path(name):
+    """Path of the photo of a satellite (or None)."""
+    if not name:
+        return None
+    for d in photo_folders():
+        for k in photo_keys(name):
+            for ext in PHOTO_EXT:
+                f = d / (k + ext)
+                if f.is_file():
+                    return f
+    want = photo_norm(name)
+    for d in photo_folders():
+        try:
+            files = sorted(d.iterdir())
+        except OSError:
+            continue
+        for f in files:
+            if f.suffix.lower() in PHOTO_EXT and photo_norm(f.stem) == want and f.is_file():
+                return f
+    return None
+
+
+class SatPhoto(W.QWidget):
+    """Photo of the satellite, scaled to fit with its proportions; without a photo a dark card with the name and
+    where to put the file."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.name, self.path, self.pix = "", None, None
+        self.credit = ""
+        self.setMinimumSize(200, 150)
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+
+    def set_satellite(self, name):
+        path = photo_path(name)
+        if name == self.name and path == self.path:
+            return
+        self.name, self.path = name or "", path
+        self.pix = QtGui.QPixmap(str(path)) if path else None
+        if self.pix is not None and self.pix.isNull():
+            self.pix = None
+        e = photo_credit(name, path)
+        self.credit = credit_line(e)
+        if path:
+            tip = str(path)
+            if e:
+                tip = "\n".join(x for x in (self.credit, e.get("license_url", ""), e.get("source_page", ""),
+                                             e.get("notes", ""), e.get("changes", "")) if x)
+        else:
+            tip = T("Put the photo in") + f" {photo_dirs()[0]} ({self.name}.jpg / .png)"
+        if not getattr(self, "no_edit", False):
+            tip += "\n" + T("Double click: load a picture")
+        self.setToolTip(tip)
+        self.update()
+
+    def mouseDoubleClickEvent(self, _e):
+        """v0.37.0: double click = load a picture for this satellite (window of the main window if there is one)."""
+        if not self.name or getattr(self, "no_edit", False):
+            return
+        top = self.window()
+        main = W.QApplication.activeWindow()
+        for w in W.QApplication.topLevelWidgets():
+            if hasattr(w, "open_sat_images"):
+                w.open_sat_images(self.name)
+                return
+        import sat_img_window
+        dlg = sat_img_window.SatImageWindow(top if top is not None else main, self.name)
+        dlg.changed.connect(lambda _n: self.reload())
+        dlg.show()
+
+    def reload(self):
+        n, self.name = self.name, None
+        self.set_satellite(n)
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform)
+        r = self.rect().adjusted(2, 2, -2, -2)
+        p.fillRect(self.rect(), QtGui.QColor("#05080c"))
+        if self.pix is not None:
+            s = self.pix.size().scaled(r.size(), QtCore.Qt.KeepAspectRatio)
+            tgt = QtCore.QRect(0, 0, s.width(), s.height())
+            tgt.moveCenter(r.center())
+            p.drawPixmap(tgt, self.pix)
+            if self.credit:                              # attribution required by CC BY / BY-SA
+                f = p.font()
+                f.setPointSizeF(max(6.5, f.pointSizeF() * 0.8))
+                p.setFont(f)
+                h = p.fontMetrics().height() + 4         # v0.37.1: at the top (name and logo are in the picture)
+                band = QtCore.QRect(tgt.left(), tgt.top(), tgt.width(), h)
+                p.fillRect(band, QtGui.QColor(0, 0, 0, 170))
+                p.setPen(QtGui.QColor("#c8d2dc"))
+                p.drawText(band.adjusted(6, 0, -6, 0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight,
+                           p.fontMetrics().elidedText("© " + self.credit, QtCore.Qt.ElideRight, band.width() - 12))
+        else:
+            p.setPen(QtGui.QPen(QtGui.QColor("#2b3a48"), 1, QtCore.Qt.DashLine))
+            p.drawRoundedRect(r, 8, 8)
+            f = p.font()
+            f.setPointSizeF(f.pointSizeF() * 1.6)
+            f.setBold(True)
+            p.setFont(f)
+            p.setPen(QtGui.QColor("#ffd23c"))
+            p.drawText(r.adjusted(8, 8, -8, -r.height() // 2), QtCore.Qt.AlignHCenter | QtCore.Qt.AlignBottom,
+                       self.name or "—")
+            f.setPointSizeF(f.pointSizeF() / 1.6 * 0.9)
+            f.setBold(False)
+            p.setFont(f)
+            p.setPen(QtGui.QColor("#7f8c99"))
+            hint = T("photo not available") + (f"\n{self.name}.jpg" if self.name else "")
+            p.drawText(r.adjusted(8, r.height() // 2 + 6, -8, -8), QtCore.Qt.AlignHCenter | QtCore.Qt.AlignTop |
+                       QtCore.Qt.TextWordWrap, hint)
+        p.end()
+
+
 class SourceInfo(W.QWidget):
     """The source being received: sky plot + table. update_source() with what the module listens to."""
 
@@ -159,15 +380,17 @@ class SourceInfo(W.QWidget):
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
         row = W.QHBoxLayout()
+        self.photo = SatPhoto()                             # v0.36.0
+        row.addWidget(self.photo, 4)
         self.sky = SkyPlot()
-        row.addWidget(self.sky, 1)
+        row.addWidget(self.sky, 3)
         self.table = W.QLabel("")
         self.table.setTextFormat(QtCore.Qt.RichText)
         self.table.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
         self.table.setWordWrap(True)
         self.table.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.table.setMinimumWidth(260)
-        row.addWidget(self.table, 1)
+        row.addWidget(self.table, 5)
         lay.addLayout(row, 1)
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(1000)
@@ -220,6 +443,8 @@ class SourceInfo(W.QWidget):
         rows = [(T("Receiver"), self.receiver),
                 (T("Dial"), f"{self.dial:.6f} MHz {self.mode}"),
                 ("LO", f"{self.lo:.6f} MHz · IF {self.dial - self.lo:.6f} MHz" if self.lo > 0 else T("0 = direct"))]
+        self.photo.setVisible(name is not None)
+        self.photo.set_satellite(name)
         if name is None:
             band, seg = band_of(self.dial)
             self.title.setText(f"{band} · {T(seg)}" if band and seg else (band or T("Direct reception")))

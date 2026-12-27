@@ -18,13 +18,17 @@ import threading
 import time
 
 import numpy as np
-from PyQt5 import QtCore, QtGui
-from PyQt5 import QtWidgets as W
+from qt import QtCore, QtGui
+from qt import enum_int
+from qt import QtWidgets as W
 
 import rotor as R
 import sat_track as S
 import satellites
+import rotator_view as RV
+import sat_voice as SV
 import sdr_audio
+import source_info as si
 from i18n import T, translate_tree
 from sstv_widgets import LiveOut, RfScope
 
@@ -35,6 +39,39 @@ CW_TONE = 700.0
 
 def fmt_dt(d):
     return d.strftime("%d/%m %H:%M") if d else "—"
+
+
+# v0.44.0: colour scale of the list (priority: in view, then the nearest AOS)
+PRIO = [  # (key, up to seconds before the AOS, background, text)
+    ("view", None, (22, 74, 38), "#7dffa0"),
+    ("5", 300, (96, 66, 0), "#ffd54a"),
+    ("15", 900, (66, 50, 10), "#f2c428"),
+    ("60", 3600, (30, 46, 74), "#9cc8ff"),
+    ("later", None, None, "#9aa4b5"),
+]
+NO_PASS_FG = "#5c6470"
+
+
+class SortItem(W.QTableWidgetItem):
+    """Sorted by its key (Qt.UserRole + 1): names alphabetical, AZ / EL numbers, next AOS by priority."""
+
+    def __lt__(self, other):
+        a, b = self.data(QtCore.Qt.UserRole + 1), other.data(QtCore.Qt.UserRole + 1)
+        if a is None or b is None or type(a) != type(b):
+            return str(a) < str(b)
+        return a < b
+
+
+def prio_of(el, to_aos):
+    """Category key of a satellite: el now, seconds to its next AOS (None = no pass)."""
+    if el is not None and el > 0:
+        return "view"
+    if to_aos is None:
+        return None
+    for key, upto, _bg, _fg in PRIO[1:4]:
+        if to_aos <= upto:
+            return key
+    return "later"
 
 
 def fmt_mhz(f):
@@ -55,6 +92,7 @@ class SatWindow(W.QWidget):
         # v0.27.0: monitor_host = callable of the main window that shows its MONITOR SDR panel: the monitor page
         # (self.monitor_page) lives there, resizable and detachable, not in a tab of this window
         self.monitor_host = monitor_host
+        self.row_host = None                       # v0.45.2: callable(sat, row) of the main window
         self.setWindowTitle("Pd4Pdx Desktop — " + T("Satellites"))
         self.store, self.sounds, self.open_sstv = store, sounds, open_sstv
         self.tle = satellites.read_tle()
@@ -70,6 +108,8 @@ class SatWindow(W.QWidget):
         self.follower = S.Follower()
         self.rf_acc = []
         self.auto = None
+        self.rview = None                            # v0.38.0: ROTATOR window
+        self.sel_passes, self.sel_track = [], []
         lay = W.QVBoxLayout(self)
         top = W.QHBoxLayout()
         self.loc = W.QLineEdit(str(self.setting("locator", "")))
@@ -205,13 +245,26 @@ class SatWindow(W.QWidget):
         left.addLayout(f)
         self.table = W.QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels([T("Satellite"), T("Modes"), "AZ", "EL", T("Next AOS (UTC)")])
+        self.table.horizontalHeader().setSectionsClickable(True)     # v0.44.0: click = sort by that column
+        self.table.horizontalHeader().setSortIndicatorShown(True)
+        self.table.horizontalHeader().setToolTip(T("Click a column to sort · Next AOS = priority (in view first)"))
+        self.sort_col = int(self.setting("sat_sort_col", 4) or 4)
+        self.sort_order = int(self.setting("sat_sort_order", 0) or 0)
+        self.table.horizontalHeader().sortIndicatorChanged.connect(self.sort_changed)
         self.table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
         self.table.setSelectionMode(W.QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(1, W.QHeaderView.Stretch)
+        hh = self.table.horizontalHeader()             # v0.44.0: room for the next AOS with its countdown
+        for c, mode in ((0, W.QHeaderView.ResizeToContents), (1, W.QHeaderView.Interactive),
+                        (2, W.QHeaderView.ResizeToContents), (3, W.QHeaderView.ResizeToContents),
+                        (4, W.QHeaderView.Stretch)):
+            hh.setSectionResizeMode(c, mode)
+        hh.resizeSection(1, 150)
         self.table.itemSelectionChanged.connect(self.choose)
         left.addWidget(self.table, 1)
+        left.addWidget(self.build_legend())
+        left.addWidget(self.build_voice())
         lay.addLayout(left, 5)
         right = W.QVBoxLayout()
         self.title = big(W.QLabel(T("Choose a satellite")), 22)
@@ -221,12 +274,26 @@ class SatWindow(W.QWidget):
         right.addWidget(self.title)
         right.addWidget(self.pos)
         right.addWidget(self.note)
+        vis = W.QHBoxLayout()                        # v0.38.0: picture, sky and compass of the chosen pass
+        self.sphoto = si.SatPhoto()
+        self.ssky = RV.PassSky(title=T("SKY"))
+        self.scomp = RV.Compass()
+        for w_, k in ((self.sphoto, 4), (self.ssky, 3), (self.scomp, 3)):
+            w_.setMinimumSize(200, 200)
+            vis.addWidget(w_, k)
+        visw = W.QWidget()
+        visw.setLayout(vis)
+        visw.setFixedHeight(260)
+        right.addWidget(visw)
         self.ptable = W.QTableWidget(0, 4)
         self.ptable.setHorizontalHeaderLabels(["AOS (UTC)", "LOS", T("Max EL"), "AZ AOS → LOS"])
         self.ptable.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         self.ptable.verticalHeader().hide()
         self.ptable.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
         self.ptable.setMaximumHeight(170)
+        self.ptable.setSelectionBehavior(W.QAbstractItemView.SelectRows)
+        self.ptable.setSelectionMode(W.QAbstractItemView.SingleSelection)
+        self.ptable.itemSelectionChanged.connect(lambda: self.show_pass(self.ptable.currentRow()))
         right.addWidget(W.QLabel(T("Next passes")))
         right.addWidget(self.ptable)
         right.addWidget(W.QLabel(T("Transmitters (double click: MONITOR SDR on the downlink with Doppler)")))
@@ -236,11 +303,11 @@ class SatWindow(W.QWidget):
         self.ttable.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         self.ttable.verticalHeader().hide()
         self.ttable.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
-        self.ttable.cellDoubleClicked.connect(lambda r, _c: self.monitor_row(r))
+        self.ttable.cellDoubleClicked.connect(lambda r, _c: self.monitor_row(r, user=True))
         right.addWidget(self.ttable, 1)
         keys = W.QHBoxLayout()
         self.mon_key = W.QPushButton("📡 MONITOR SDR")
-        self.mon_key.clicked.connect(lambda: self.monitor_row(self.ttable.currentRow()))
+        self.mon_key.clicked.connect(self.monitor_key)
         self.trk_key = W.QPushButton(T("TRACKING (rotator)"))
         self.trk_key.setCheckable(True)
         self.trk_key.toggled.connect(self.toggle_tracking)
@@ -250,6 +317,114 @@ class SatWindow(W.QWidget):
         lay.addLayout(right, 6)
         return page
 
+    def build_legend(self):
+        w = W.QWidget()
+        row = W.QHBoxLayout(w)
+        row.setContentsMargins(0, 0, 0, 0)
+        for key, label in (("view", T("in view")), ("5", "AOS < 5 min"), ("15", "< 15 min"), ("60", "< 60 min"),
+                           ("later", T("later"))):
+            _k, _u, bg, fg = next(x for x in PRIO if x[0] == key)
+            chip = W.QLabel(label)
+            chip.setAlignment(QtCore.Qt.AlignCenter)
+            back = f"background: rgb{bg};" if bg else "border: 1px solid #3a4250;"
+            chip.setStyleSheet(f"{back} color: {fg}; padding: 2px 8px; border-radius: 3px; font-weight: bold;")
+            row.addWidget(chip)
+        row.addStretch(1)
+        return w
+
+    def build_voice(self):
+        """v0.44.0: spoken alerts (English) for the chosen satellite."""
+        box = W.QGroupBox(T("Voice alerts (English)"))
+        row = W.QHBoxLayout(box)
+        self.v_on = W.QCheckBox(T("On"))
+        self.v_on.setChecked(str(self.setting("sat_voice_on", "true")).lower() in ("true", "1"))
+        self.v_kind = W.QComboBox()
+        for k, (label, *_r) in SV.VOICES.items():
+            self.v_kind.addItem(T(label), k)
+        self.v_kind.setCurrentIndex(max(0, self.v_kind.findData(str(self.setting("sat_voice_kind", "m1")))))
+        self.v_vol = W.QSlider(QtCore.Qt.Horizontal)
+        self.v_vol.setRange(0, 100)
+        self.v_vol.setValue(int(self.setting("sat_voice_vol", 70) or 70))
+        self.v_vol.setMaximumWidth(140)
+        self.v_every = W.QComboBox()
+        for sec in SV.EVERY:
+            self.v_every.addItem(T("never") if sec == 0 else f"{sec // 60} min", sec)
+        self.v_every.setCurrentIndex(max(0, self.v_every.findData(int(self.setting("sat_voice_every", 0) or 0))))
+        self.v_every.setToolTip(T("Azimuth and elevation spoken during the pass"))
+        test = W.QPushButton(T("Test"))
+        test.clicked.connect(self.voice_test)
+        row.addWidget(self.v_on)
+        row.addWidget(W.QLabel(T("Voice")))
+        row.addWidget(self.v_kind)
+        row.addWidget(W.QLabel(T("Volume")))
+        row.addWidget(self.v_vol)
+        row.addWidget(W.QLabel(T("Position every")))
+        row.addWidget(self.v_every)
+        row.addWidget(test)
+        row.addStretch(1)
+        for sig in (self.v_on.toggled, self.v_kind.currentIndexChanged, self.v_vol.valueChanged,
+                    self.v_every.currentIndexChanged):
+            sig.connect(lambda *_a: self.voice_settings())
+        self.announcer = SV.Announcer()
+        self.speaker = None
+        self.voice_passes = []
+        return box
+
+    def voice(self):
+        """The speaker, made at the first phrase (voice_play = a fake player for the tests)."""
+        if self.speaker is None:
+            self.speaker = SV.Speaker(getattr(self, "voice_play", None))
+        sp = self.speaker
+        sp.on, sp.key, sp.volume = self.v_on.isChecked(), self.v_kind.currentData(), self.v_vol.value() / 100
+        return sp
+
+    def voice_settings(self):
+        self.save_setting("sat_voice_on", self.v_on.isChecked())
+        self.save_setting("sat_voice_kind", self.v_kind.currentData())
+        self.save_setting("sat_voice_vol", self.v_vol.value())
+        self.save_setting("sat_voice_every", self.v_every.currentData())
+        if self.speaker is not None:
+            self.voice()
+
+    def say(self, text):
+        if self.v_on.isChecked() and text:
+            self.voice().say(text)
+
+    def voice_test(self):
+        if self.sel:
+            self.say(self.announcer.select(self.sel, self.sel_state(), self.voice_passes, S.utcnow()))
+        else:
+            self.voice().on = True
+            self.voice().say("Pd4Pdx satellite alerts. Voice test.")
+
+    def sel_state(self):
+        b = self.body(self.sel) if self.sel else None
+        if b is None or not self.obs_ok:
+            return None
+        try:
+            return S.state(b, self.obs)
+        except (ValueError, RuntimeError):
+            return None
+
+    def voice_tick(self):
+        if not self.sel or not self.v_on.isChecked() or self.announcer.name != self.sel:
+            return
+        now = S.utcnow()
+        if self.voice_passes and self.voice_passes[-1][3] < now - datetime.timedelta(seconds=40):
+            b = self.body(self.sel)
+            try:
+                self.voice_passes = S.passes(b, S.observer(str(self.obs.lat), str(self.obs.lon)), None, 48, 6) \
+                    if b is not None else []
+            except (ValueError, RuntimeError):
+                self.voice_passes = []
+        for msg in self.announcer.step(self.sel_state(), self.voice_passes, now, self.v_every.currentData() or 0):
+            self.say(msg)
+
+    def sort_changed(self, col, order):
+        self.sort_col, self.sort_order = col, enum_int(order)
+        self.save_setting("sat_sort_col", col)
+        self.save_setting("sat_sort_order", enum_int(order))
+
     def sat_rows(self, name):
         return self.txs.get((name or "").upper(), [])
 
@@ -257,6 +432,7 @@ class SatWindow(W.QWidget):
         q = self.search.text().strip().upper()
         cls, bands = self.cls.currentData(), self.band.currentData() or ()
         self.table.blockSignals(True)
+        self.table.setSortingEnabled(False)
         self.table.setRowCount(0)
         for s in satellites.SATELLITES:
             name = s[0]
@@ -270,36 +446,99 @@ class SatWindow(W.QWidget):
                 continue
             i = self.table.rowCount()
             self.table.insertRow(i)
-            it = W.QTableWidgetItem(name)
+            it = SortItem(name)
             it.setData(QtCore.Qt.UserRole, name)
+            it.setData(QtCore.Qt.UserRole + 1, name.lower())
             self.table.setItem(i, 0, it)
-            self.table.setItem(i, 1, W.QTableWidgetItem(" ".join(cl) or s[3]))
+            modes = " ".join(cl) or s[3]
+            it = SortItem(modes)
+            it.setData(QtCore.Qt.UserRole + 1, (modes.lower(), name.lower()))
+            self.table.setItem(i, 1, it)
             for c in (2, 3, 4):
-                self.table.setItem(i, c, W.QTableWidgetItem(""))
-            if name == self.sel:
-                self.table.selectRow(i)
+                self.table.setItem(i, c, SortItem(""))
         self.table.blockSignals(False)
         self.update_list_positions()
+        for i in range(self.table.rowCount()):
+            if self.table.item(i, 0).data(QtCore.Qt.UserRole) == self.sel:
+                self.table.blockSignals(True)
+                self.table.selectRow(i)
+                self.table.blockSignals(False)
 
     def update_list_positions(self):
+        """AZ, EL, next AOS and the colour scale; then the rows sorted again (v0.44.0)."""
         now = S.utcnow()
-        for i in range(self.table.rowCount()):
-            name = self.table.item(i, 0).data(QtCore.Qt.UserRole)
+        tbl = self.table
+        tbl.blockSignals(True)
+        tbl.setSortingEnabled(False)                  # (rows must not move while they are written)
+        stale = False
+        for i in range(tbl.rowCount()):
+            name = tbl.item(i, 0).data(QtCore.Qt.UserRole)
             b = self.body(name)
-            if b is None or not self.obs_ok:
-                self.table.item(i, 2).setText("—")
+            st = None
+            if b is not None and self.obs_ok:
+                try:
+                    st = S.state(b, self.obs, now)
+                except (ValueError, RuntimeError):
+                    st = None
+            items = [tbl.item(i, c) for c in range(5)]
+            if st is None:
+                items[2].setText("—")
+                items[3].setText("—")
+                items[4].setText("—")
+                items[2].setData(QtCore.Qt.UserRole + 1, 999.0)
+                items[3].setData(QtCore.Qt.UserRole + 1, -999.0)
+                items[4].setData(QtCore.Qt.UserRole + 1, 2e9)
+                self.paint_row(items, None)
                 continue
-            try:
-                st = S.state(b, self.obs, now)
-            except (ValueError, RuntimeError):
-                continue
-            self.table.item(i, 2).setText(f"{st['az']:.0f}")
-            el = self.table.item(i, 3)
-            el.setText(f"{st['el']:.0f}")
-            el.setForeground(QtGui.QColor("#32ff6e" if st["el"] > 0 else "#9aa4b5"))
+            items[2].setText(f"{st['az']:.0f}")
+            items[2].setData(QtCore.Qt.UserRole + 1, float(st["az"]))
+            items[3].setText(f"{st['el']:.0f}")
+            items[3].setData(QtCore.Qt.UserRole + 1, float(st["el"]))
             p = self.next_pass.get(name)
-            self.table.item(i, 4).setText(("▲ " + T("in view") if p and p[0] <= now else fmt_dt(p[0]) +
-                                           f"  {p[2]:.0f}°") if p else "—")
+            if p and p[3] < now:
+                stale, p = True, None
+            geo = abs(st["rate_kms"]) < 0.05 and st["alt_km"] > 30000
+            to_aos = None if not p else max(0.0, (p[0] - now).total_seconds())
+            if st["el"] > 0:
+                if p and p[0] <= now:
+                    text = "▲ " + T("in view") + f" · LOS {max(1, round((p[3] - now).total_seconds() / 60))} min"
+                else:
+                    text = "▲ " + T("in view") + (" · GEO" if geo else "")
+                key = -1e6 - float(st["el"])
+            elif p:
+                text = fmt_dt(p[0]) + f"  {p[2]:.0f}°"
+                if to_aos <= 3600:
+                    text += f"  · {max(1, int(round(to_aos / 60)))} min"
+                key = to_aos
+            else:
+                text, key = "—", 1e9
+            items[4].setText(text)
+            items[4].setData(QtCore.Qt.UserRole + 1, float(key))
+            self.paint_row(items, prio_of(st["el"], to_aos))
+        tbl.setSortingEnabled(True)
+        if tbl.horizontalHeader().sortIndicatorSection() != self.sort_col or \
+                enum_int(tbl.horizontalHeader().sortIndicatorOrder()) != self.sort_order:
+            tbl.horizontalHeader().blockSignals(True)
+            tbl.horizontalHeader().setSortIndicator(self.sort_col, QtCore.Qt.SortOrder(self.sort_order))
+            tbl.horizontalHeader().blockSignals(False)
+        tbl.sortItems(self.sort_col, QtCore.Qt.SortOrder(self.sort_order))
+        tbl.blockSignals(False)
+        if stale and time.time() - getattr(self, "_np_refresh_t", 0) > 30:
+            self._np_refresh_t = time.time()
+            self.refresh_passes()
+
+    @staticmethod
+    def paint_row(items, prio):
+        bg, fg = None, NO_PASS_FG
+        for key, _u, b, f in PRIO:
+            if key == prio:
+                bg, fg = b, f
+        for c, it in enumerate(items):
+            it.setBackground(QtGui.QBrush(QtGui.QColor(*bg)) if bg else QtGui.QBrush())
+            it.setForeground(QtGui.QColor(fg))
+            fnt = it.font()
+            fnt.setBold(prio in ("view", "5") and c in (0, 3, 4))
+            it.setFont(fnt)
 
     def refresh_passes(self):
         if not self.obs_ok or not self.tle:
@@ -344,21 +583,86 @@ class SatWindow(W.QWidget):
                 self.ttable.setItem(i, c, it)
         if rows:
             self.ttable.selectRow(0)
+        self.ptable.blockSignals(True)
         self.ptable.setRowCount(0)
+        self.sel_passes, self.sel_track = [], []
+        self.sphoto.set_satellite(self.sel)
         b = self.body(self.sel)
         if b is not None and self.obs_ok:
             try:
                 ps = S.passes(b, S.observer(str(self.obs.lat), str(self.obs.lon)), None, 48, 6)
             except (ValueError, RuntimeError):
                 ps = []
+            self.sel_passes = ps
             for aos, _tca, mx, los, az0, az1 in ps:
                 i = self.ptable.rowCount()
                 self.ptable.insertRow(i)
                 for c, v in enumerate((aos.strftime("%d/%m %H:%M:%S"), los.strftime("%H:%M:%S"), f"{mx:.1f}°",
                                        f"{az0:.0f}° → {az1:.0f}°")):
                     self.ptable.setItem(i, c, W.QTableWidgetItem(v))
+        self.ptable.blockSignals(False)
+        if self.sel_passes:
+            self.ptable.selectRow(0)
+        self.show_pass(0 if self.sel_passes else -1)
         self.trk_key.setText(T("TRACKING (rotator)") + f" · {self.sel}")
         self.show_position()
+        self.voice_passes = list(self.sel_passes)        # v0.44.0: spoken alerts for this satellite
+        msg = self.announcer.select(self.sel, self.sel_state(), self.voice_passes, S.utcnow())
+        self.say(msg)
+        if self.rview is not None and self.rview.isVisible():
+            self.rview.show_satellite(self.sel)
+
+    def show_pass(self, i):
+        """v0.38.0: sky track and compass of the chosen pass (the first one when a satellite is chosen)."""
+        b = self.body(self.sel) if self.sel else None
+        if b is None or not self.obs_ok or not 0 <= i < len(self.sel_passes):
+            self.sel_track = []
+            self.scomp.set_pass([], None, "")
+            self.live_visuals()
+            return
+        aos, tca, mx, los, _a0, _a1 = self.sel_passes[i]
+        obs = S.observer(str(self.obs.lat), str(self.obs.lon))
+        self.sel_track = RV.pass_track(b, obs, aos, los, 15)
+        tca_az = S.state(b, obs, tca)["az"]
+        self.scomp.set_pass([a for _t, a, _e in self.sel_track], tca_az,
+                            f"{aos:%d/%m %H:%M}  EL MAX {mx:.0f}°")
+        self.live_visuals()
+
+    def live_visuals(self, st=None):
+        """Satellite now and rotator on the sky and on the compass."""
+        rot = self.rot
+        rotor = (rot.az, rot.el) if rot is not None and rot.online and rot.az is not None else None
+        b = self.body(self.sel) if self.sel else None
+        if st is None and b is not None and self.obs_ok:
+            try:
+                st = S.state(b, self.obs)
+            except (ValueError, RuntimeError):
+                st = None
+        sat = (st["az"], st["el"]) if st else None
+        geo = bool(st) and abs(st["rate_kms"]) < 0.05 and st["alt_km"] > 30000
+        now = S.utcnow()
+        self.ssky.set_data(self.sel_track, now, sat, rotor, geo)
+        # v0.38.1: the pass shown is LIVE only while it is in progress, otherwise it is a PREVIEW
+        live = geo or (bool(self.sel_track) and self.sel_track[0][0] <= now <= self.sel_track[-1][0])
+        self.ssky.set_badge("live" if live else ("preview" if self.sel_track else ""))
+        self.scomp.set_live(sat[0] if sat else None, rotor[0] if rotor else None)
+
+    def monitor_key(self):
+        self.monitor_row(self.ttable.currentRow(), user=True)
+        self.open_rotator_view()
+
+    def open_rotator_view(self, name=None):
+        """v0.38.0: the ROTATOR window (the Pd4Pdx SAT TRACKING HDMI panel) on the chosen satellite."""
+        name = name or self.tracking or self.sel
+        if self.rview is None:
+            self.rview = RV.RotatorView(self, self.store)
+        self.rview.show_satellite(name)
+        if not self.rview.isVisible():
+            main = next((w for w in W.QApplication.topLevelWidgets() if hasattr(w, "open_sat_images")), None)
+            RV.place_on_screen(self.rview, main or self)
+        self.rview.raise_()
+        self.rview.activateWindow()
+        return self.rview
 
     def show_position(self):
         if not self.sel:
@@ -372,6 +676,7 @@ class SatWindow(W.QWidget):
             return
         st = S.state(b, self.obs)
         geo = abs(st["rate_kms"]) < 0.05 and st["alt_km"] > 30000
+        self.live_visuals(st)
         self.pos.setText(f"AZ {st['az']:.1f}°   EL {st['el']:.1f}°   {st['range_km']:.0f} km   "
                          f"{st['rate_kms']:+.3f} km/s" + ("   GEO" if geo else ""))
         rows = self.sat_rows(self.sel)
@@ -442,13 +747,29 @@ class SatWindow(W.QWidget):
         self.mon_setup = None                      # v0.34.0: callable(SdrAudio) after every opening
         return page
 
-    def monitor_row(self, r):
+    def listen_tx(self, name, match, mode=None, dl=None):
+        """v0.37.0: MONITOR SDR on a transmitter of a satellite whose mode contains `match` (telemetry page);
+        True if found. v0.40.0: `dl` (MHz) picks the transmitter on that downlink."""
+        rows = self.sat_rows(name)
+        for i, row in enumerate(rows):
+            c = S.centre(row[3], row[4])
+            if match.upper() in (row[5] or "").upper() and c and (dl is None or abs(c - dl) < 0.002):
+                self.sel = name.upper()
+                self.monitor_row(i, mode)
+                return True
+        return False
+
+    def monitor_row(self, r, mode=None, user=False):
         rows = self.sat_rows(self.sel or "")
         if not 0 <= r < len(rows):
             return
         row = rows[r]
         if not S.centre(row[3], row[4]):
             self.mstate.setText(T("This transmitter has no downlink"))
+            return
+        # v0.45.2: a transmitter chosen by the user = the OPERATING MODE of the main window follows its type
+        # (CW, voice, telemetry / APRS, SSTV / SSDV, DATV); True = the main window took the reception over
+        if user and self.row_host is not None and self.row_host(self.sel, row):
             return
         self.mon_sat, self.mon_row = self.sel, row
         self.manual = 0.0
@@ -462,7 +783,7 @@ class SatWindow(W.QWidget):
             self.mlo.blockSignals(False)
         self.follower.reset()
         self.mmode.blockSignals(True)
-        self.mmode.setCurrentIndex(max(0, self.mmode.findData(S.demod_of(row))))
+        self.mmode.setCurrentIndex(max(0, self.mmode.findData(mode or S.demod_of(row))))
         self.mmode.blockSignals(False)
         self.mtitle.setText(f"{self.sel} · {T(S.tx_label(row[0], row[6], row[7]))} · {row[5]} · DL "
                             f"{fmt_mhz(S.centre(row[3], row[4]))} MHz")
@@ -552,7 +873,8 @@ class SatWindow(W.QWidget):
         self.close_monitor()
         mode = self.mmode.currentData()
         dmode = "USB" if mode == "CW" else mode
-        band = (300.0, 1100.0) if mode == "CW" else (300.0, 3000.0)
+        # v0.38.2: CW = narrow filter centred on the tone (before 300-1100 Hz, and the scope tuned like USB)
+        band = (CW_TONE - RfScope.CW_BW / 2, CW_TONE + RfScope.CW_BW / 2) if mode == "CW" else (300.0, 3000.0)
         try:
             self.mon = sdr_audio.SdrAudio(self.mrx.currentData(), self.target_dial(), dmode, self.store, band=band,
                                           lo_mhz=self.mlo.value(), owner="MONITOR SDR")
@@ -561,7 +883,7 @@ class SatWindow(W.QWidget):
             self.mstate.setText(f"SDR: {e}")
             self.set_mstart(False)
             return
-        self.mrf.setup(self.mon.mid, self.target_dial(), dmode)
+        self.mrf.setup(self.mon.mid, self.target_dial(), mode if mode == "CW" else dmode)
         if self.mon_setup is not None:               # v0.34.0: the FONIA page applies filter / AGC / squelch
             try:
                 self.mon_setup(self.mon)
@@ -630,7 +952,7 @@ class SatWindow(W.QWidget):
             if not m.set_dial(f):
                 self.open_monitor()
                 return
-            self.mrf.setup(m.mid, f, "USB" if self.mmode.currentData() == "CW" else self.mmode.currentData())
+            self.mrf.setup(m.mid, f, self.mmode.currentData())
         self.mfreq.setText(f"RX {f + (CW_TONE / 1e6 if self.mmode.currentData() == 'CW' else 0):.6f} MHz  "
                            f"{self.mmode.currentData()}")
         self.mstate.setText(
@@ -638,6 +960,10 @@ class SatWindow(W.QWidget):
              f"Doppler {dop / 1000:+.2f} kHz" + ("" if known else " (" + T("no elements") + ")") + " · ") +
             f"S/N {self.follower.snr:.1f} dB")
         self.mstate.setStyleSheet("")
+        foreign = getattr(m.src, "foreign", "")
+        if foreign:                                    # v0.47.2: another program retunes our receiver
+            self.mstate.setText(T("Pluto retuned by another program") + f": {foreign}")
+            self.mstate.setStyleSheet("color:#ff5050;font-weight:bold")
 
     # --- ROTATOR tab --------------------------------------------------------------------------------------------
     def build_rotor(self):
@@ -696,9 +1022,12 @@ class SatWindow(W.QWidget):
         g.addWidget(W.QLabel(T("Move when the error is over")), i + 2, 0)
         g.addWidget(self.rstep, i + 2, 1)
         g.addWidget(self.rlog, i + 3, 0, 1, 4)
-        g.setRowStretch(i + 4, 1)
+        rv = W.QPushButton(T("ROTATOR window (map, sky, passes, time)"))
+        rv.clicked.connect(lambda: self.open_rotator_view())
+        g.addWidget(rv, i + 4, 0, 1, 4)
+        g.setRowStretch(i + 5, 1)
         g.addWidget(W.QLabel(T("The rotator moves only with GOTO or TRACKING. Combi-Track: elevation 0-90°, "
-                               "no flip; Prosistel D: azimuth only.")), i + 5, 0, 1, 4)
+                               "no flip; Prosistel D: azimuth only.")), i + 6, 0, 1, 4)
         self.rkind.currentIndexChanged.connect(lambda _i: self.save_setting("rotor_kind", self.rkind.currentData()))
         return page
 
@@ -766,6 +1095,8 @@ class SatWindow(W.QWidget):
             name = name or self.sel
             if not name or self.rot is None:
                 self.rlog.setText(T("Choose a satellite and connect the rotator (ROTATOR tab)"))
+                if name:
+                    self.open_rotator_view(name)
                 self.trk_key.blockSignals(True)
                 self.trk_key.setChecked(False)
                 self.trk_key.blockSignals(False)
@@ -773,6 +1104,7 @@ class SatWindow(W.QWidget):
             self.tracking = name
             self.trk_key.setText(T("STOP TRACKING") + f" · {name}")
             self.sound("slot")
+            self.open_rotator_view(name)
         else:
             self.tracking = None
             self.trk_key.setText(T("TRACKING (rotator)") + (f" · {self.sel}" if self.sel else ""))
@@ -891,6 +1223,7 @@ class SatWindow(W.QWidget):
             self.track_step()
         if self.auto is not None:
             self.auto.tick()
+        self.voice_tick()
         if int(time.time()) % 600 == 0:
             self.refresh_passes()
 
@@ -906,6 +1239,8 @@ class SatWindow(W.QWidget):
             self.astart.setText("▶ " + T("START PROGRAM"))
         if self.trk_key.isChecked():
             self.trk_key.setChecked(False)
+        if self.rview is not None:
+            self.rview.close()
         super().closeEvent(e)
 
 

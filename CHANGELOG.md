@@ -2,6 +2,218 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.47.5 — 27/12/2026
+
+- Settings → Zoom: also 70, 80 and 90 % (default 100 %), for screens narrower than the 2050 px window.
+- README in 12 languages: "Pd4Pdx Desktop is just born" notice with the feedback system.
+
+## v0.47.4 — 27/12/2026
+
+- Certificates: the user's new backgrounds per rank (10 cosmic dark + 10 orbital light, `host/awards`), soft panel behind the texts, style chosen in MY RANK, credit line of the satellite renders at the bottom. A full-size folder `%LOCALAPPDATA%\Pd4Pdx_Desktop\Pd4Pdx_certificate_award` wins over the program copy.
+- MODE keys under the displays, aligned with PTT and the bands.
+- Band keys 30 % larger again (memory keys as tall); MISSION CONTROL controls and tabs 30 % larger.
+
+## v0.47.3 — 27/12/2026
+
+- DATV: the TX frequency follows the band key (before, in DATV TROPO only 13/6 cm moved the TX: 9 cm, 23 cm, 70 cm stayed on the previous band). Last TX frequency remembered per band, else beacon / default (70 cm 434.5, 23 cm 1255, 9 cm 3405); the log says when the TX board does not transmit DATV there.
+- **SPLIT / CROSS BAND:** click on "TX" or "RX" of a display = menu of the bands of that side only; SYNC goes off, "SPLIT · TX 23 cm · RX 13 cm" in the MODE row; a band key puts TX and RX back on the same band.
+- Band and memory keys 20 % larger, aligned under the displays; UTC clock at the end of the MODE row.
+- Registration: short GDPR privacy notice (contact iz7pdx@gmail.com) with its own "I accept" box, needed to register.
+
+## v0.47.2 — 27/12/2026
+
+- **Receivers distorted and jerky spectrum: cause found.** Two copies of the program were open together and both scanned their spectrum with the same ADALM-Pluto (RX LO changed 40 times in 10 s between 70 cm, 23, 13, 9 and 6 cm). Now only one copy can run: a second start brings the open window to the front; the restart from the settings waits for the old copy.
+- MONITOR SDR: red warning when another program changes the RX frequency or clock of the Pluto in use.
+
+## v0.47.1 — 27/12/2026
+
+- Feedback and ranks: button **Public leaderboard (browser)** in MY RANK and LEADERBOARD = the public page in the default browser.
+
+## v0.47.0 — 27/12/2026
+
+- Feedback server online (Google Apps Script of the author) and set in the program: Tools → Feedback and ranks sends to it and reads the leaderboard.
+- **Public page** at the same address: leaderboard (callsign, rank, points, medals; public users only) and for each tester the **scroll** (A4 landscape PNG / PDF) and the **medals** (PNG) drawn in the browser with callsign and date.
+- README in 12 languages: section "Help improve Pd4Pdx: feedback, ranks and leaderboard" with the advantages and the privacy rules.
+- Tests with a scratchpad data folder never reach the real server.
+
+## v0.46.0 — 27/12/2026
+
+- Licence: **PolyForm Noncommercial 1.0.0** with a second Required Notice (IZ7PDX - Pd4Pdx Desktop) and the credit "Pd4Pdx Desktop by IZ7PDX" (README in 12 languages, `THIRD_PARTY.md` rewritten: every part with its own licence, separate programs marked).
+- Qt for Python: the program moved from PyQt5 (GPL) to **PySide6 6.12 / Qt 6** (LGPL): `host/qt.py` (compatibility layer) and `host/qt_audio.py` (the Qt 5 audio classes on top of QAudioSink / QAudioSource / QMediaDevices). Installers, launcher, requirements and the RTL Debug / icon tools updated.
+- RTL-SDR: pyrtlsdr (GPL) is no longer loaded by the program: own ctypes binding `host/rtlsdr_lib.py` used only by the helper program `host/rtl_pipe.py` (GPL-2.0-or-later, separate process); the RTL panorama (SCAN) now also goes through the helper (`--mode sweep`). RTL Debug keeps pyrtlsdr as a separate GPL tool.
+- The portable package leaves out PyQt5 and pyrtlsdr.
+
+## v0.45.3 — 27/12/2026
+
+- The RX tile is the receiver of every mode: in TELEMETRY / CW / VOICE a running MONITOR SDR (and the telemetry decoder) stops and starts again on the new receiver, in SSTV / SSDV the SSTV RX does the same; a receiver chosen in the MONITOR SDR panel moves the RX tile; a reception started from SATELLITES uses the receiver of the RX tile.
+
+## v0.45.2 — 27/12/2026
+
+- SATELLITES: a transmitter chosen with a double click (or the MONITOR SDR key) sets the OPERATING MODE of the main window from its type: CW beacon = CW, FM / SSB / transponders / repeaters = VOICE, APRS / digipeater / telemetry (AFSK, FSK, GMSK, BPSK, USP) = TELEMETRY with the decoder of that source started, SSTV / SSDV = that mode with the SSTV RX on the downlink (Doppler at the start), DATV = DATV QO-100 / TROPO. The spectrum goes to the band of the downlink.
+
+## v0.45.1 — 27/12/2026
+
+- TELEMETRY: the QO-100 NB view is a view of the mode (entering TELEMETRY from QO-100 NB keeps NB); RX START on a source moves the spectrum to the band listened to (QO-100 beacons = NB, UmKA-1 = 70 cm, FUNcube = 2 m).
+
+## v0.45.0 — 27/12/2026
+
+- Guides when moving a panel: targets on the four edges of the window and, on the panel under the mouse, left / right / above / below (beside it) and centre (on top of it as a tab); the place is drawn in yellow with its name and the panel goes there on release (released elsewhere = free window). Qt's blue preview is off. View → Guides when moving a panel.
+- Window layouts (View → Window layout): factory layout (from the program, cannot be deleted), user layouts saved by name, layout at start (last used / factory / a saved one); the last one is saved at closing. Module windows take their place from the layout when they open.
+- Window bar: icons of the open windows (main, free panels, module windows) over the bottom of the main window, click = to the front. Auto (only with one monitor) / Always / Off, in the View menu and in Settings → Windows.
+- Telemetry: QO-100 (BPSK beacon, AO-40 format) always in the list, second, with its name.
+
+## v0.44.0 — 27/12/2026
+
+- SATELLITES: colour scale of priority (in view green, AOS < 5 min amber, < 15 min yellow, < 60 min blue, later grey) with a legend; by default the list is sorted by priority (in view first, highest elevation first, then the nearest AOS) and the next AOS shows the minutes left.
+- Click on Satellite, Modes, AZ, EL or Next AOS = sort by that column (again = reverse); the choice is remembered.
+- Spoken alerts in English for the chosen satellite (system voices, offline): position and in view or not when chosen, AOS in 5 min / 1 min / 10 s, AOS, maximum elevation, LOS in 1 min, LOS with the next pass, position every 1/2/5 min during the pass (optional). On/off, voice (male 1/2, female 1/2), volume, test.
+
+## v0.43.0 — 27/12/2026
+
+- Tools → Feedback and ranks: registration (callsign, name, optional e-mail, consent, public leaderboard yes/no, local token), feedback (rating, comment, suggestion, bug with the steps, module review) with points 1/5/10, ranks Recluta → Generale (0/5/15/30/50/80/120/170/240/350 points) with insignia, 10 medals, list of the modules to review, certificate PNG/PDF, leaderboard.
+- Nothing leaves the PC until the user presses Send; without a server address or internet the feedbacks wait in a local queue.
+- Server: `tools/feedback/Code.gs` (Google Apps Script bound to a Google Sheet of the author) and `tools/feedback/SETUP.md`.
+
+## v0.42.1 — 27/12/2026
+
+- The TX slot drawn on the RX spectrum follows the operating mode: CW (carrier ±250 Hz, CW TX frequency), VOICE (voice TX frequency and mode), SSTV/SSDV (SSTV TX). Before it was always the SSTV TX ("TX USB 2400.2000" also in CW).
+
+## v0.42.0 — 27/12/2026
+
+- TELEMETRY: AO-40 format BPSK beacons. Own demodulator (`bpsk.py`): carrier from the z² line, symbol rate from
+  the |z|² line (SatNOGS recordings are resampled: 1202–1206 Bd), timing searched block by block (128 symbols),
+  differential decision; Manchester 400 bps with the split-pulse matched filter. AO-40 FEC (`ao40.py`: 80×65
+  interleaver with 65 sync bits, Viterbi k=7, CCSDS scrambler, two RS(160,128)) and the uncoded 512-byte block
+  (sync 0x3915ED30, CRC-16 CCITT-FALSE). Sources: QO-100 PSK beacons 10489.750 / 10489.800 (MONITOR SDR in USB
+  through the LNB) and FUNcube AO-73 / JO-97 (DBPSK 1200). Beacon view: counters, the last text block in 8×64
+  characters (binary payloads as hex, FUNcube satellite id and frame type), last blocks; CSV log. Checked on real
+  recordings: JO-97 SatNOGS 15644172 50/50 frames equal to SatNOGS, AO-40 uncoded recording 3/3 blocks with CRC
+  OK. Not yet tried on the real QO-100 beacon.
+- APRS map: higher resolution base map (Natural Earth, 15 px per degree), opens on the IARU region of the own
+  station, wheel = zoom at the pointer, drag = move, double click = region, right click = region / all stations /
+  world; scale in km.
+- Mic-E: the radio type code is no longer in the comment (e.g. `` ` `` … `_(` = Yaesu FT2D); the radio is shown
+  in the TYPE column.
+- SSTV gallery: smaller mark boxes.
+
+## v0.41.0 — 27/12/2026
+
+- Frequency displays tune like a drum dial: the mouse over a digit lifts it (neighbours a little), the wheel or a
+  click in the upper / lower half moves that digit by one, the changed digits roll. TX display = the TX frequency
+  of the mode (DATV, CW, voice, SSTV / SSDV), RX display = MONITOR SDR, SSTV RX or DATV RX field.
+- No confirmation before the RF: PTT (CW, voice) and PLAY (SSTV / SSDV with ADALM-Pluto or HackRF) go on the air
+  at once.
+
+## v0.40.0 — 27/12/2026
+
+- TELEMETRY: AX.25 packet. Own AFSK 1200 and G3RUH 9600 / 4800 / 2400 demodulators (three demodulators side by
+  side, zero-crossing bit clock for short packets), HDLC with CRC-16 X.25 and one-bit correction, APRS reader
+  (positions, compressed, Mic-E, messages, status, T# telemetry, objects). Sources: UmKA-1 (USP), the AX.25
+  satellites of the transmitter list (ISS APRS, FO-126, LASARSAT, CROCUBE...) with Doppler, and terrestrial APRS /
+  packet channels with a free frequency (tropo). MISSION CONTROL for packet: traffic, radar from the own locator,
+  map, stations heard, APRS telemetry or satellite beacon fields, last frames. CSV log. Checked on real SatNOGS
+  recordings: FO-126 AFSK frames identical to SatNOGS (4 of 4, 2 of 2); LASARSAT 9600 from the SatNOGS audio
+  files 7 of 24 (those files are too poor for 9600: SatNOGS decodes from IQ), none false. Receive only.
+
+## v0.39.0 — 27/12/2026
+
+- MISSION CONTROL: the TELEMETRY mode opens its own window (maximized, on a second screen if there is one;
+  "Back in the main window" puts it back in the page). Graphic tiles drawn by the program: on-board clock and
+  counters, Li-ion battery with estimated charge (green / amber / red, charging bolt, current direction, LOW /
+  CRITICAL lights), sun / shadow, OBC thermometer, the three solar panels lit by their current, power channels with
+  overcurrent, status lights, battery sensors and a trend chart of battery V / mA, solar mW and OBC temperature on
+  the on-board time. The tables, frames, console and picture stay in the DATA tab. Header with satellite, receiver
+  state and UTC. Receive only.
+
+## v0.38.5 — 27/12/2026
+
+- The TX PROGRAM · RX monitor panel opens only in the DATV QO-100 and DATV TROPO modes: in the other modes the View
+  menu entry is disabled and the panel cannot be shown. This also removes the slow vibration of v0.38.3 (the width
+  guard against the creep of the main window with the central panel hidden, now removed). Opened at its proper
+  width the first time it appears in a DATV mode.
+
+## v0.38.4 — 27/12/2026
+
+- LIVE on the TX display only in the video modes (DATV QO-100 / TROPO, DVB-S2; DVB-T2 later): not in CW, VOICE,
+  SSTV, SSDV, which keep only ON AIR.
+
+## v0.38.3 — 27/12/2026
+
+- View > TX PROGRAM · RX monitor in the CW / VOICE / SSTV... modes: the dock no longer grows slowly by itself (with
+  the central panel hidden the main window gave it 6 px more at every relayout). It opens at once at the saved width
+  (at most 40 % of the window) and keeps it; dragging the separator with the mouse still changes it.
+- RX monitor: the PSK / IQ squares never ask for more width than the column has.
+
+## v0.38.2 — 27/12/2026
+
+- CW receiver of the MONITOR SDR: a click on a CW signal in the RF view now puts its carrier exactly on the 700 Hz
+  tone (the strongest bin within +-150 Hz of the click, interpolated); before the click was treated as USB and put
+  the signal at 1700 Hz, outside the CW filter (silent). CW filter 500 Hz centred on the tone (was 300-1100 Hz),
+  RF view 6 kHz wide with a 1 kHz grid, the red line = where the carrier must be, frequency of the carrier shown.
+
+## v0.38.1 — 27/12/2026
+
+- Memory keys M1..M8 are contextual: each operating mode + band (DATV QO-100 on the WB, VOICE on the NB, CW on 2 m...)
+  has its own 8 memories, only those of the context in use are shown. Right click = menu: recall, store what is in
+  use now, rename (name shown on the key), edit frequencies, clear. The old single list is moved once into the
+  context of each memory. In the non-DATV modes a memory keeps only the SDR receiver (no DATV TX/RX fields).
+- ROTATOR window: click on a pass of the table = PREVIEW of that pass in the sky and in the elevation profile, row
+  highlighted, amber PREVIEW label (click again, Esc or LIVE = back). Red LIVE label with a slow fading blink when
+  the view shows now, SIM with the offset when the time is simulated. The same labels on the sky of SATELLITES.
+- TX display: red fading LIVE while the PTT is on and the transport stream really reaches the transmitter (TX
+  spectrum data in the last 2 s); in CW / SSTV / VOICE while their transmitter is on the air.
+- SSTV gallery: larger, well visible mark box (light border), green with the tick when marked.
+
+## v0.38.0 — 27/12/2026
+
+- ROTATOR window (opened by MONITOR SDR and TRACKING in the satellites window, or from the ROTATOR tab): the SAT
+  TRACKING panel of the Pd4Pdx HDMI on the PC — world map with 1..6 orbits of ground track, past track, footprint,
+  station and satellite; picture, NORAD, orbit class, note, period / inclination / altitude, age of the elements; sky
+  with the pass, AOS / LOS and the rotator position; AZ EL, distance, altitude, radial speed, sub-satellite point,
+  IN VIEW / AOS IN; elevation profile of the pass with the time cursor; next passes. TIME bar: cursor from -12 h to
+  +12 h, PLAY x1..x900 (replay of the passes of the last 12 hours), LIVE. The simulated time moves only the view.
+  On a second screen (maximized) when there is one. Map: Natural Earth (public domain).
+- SATELLITES: picture, sky and azimuth compass (AOS / LOS / max elevation, satellite and rotator) of the chosen pass.
+- Satellite pictures: the 49 new renderings with name and logo; the credit is now at the top of the picture.
+- Dark title bar: caption colours set as well (Windows 11) and every window checked again every 0.7 s (a detached
+  window got a new native window with a white bar).
+
+## v0.37.0 — 26/12/2026
+
+- Tools → Satellite images: the user loads a picture for any satellite of the list (JPG/PNG/WebP/BMP up to 15 MB,
+  shorter side at least 400 px, proportions up to 2.5:1), converted to an 800 x 800 JPEG (as the program's pictures) of at most ~300 KB on a dark
+  matte without cropping, with type, author, licence and source; it wins over the program's picture and can be removed.
+  Double click on a satellite photo opens it.
+- Satellite pictures: 49 photorealistic AI renderings in `host/sat_img`, one per satellite of the list (39 CC0, 10 made
+  from a reference picture keep its licence and attribution; `host/sat_img/CREDITS.md`); the credit under the picture
+  reads "AI rendering · ref. … · licence", read from the folder of the picture shown; image packs with
+  `images/photos` / `images/illustrations` subfolders are read, placeholders never.
+- New operating mode **TELEMETRY** (receive only): UmKA-1 GMSK USP 9600 / 4800 on 437.625 MHz with the MONITOR SDR
+  and the Doppler of the orbit; values (on-board clock, battery, solar panels, power channels, flags), frame log,
+  on-board console, pictures put together from the file blocks, CSV log in `%LOCALAPPDATA%\Pd4Pdx_Desktop\umka`;
+  "Decode a recording" reads an FM audio recording (e.g. a SatNOGS .ogg). PTT disabled in this mode.
+- UmKA-1 (RS40S) telemetry, first part: own decoder of the SPUTNIX USP framing (GMSK 9600, sync + PLS, Viterbi k=7,
+  CCSDS scrambler, Reed-Solomon (255,223)) and reader of beacon, EPS, console and picture blocks; on a real SatNOGS
+  pass 151 of 159 frames, plus 2 that SatNOGS had missed. The telemetry page comes next.
+
+## v0.36.1 — 26/12/2026
+
+- Window title bars always dark (also with the light theme), repainted at once, also for a tool detached again and for
+  dialogs; file dialogs are Qt dialogs in the program theme (the native Windows ones were white).
+
+## v0.36.0 — 26/12/2026
+
+- MODE SSTV / SSDV: the SSTV window opens on its own and maximized (on the screen it was last on, else another
+  screen than the main window's); the key brings it back when it was closed. View → "SSTV · SSDV in a separate window
+  (full screen)" (on by default; off = the page in the main window as before).
+- RX SSTV, on the right of the picture: satellite card (title, photo, sky with the pass, data: AZ/EL, range, Doppler,
+  next pass, transponder, uplink) above the narrow RF spectrum and the audio spectrum; the RF spectrum is shown here
+  also when the main window shows it.
+- Satellite photos: `<name>.jpg/.png/.webp` in `%LOCALAPPDATA%\Pd4Pdx_Desktop\sat_img` (Linux
+  `~/.config/pd4pdx_desktop/sat_img`) or `host/sat_img`; names compared without case, spaces and dashes; without a
+  photo a card with the name and the file to add.
+- Fix: the source card was never translated (wrong import since v0.29.0).
+
 ## v0.35.0 — 26/12/2026
 
 - OPERATING MODE phase 5b, VOICE TX with the microphone: `host/voice_tx.py` (all our own DSP, numpy only):

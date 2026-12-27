@@ -1,5 +1,5 @@
 """Pd4Pdx look: pixel title with CRT scan lines and the rainbow stripes of the Pd4Pdx Edition logo (IZ7PDX)."""
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 CREAM = QtGui.QColor("#f6edd3")
 RAINBOW = ["#ff2d2d", "#ff9a1f", "#ffe23a", "#3cdc5a", "#2fa8ff", "#5b4dff"]

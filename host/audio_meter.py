@@ -6,7 +6,7 @@ import threading
 import time
 
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 from tx_media import popen_flags
 

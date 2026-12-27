@@ -13,7 +13,7 @@ import threading
 import time
 
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 from tx_media import popen_flags
 from av_decoder import AVDecoder
@@ -1004,8 +1004,10 @@ class RxPanel(W.QWidget):
         row.addWidget(box, 1)
         layout.addLayout(row)
 
-    def set_sizes(self, video_height, square):
+    def set_sizes(self, video_height, square, cap=None):
         square = max(square, self.player_box.sizeHint().height())     # the player controls always fit beside
+        if cap is not None:                     # v0.38.3: never wider than the column (it made the dock grow)
+            square = min(square, cap)
         if self.view.height() != video_height:
             self.view.setFixedHeight(video_height)
         if self.side.height() != video_height:
@@ -1517,10 +1519,14 @@ class MonitorColumn(W.QWidget):
         own height: fixed heights would otherwise push the dock, and the window, past the bottom of the screen."""
         w = max(160, width - 12)
         video, square = w * 9 // 16, min((w - 6) // 2, int(w * .30))
+        square = min(square, max(48, (w - self.rx.player_box.sizeHint().width() - 48) // 2))
         tx_video = (w - 4) // 2 * 9 // 16 if self.tx.spectrum.isVisible() else video   # video | TX spectrum
         if self.rx.side.isVisible():                                                   # RX video | RX spectrum
             video = (w - 4) // 2 * 9 // 16
-        sq_min = self.rx.player_box.sizeHint().height()               # the squares never go below the player column
+        # v0.38.3: the two squares + the player column must fit the width: with a narrow column the squares, never
+        # smaller than the player column, were wider than the dock, the dock grew, the squares grew again (every 1 s)
+        cap = max(48, (w - self.rx.player_box.sizeHint().width() - 48) // 2)
+        sq_min = min(self.rx.player_box.sizeHint().height(), cap)     # the squares never go below the player column
         row = max(self.rx.constellation.height(), sq_min)
         fixed = self.tx.view.height() + self.rx.view.height() + row
         overhead = self.layout().sizeHint().height() - fixed
@@ -1542,7 +1548,7 @@ class MonitorColumn(W.QWidget):
             k = max(0.1, (avail - sq) / max(1, tx_v + rx_v))
             tx_v, rx_v = int(tx_v * k), int(rx_v * k)
         self.tx.set_video_height(tx_v)
-        self.rx.set_sizes(rx_v, sq)
+        self.rx.set_sizes(rx_v, min(sq, cap), cap)
 
 
 class MonitorScroll(W.QScrollArea):

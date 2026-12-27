@@ -6,6 +6,8 @@
 
 PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/11 と Linux**）。Pd4Pdx のスタイルです。
 
+> 🐣 Pd4Pdx Desktop は**生まれたばかり**です。すでに動作しますが、皆さんの協力で大きく改善できます。不具合・アイデア・運用テストは **ツール → フィードバックと階級** からお寄せください。
+
 - **DATV TX** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** ボード、**ADALM-Pluto**、**HackRF One**。
 - **DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。
 - **狭帯域**：SSTV 送受信、RTTY による SSDV、CW デコーダ、CW 送信（LMX2595、Pluto、HackRF）、HSmodem 画像、**QO-100 NB SDR 受信機**（SSB / CW）。
@@ -13,7 +15,7 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
-バージョン **0.35.0** · 完全なドキュメントは[英語の README](README.md) にあります。
+バージョン **0.47.5** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 
@@ -57,10 +59,14 @@ NB スペクトラムをクリックすると、LNB 経由でその場所を USB
 
 CW デコーダと Pluto、HackRF、LMX2595 による CW 送信。送信中はテキストをリアルタイム表示します（送信済みの文字は黄色、送出中の文字は赤でモールス符号付き）。
 
+## Pd4Pdx の改善に協力：フィードバック、階級、ランキング
+
+**ツール → フィードバックと階級**：モジュールの評価、手順付きの不具合報告、実際の運用テストの報告ができます。フィードバックごとにポイント（評価 1、コメント・提案 5、不具合・テスト 10）が入り、**階級**が Recluta から Generale まで上がり、**10 個のメダル**があります。**メリット：** あなたは階級・メダル・コールサイン入りの**賞状** PNG/PDF を得られ、プロジェクトはさまざまな機器・アンテナ・PC での実際のテストを受けて早く不具合を直せます。誰でも賞状とメダルをダウンロードできる[公開ランキング](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec)を見られます。**プライバシー：** 登録して送信を押すまで何も送られません。ランキングに出るのはコールサインとポイントのみで、選んだ場合だけです。
+
 ## インストール
 
 Windows 10/11：インストーラー `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（管理者権限不要）、または zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` をダウンロードして展開し、`Pd4Pdx_Desktop.bat` を実行。ドライバーは `Installa_driver.bat`。Linux：`bash install_linux.sh`。
 
 ## ライセンス
 
-`LICENSE` と `THIRD_PARTY.md` を参照してください。アマチュア無線の用途に限り、免許の範囲内でご使用ください。
+PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. `LICENSE` と `THIRD_PARTY.md` を参照してください。アマチュア無線の用途に限り、免許の範囲内でご使用ください。

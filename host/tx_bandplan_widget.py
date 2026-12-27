@@ -1,5 +1,5 @@
 """Scalable, clickable channel diagram; no hardware or network side effects."""
-from PyQt5 import QtCore, QtGui, QtWidgets
+from qt import QtCore, QtGui, QtWidgets
 from i18n import T
 from qo100_bandplan import CHANNELS, SOURCE_URL, UPLINK_MIN, UPLINK_MAX, BEACON_UPLINK, PREFERRED_UPLINK_MIN
 from band_views import VIEWS, NB_MAX_BANDWIDTH_HZ, board_supports

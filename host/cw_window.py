@@ -10,8 +10,8 @@ import os
 import sys
 import time
 
-from PyQt5 import QtCore, QtGui
-from PyQt5 import QtWidgets as W
+from qt import QtCore, QtGui
+from qt import QtWidgets as W
 
 import lmx2595 as L
 import lmx_cw
@@ -603,23 +603,9 @@ class CwWindow(W.QWidget):
         self.state.setStyleSheet("color: white; background: #c0141c; font-weight: bold; padding: 6px;" if on else
                                  "padding: 6px;")
 
-    def rf_confirm(self, what):
-        """v0.33.0: Pluto / HackRF go on the air only after a confirmation (as the SSTV TX); 'Yes, until I close
-        the program' stops asking for this session. The IQ file and the LMX2595 (CONNECT first) do not ask."""
-        if self.kind not in ("pluto", "hackrf") or getattr(self, "rf_ok_session", False):
-            return True
-        name = TRANSMITTERS[self.kind][0]
-        box = W.QMessageBox(W.QMessageBox.Warning, T("RF transmission"), f"{T(what)} · {name}\n\n{self.freq.value():.6f} MHz · "
-                            f"{self.sdr_level.value():g} dB" + (" · RF amp ON" if self.kind == "hackrf" and
-                                                                self.hackrf_amp.isChecked() else ""), parent=self)
-        yes = box.addButton(T("Yes"), W.QMessageBox.YesRole)
-        always = box.addButton(T("Yes, until I close the program"), W.QMessageBox.YesRole)
-        no = box.addButton(T("No"), W.QMessageBox.NoRole)
-        box.setDefaultButton(no)
-        box.exec_()
-        if box.clickedButton() is always:
-            self.rf_ok_session = True
-        return box.clickedButton() in (yes, always)
+    def rf_confirm(self, *_what):
+        """v0.41.0 (the user): no question before the RF: the PTT goes on the air at once."""
+        return True
 
     def send(self):
         if self.is_sdr():

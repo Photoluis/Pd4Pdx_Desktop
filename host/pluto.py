@@ -114,6 +114,8 @@ class PlutoRx:
             _phy_attr(rx, "hardwaregain", f"{float(gain_db):.0f}")
         self.lo = phy.find_channel("altvoltage0", True)
         _phy_attr(self.lo, "frequency", int(freq_hz))                                         # RX LO
+        self.rx_ch, self.freq_hz, self.hw_rate = rx, int(freq_hz), int(hw_rate)
+        self.foreign, self.foreign_t = "", 0.0          # v0.47.2: RX LO or clock changed by another program
         self.rate = hw_rate / self.decim
         self.taps = np.array([1.0], np.float32)
         if self.decim > 1:                                            # low-pass for the decimation (windowed sinc)
@@ -150,6 +152,10 @@ class PlutoRx:
                 self.error = str(e) or "Pluto read error"
                 break
             x = self._filter((raw[0::2] + 1j * raw[1::2]).astype(np.complex64))
+            now = time.time()
+            if now - self.foreign_t >= 1.0:
+                self.foreign_t = now
+                self.foreign = self.foreign_rx() or ""
             with self.lock:
                 self.chunks.append(x)
                 self.have += len(x)
@@ -162,8 +168,23 @@ class PlutoRx:
             self.running = False
             self.lock.notify_all()
 
+    def foreign_rx(self):
+        """v0.47.2: what another program changed on our receiver (None = nothing). 27/12: two copies of the program
+        scanned the same Pluto and the RX LO jumped between bands 4 times a second."""
+        try:
+            lo = float(self.lo.attrs["frequency"].value)
+            rate = float(self.rx_ch.attrs["sampling_frequency"].value)
+        except Exception:
+            return None
+        if abs(lo - self.freq_hz) > 1000:
+            return f"RX LO {lo / 1e6:.3f} MHz instead of {self.freq_hz / 1e6:.3f}"
+        if abs(rate - self.hw_rate) > 0.005 * self.hw_rate:
+            return f"RX clock {rate / 1e6:.3f} MS/s instead of {self.hw_rate / 1e6:.3f}"
+        return None
+
     def tune(self, freq_hz):
         """New RX LO; the samples of the old frequency (buffered or in flight) are dropped by the caller's read."""
+        self.freq_hz = int(freq_hz)
         _phy_attr(self.lo, "frequency", int(freq_hz))
         with self.lock:
             self.chunks, self.have = [], 0

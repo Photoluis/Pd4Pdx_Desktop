@@ -1,9 +1,9 @@
 """Widgets of the SSTV station: audio spectrum + waterfall in the Pd4Pdx style (green RX, red TX) and a small
 audio player (push mode) that feeds a scope while it plays."""
 import numpy as np
-from PyQt5 import QtCore, QtGui
-from PyQt5 import QtWidgets as W
-from PyQt5 import QtMultimedia as M
+from qt import QtCore, QtGui
+from qt import QtWidgets as W
+import qt_audio as M
 
 import sstv
 
@@ -255,6 +255,8 @@ class RfScope(W.QWidget):
     NFFT = 2048
     ROWS = 120
     SPAN = 30e3
+    CW_SPAN = 6e3                                 # v0.38.2: CW = 6 kHz wide view, the narrow filter well visible
+    CW_TONE, CW_BW = 700.0, 500.0                 # tone of the CW receiver and its filter (Hz)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -272,14 +274,20 @@ class RfScope(W.QWidget):
         self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
         self.setToolTip(T("Click on a signal to tune it · wheel ±10 Hz (Ctrl 1 Hz, Shift 100 Hz)"))
 
+    @property
+    def span(self):
+        return self.CW_SPAN if self.mode == "CW" else self.SPAN
+
     def setup(self, rate, dial_mhz, mode):
+        if mode != self.mode and "CW" in (mode, self.mode):
+            self.db, self.water = None, None          # other zoom: the old rows do not fit
         if rate != self.rate:
             self.buf, self.db, self.water = np.zeros(0, np.complex64), None, None
         self.rate, self.dial, self.mode = rate, dial_mhz, mode
         self.update()
 
     def bins(self):
-        n = int(self.SPAN / (self.rate / self.NFFT))
+        n = int(self.span / (self.rate / self.NFFT))
         return n - n % 2
 
     def feed(self, x):
@@ -307,21 +315,45 @@ class RfScope(W.QWidget):
         self.update()
 
     def hz_at(self, x):
-        return (x / max(1, self.width()) - .5) * self.SPAN
+        return (x / max(1, self.width()) - .5) * self.span
 
     def x_of(self, hz):
-        return (hz / self.SPAN + .5) * self.width()
+        return (hz / self.span + .5) * self.width()
 
     def passband(self):
         pb = getattr(self, "custom_passband", None)         # v0.34.0: the FONIA filter
         if pb is not None and pb[0] == self.mode:
             return pb[1]
+        if self.mode == "CW":
+            return (self.CW_TONE - self.CW_BW / 2, self.CW_TONE + self.CW_BW / 2)
         return {"USB": (300, 3000), "LSB": (-3000, -300)}.get(self.mode, (-6000, 6000))
+
+    def peak_near(self, hz, search_hz=150.0):
+        """v0.38.2 CW: the strongest bin within +-search_hz of a click (the carrier), interpolated."""
+        if self.db is None or len(self.db) < 8:
+            return hz
+        n = len(self.db)
+        bw = self.span / n
+        c = int(round(hz / bw + n / 2))
+        k = max(1, int(search_hz / bw))
+        lo, hi = max(1, c - k), min(n - 1, c + k + 1)
+        if hi - lo < 3:
+            return hz
+        i = lo + int(np.argmax(self.db[lo:hi]))
+        if self.db[i] - float(np.median(self.db)) < 6 or not 0 < i < n - 1:
+            return hz                                   # nothing clear there: the click itself
+        a, b, g = self.db[i - 1], self.db[i], self.db[i + 1]
+        d = 0.5 * (a - g) / (a - 2 * b + g) if (a - 2 * b + g) != 0 else 0.0
+        return float((i + max(-.5, min(.5, float(d))) - n / 2) * bw)      # float64: added to 10 GHz in Hz
 
     def mousePressEvent(self, e):
         if e.button() != QtCore.Qt.LeftButton or not self.dial:
             return
         hz = self.hz_at(e.pos().x())
+        if self.mode == "CW":                           # the carrier clicked lands exactly on the tone
+            hz = float(self.peak_near(hz))
+            self.tune.emit(round(self.dial * 1e6 + hz - self.CW_TONE) / 1e6)
+            return
         audio = {"USB": 1700.0, "LSB": -1700.0}.get(self.mode, 0.0)
         self.tune.emit(round((self.dial * 1e6 + hz - audio) / 10) * 10 / 1e6)
 
@@ -345,21 +377,23 @@ class RfScope(W.QWidget):
         band = QtGui.QColor(50, 255, 110, 40)
         p.fillRect(QtCore.QRectF(self.x_of(a), 14, self.x_of(b) - self.x_of(a), h - 14), band)
         grid = QtGui.QColor(40, 70, 90)
-        for k in range(-3, 4):                             # every 5 kHz, absolute downlink
-            hz = k * 5000
+        gstep = 1000 if self.mode == "CW" else 5000
+        for k in range(-3, 4):                             # every 5 kHz (CW 1 kHz), absolute downlink
+            hz = k * gstep
             x = int(self.x_of(hz))
             p.setPen(grid)
             p.drawLine(x, 14, x, top)
             if self.dial and k != 0:
                 p.setPen(QtGui.QColor("#788c96"))
                 p.drawText(x + 2, top - 3, f"{self.dial + hz / 1e6:.3f}")
-        x = int(self.x_of(0))
-        p.setPen(QtGui.QPen(QtGui.QColor("#ff3426"), 1))
-        p.drawLine(x, 14, x, h)
+        x = int(self.x_of(self.CW_TONE if self.mode == "CW" else 0))
+        p.setPen(QtGui.QPen(QtGui.QColor("#ff3426"), 2 if self.mode == "CW" else 1))
+        p.drawLine(x, 14, x, h)                            # CW: the line = where the carrier must be (tone)
         p.setPen(QtGui.QColor("#32ff6e"))
         if self.dial:
-            p.drawText(QtCore.QRect(4, 0, w - 8, 14), QtCore.Qt.AlignLeft,
-                       f"{self.dial:.6f} MHz  {self.mode}")
+            label = (f"{self.dial + self.CW_TONE / 1e6:.6f} MHz  CW · {self.CW_TONE:.0f} Hz · "
+                     f"{T('filter')} {self.CW_BW:.0f} Hz") if self.mode == "CW" else f"{self.dial:.6f} MHz  {self.mode}"
+            p.drawText(QtCore.QRect(4, 0, w - 8, 14), QtCore.Qt.AlignLeft, label)
         p.drawText(QtCore.QRect(0, 0, w - 4, 14), QtCore.Qt.AlignRight, "SDR")
         if self.db is not None:
             xs = np.linspace(0, w, len(self.db))

@@ -6,6 +6,8 @@
 
 Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/11 a Linux**) ve stylu Pd4Pdx.
 
+> 🐣 Pd4Pdx Desktop **se právě narodil**: už funguje, ale s vaší pomocí se může hodně zlepšit. Chyby, nápady a zkoušky hlaste přes **Nástroje → Zpětná vazba a hodnosti**.
+
 - **DATV TX** DVB-S / DVB-S2 s deskami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** nebo **HackRF One**.
 - **DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).
 - **Úzké pásmo**: SSTV RX/TX, SSDV přes RTTY, dekodér CW, CW TX (LMX2595, Pluto, HackRF), obrázky HSmodem, **přijímač SDR QO-100 NB** (SSB / CW).
@@ -13,7 +15,7 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-Verze **0.35.0** · Úplná dokumentace je v [anglickém README](README.md).
+Verze **0.47.5** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 
@@ -57,10 +59,14 @@ RX ze zvukové karty, souboru nebo SDR (Martin, Scottie, Robot, PD; VIS do 0 dB,
 
 Dekodér CW a CW TX s Pluto, HackRF nebo LMX2595: během vysílání se text zobrazuje živě (odeslané znaky žlutě, aktuální červeně s Morseovým kódem).
 
+## Pomozte zlepšit Pd4Pdx: zpětná vazba, hodnosti a žebříček
+
+**Nástroje → Zpětná vazba a hodnosti**: ohodnoťte modul, nahlaste chybu s postupem nebo popište zkoušku na pásmu. Každá zpětná vazba dává body (1 hodnocení, 5 komentář nebo nápad, 10 chyba nebo zkouška) a zvyšuje **hodnost** od Recluta po Generale, s **10 medailemi**. **Výhody:** získáte hodnosti, medaile a **diplom** PNG/PDF se svou značkou; projekt dostane skutečné zkoušky s různými zařízeními, anténami a PC a opraví chyby dříve; všichni vidí [veřejný žebříček](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), kde lze stáhnout diplomy a medaile. **Soukromí:** nic se neodešle před registrací a ODESLAT; v žebříčku jen značka a body, a jen pokud si to zvolíte.
+
 ## Instalace
 
 Windows 10/11: instalátor `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez práv správce) nebo zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` z *Releases*, rozbalte a spusťte `Pd4Pdx_Desktop.bat`; ovladače přes `Installa_driver.bat`. Linux: `bash install_linux.sh`.
 
 ## Licence
 
-Viz `LICENSE` a `THIRD_PARTY.md`. Pouze pro radioamatérský provoz v mezích vaší licence.
+PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. Viz `LICENSE` a `THIRD_PARTY.md`. Pouze pro radioamatérský provoz v mezích vaší licence.

@@ -9,9 +9,10 @@ import time
 import unittest
 from unittest.mock import patch
 
-from PyQt5.QtWidgets import QApplication, QTabWidget, QMessageBox
-from PyQt5.QtTest import QTest
-from PyQt5.QtCore import Qt
+from qt import QtWidgets as _QW, QtTest as _QT, QtCore as _QC
+QApplication, QTabWidget, QMessageBox = _QW.QApplication, _QW.QTabWidget, _QW.QMessageBox
+QTest = _QT.QTest
+Qt = _QC.Qt
 from qo100_bandplan import CHANNELS, BEACON_UPLINK, channel_warning
 from tx_gui import MainWindow, Transmitter
 from tx_gui_model import Settings, fec_choices, process_matches, amp_from_db, db_from_amp, level_limits, minimum_level_db

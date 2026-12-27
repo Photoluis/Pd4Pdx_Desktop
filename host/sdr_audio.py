@@ -410,6 +410,7 @@ class SdrAudio(threading.Thread):
         self.dlock = threading.Lock()                 # v0.34.0: demodulator settings vs the thread
         self.chunks, self.rf_chunks = [], []
         self.taps = []                                # v0.33.0: other readers of the audio (CW decoder)
+        self.iq_taps = []                             # v0.37.0: readers of the channel IQ at self.mid (telemetry)
         self.error = ""
         self.running = True
         with _ACTIVE_LOCK:
@@ -489,6 +490,10 @@ class SdrAudio(threading.Thread):
                     t.append(a)
                     if len(t) > 200:
                         del t[:-200]
+                for t in self.iq_taps:
+                    t.append(y)
+                    if len(t) > 200:
+                        del t[:-200]
         self.running = False
 
     def add_tap(self):
@@ -504,6 +509,24 @@ class SdrAudio(threading.Thread):
             c = t[:]
             del t[:]
         return np.concatenate(c) if c else np.zeros(0, np.float32)
+
+    def add_iq_tap(self):
+        """v0.37.0: a reader of the channel IQ (complex, at self.mid, centred on the dial), like add_tap."""
+        t = []
+        with self.lock:
+            self.iq_taps.append(t)
+        return t
+
+    def take_iq_tap(self, t):
+        with self.lock:
+            c = t[:]
+            del t[:]
+        return np.concatenate(c).astype(np.complex64) if c else np.zeros(0, np.complex64)
+
+    def remove_iq_tap(self, t):
+        with self.lock:
+            if t in self.iq_taps:
+                self.iq_taps.remove(t)
 
     def remove_tap(self, t):
         with self.lock:

@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 import rtl_core_v062 as core
 

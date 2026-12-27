@@ -13,9 +13,9 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PyQt5 import QtCore, QtGui
-from PyQt5 import QtWidgets as W
-from PyQt5 import QtMultimedia as M
+from qt import QtCore, QtGui
+from qt import QtWidgets as W
+import qt_audio as M
 
 import sstv
 from sstv_widgets import AudioPlayer, AudioScope, LiveOut, RfScope
@@ -47,8 +47,7 @@ def to_qimage(img):
 
 def from_qimage(q):
     q = q.convertToFormat(QtGui.QImage.Format_RGB888)
-    ptr = q.constBits()
-    ptr.setsize(q.byteCount())
+    ptr = bytes(q.constBits())[:q.sizeInBytes()]          # v0.46.0: PySide6 gives a memoryview
     return np.frombuffer(ptr, np.uint8).reshape(q.height(), q.bytesPerLine())[:, :q.width() * 3] \
         .reshape(q.height(), q.width(), 3).copy()
 
@@ -250,12 +249,13 @@ class RxTab(W.QWidget):
         # v0.29.0: with the main window, the RF spectrum is shown there and this space describes the source
         import source_info
         self.info = source_info.SourceInfo(win.store)
+        self.info.note.hide()                             # v0.36.0: the RF spectrum is here too
         self.info.hide()
         right = W.QSplitter(QtCore.Qt.Vertical)
         right.addWidget(self.info)
         right.addWidget(self.rf)
         right.addWidget(self.scope)
-        right.setSizes([300, 400])
+        right.setSizes([420, 260, 320])
         split.addWidget(self.picture)
         split.addWidget(right)
         split.setSizes([600, 600])
@@ -272,15 +272,14 @@ class RxTab(W.QWidget):
     # --- SDR ------------------------------------------------------------------------------------------------------
     def show_sdr(self):
         on = self.source.currentData() == "sdr"
-        host = getattr(self.win, "rf_host", None) is not None
         self.sdr_row.setVisible(on)
-        self.rf.setVisible(on and not host)
-        self.info.setVisible(on and host)
+        self.rf.setVisible(on)                            # v0.36.0: card + narrow RF spectrum, also with the main
+        self.info.setVisible(on)                          # window (which shows the same RF spectrum)
         self.fast.setEnabled(not on)
         self.update_info()
 
     def update_info(self):
-        if self.info.isVisible() or getattr(self.win, "rf_host", None) is not None:
+        if not self.info.isHidden() or getattr(self.win, "rf_host", None) is not None:
             self.info.update_source(self.preset.currentData(), self.dial.value(), self.lo.value(),
                                     self.dmode.currentData(), self.receiver.currentText())
 
@@ -521,7 +520,12 @@ class RxTab(W.QWidget):
                 return
             self.feed(x)
         elif self.sdr is not None:
-            self.rf_view().feed(self.sdr.rf())
+            z = self.sdr.rf()
+            host = self.rf_view()
+            if host is not self.rf:
+                host.feed(z)
+            if self.rf.isVisible():
+                self.rf.feed(z)
             x = self.sdr.take()
             if len(x):
                 self.live.write(x)
@@ -849,6 +853,7 @@ class GalleryTab(W.QWidget):
         self.player.finished.connect(self.stopped)
         lay = W.QHBoxLayout(self)
         self.list = W.QListWidget()
+        self.list.setObjectName("sstvGallery")          # v0.38.1: well visible mark box (theme)
         self.list.setViewMode(W.QListView.IconMode)
         self.list.setIconSize(QtCore.QSize(160, 120))
         self.list.setGridSize(QtCore.QSize(178, 178))
@@ -1583,16 +1588,7 @@ class TxTab(W.QWidget):
             return
         name = self.tx_name()
         if out in ("pluto", "hackrf"):
-            amp = out == "hackrf" and str(w.setting("hackrf_amp", "false")).lower() == "true"
-            ans = W.QMessageBox.warning(
-                self, T("RF transmission"),
-                (T("Transmit this picture with the HackRF One?") if out == "hackrf" else
-                 T("Transmit this picture with the ADALM-Pluto?")) + f"\n\n{name} · {self.tx_seconds():.0f} s · "
-                f"{self.up.value():.6f} MHz {self.side.currentText()} · {self.att.value():g} dB" +
-                (" · RF amp ON" if amp else ""),
-                W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
-            if ans != W.QMessageBox.Yes:
-                return
+            # v0.41.0 (the user): PLAY = on the air at once, no confirmation
             uri = "hackrf" if out == "hackrf" else str(w.setting("pluto_uri", sdr_tx.pluto.DEFAULT_URI))
         else:
             path = W.QFileDialog.getSaveFileName(self, T("IQ file"), str(w.folder() / f"TX_{name.replace(' ', '')}"

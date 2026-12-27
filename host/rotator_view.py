@@ -1,0 +1,899 @@
+"""ROTATOR window (v0.38.0): the SAT TRACKING panel of the Pd4Pdx EXP HDMI (pd4pdx_exp_sat_hdmi) on the PC.
+
+Layout as on the Raspberry Pi 4: header SAT TRACKING / name with callsign, locator and UTC; world map with the ground
+track (1..6 orbits), the station and the satellite; photo, NORAD, orbit class and note; period, inclination,
+altitude, age of the elements; sky with the pass (AOS, LOS, the satellite, the rotator); AZ EL, distance, altitude,
+radial speed, sub-satellite point, IN VIEW / AOS IN; bottom: elevation profile of the pass with the time cursor and
+the next passes. In addition the TIME bar: a cursor from -12 h to +12 h and PLAY (x1 .. x900) to replay the passes
+of the last 12 hours or to look ahead; LIVE comes back to now.
+
+The simulated time moves only this view: rotator tracking and Doppler always use the real time. Nothing here moves
+the rotator: the window only reads its position (SatWindow.rot)."""
+import datetime
+import math
+import os
+
+from qt import QtCore, QtGui
+from qt import QtWidgets as W
+
+import sat_track as S
+import satellites
+import source_info as si
+from i18n import T, translate_tree
+from live_badge import LiveBadge
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MAP_FILES = {"dark": os.path.join(HERE, "maps", "world_dark_2048x1024.jpg"),
+             "light": os.path.join(HERE, "maps", "world_light_2048x1024.jpg")}
+RE_KM, MU = 6378.137, 398600.4418
+SIM_RANGE_H = 12                                   # the cursor goes from -12 h to +12 h
+SPEEDS = (1, 10, 60, 300, 900)
+ORBIT_COLORS = ("#ffc93c", "#2ec8ff", "#ff6ad5", "#ff9a3c", "#9dff6a", "#c9a8ff")
+C = {"bg": "#050b12", "head": "#0a1520", "line": "#1e64d2", "text": "#e6edf3", "muted": "#9aa8b5",
+     "yellow": "#ffc93c", "green": "#43d65a", "red": "#ff5a4a", "cyan": "#2ec8ff", "grid": "#1f3a5a"}
+
+
+# --- orbit helpers (no Qt) -----------------------------------------------------------------------------------------
+def orbit_info(b):
+    """Period (min), inclination (deg), perigee / apogee height (km), epoch (datetime) and class of an ephem body."""
+    n = float(b._n)                                          # revolutions per day
+    a = (MU * (86400.0 / (2 * math.pi * n)) ** 2) ** (1 / 3.0)
+    e = float(b._e)
+    per, apo = a * (1 - e) - RE_KM, a * (1 + e) - RE_KM
+    period = 1440.0 / n
+    if abs(period - 1436) < 40 and e < 0.05:
+        kind = "GEO"
+    elif e > 0.25:
+        kind = "HEO"
+    elif apo > 2000:
+        kind = "MEO"
+    else:
+        kind = "LEO"
+    return {"period_min": period, "incl": math.degrees(float(b._inc)), "perigee_km": per, "apogee_km": apo,
+            "epoch": b._epoch.datetime(), "kind": kind}
+
+
+def subpoint(b, obs, when):
+    st = S.state(b, obs, when)
+    return st["sublat"], ((st["sublon"] + 180) % 360) - 180
+
+
+def ground_track(b, obs, start, minutes, step_s=30):
+    """[(datetime, lat, lon)] from start for the given minutes."""
+    out, n = [], max(2, int(minutes * 60 / step_s) + 1)
+    for i in range(n):
+        t = start + datetime.timedelta(seconds=i * step_s)
+        lat, lon = subpoint(b, obs, t)
+        out.append((t, lat, lon))
+    return out
+
+
+def footprint_deg(alt_km):
+    """Central angle (deg) of the area that sees the satellite above 0 deg."""
+    return math.degrees(math.acos(RE_KM / (RE_KM + max(alt_km, 1.0))))
+
+
+def pass_track(b, obs, aos, los, step_s=10):
+    """[(datetime, az, el)] of a pass, AOS and LOS included."""
+    out, t = [], aos
+    while t < los:
+        st = S.state(b, obs, t)
+        out.append((t, st["az"], st["el"]))
+        t += datetime.timedelta(seconds=step_s)
+    st = S.state(b, obs, los)
+    out.append((los, st["az"], st["el"]))
+    return out
+
+
+def fmt_hms(sec):
+    sec = int(round(abs(sec)))
+    h, r = divmod(sec, 3600)
+    return f"{h}:{r // 60:02d}:{r % 60:02d}" if h else f"{r // 60}:{r % 60:02d}"
+
+
+def fmt_offset(sec):
+    s = "+" if sec >= 0 else "−"
+    sec = int(round(abs(sec)))
+    return f"{s}{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+
+
+# --- widgets -------------------------------------------------------------------------------------------------------
+def font(px, bold=False):
+    f = QtGui.QFont()
+    f.setPixelSize(int(px))
+    f.setBold(bold)
+    return f
+
+
+class WorldMap(W.QWidget):
+    """Equirectangular map (Natural Earth, public domain) with grid, ground tracks, footprint, station, satellite."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.style_name = "dark"
+        self.img = {}
+        self.orbits = []                 # [(points [(lat, lon)], colour)]
+        self.past = []                   # [(lat, lon)] before the time shown
+        self.station = None              # (lat, lon, label)
+        self.sat = None                  # (lat, lon, label)
+        self.foot = 0.0                  # footprint radius, degrees
+        self.setMinimumSize(400, 200)
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+
+    def image(self):
+        if self.style_name not in self.img:
+            self.img[self.style_name] = QtGui.QPixmap(MAP_FILES[self.style_name])
+        return self.img[self.style_name]
+
+    def set_style(self, name):
+        self.style_name = name if name in MAP_FILES else "dark"
+        self.update()
+
+    def area(self):
+        w, h = self.width() - 4, self.height() - 4
+        if w / 2 > h:
+            w = 2 * h
+        else:
+            h = w / 2
+        return QtCore.QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h)
+
+    @staticmethod
+    def xy(r, lat, lon):
+        return QtCore.QPointF(r.left() + (lon + 180) / 360 * r.width(), r.top() + (90 - lat) / 180 * r.height())
+
+    def polyline(self, p, r, pts):
+        """Draw a track, cut where it crosses the date line."""
+        prev = None
+        for lat, lon in pts:
+            if prev is not None and abs(lon - prev[1]) < 180:
+                p.drawLine(self.xy(r, *prev), self.xy(r, lat, lon))
+            prev = (lat, lon)
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform)
+        p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
+        r = self.area()
+        pix = self.image()
+        if not pix.isNull():
+            p.drawPixmap(r, pix, QtCore.QRectF(pix.rect()))
+        p.setPen(QtGui.QPen(QtGui.QColor(C["grid"]), 1))
+        for lon in range(-180, 181, 30):
+            x = r.left() + (lon + 180) / 360 * r.width()
+            p.drawLine(QtCore.QPointF(x, r.top()), QtCore.QPointF(x, r.bottom()))
+        for lat in range(-90, 91, 30):
+            y = r.top() + (90 - lat) / 180 * r.height()
+            p.drawLine(QtCore.QPointF(r.left(), y), QtCore.QPointF(r.right(), y))
+        p.setPen(QtGui.QPen(QtGui.QColor(C["line"]), 2))
+        p.drawRect(r)
+        if self.sat is not None and self.foot > 0:            # area that sees the satellite (small circle)
+            lat0, lon0 = math.radians(self.sat[0]), math.radians(self.sat[1])
+            d = math.radians(self.foot)
+            ring = []
+            for k in range(0, 361, 4):
+                b = math.radians(k)
+                lat = math.asin(math.sin(lat0) * math.cos(d) + math.cos(lat0) * math.sin(d) * math.cos(b))
+                lon = lon0 + math.atan2(math.sin(b) * math.sin(d) * math.cos(lat0),
+                                        math.cos(d) - math.sin(lat0) * math.sin(lat))
+                ring.append((math.degrees(lat), ((math.degrees(lon) + 180) % 360) - 180))
+            p.setPen(QtGui.QPen(QtGui.QColor(255, 201, 60, 110), 1, QtCore.Qt.DashLine))
+            self.polyline(p, r, ring)
+        if self.past:
+            p.setPen(QtGui.QPen(QtGui.QColor("#6c7884"), 2, QtCore.Qt.DotLine))
+            self.polyline(p, r, self.past)
+        for pts, col in self.orbits:
+            p.setPen(QtGui.QPen(QtGui.QColor(col), 2))
+            self.polyline(p, r, pts)
+        p.setFont(font(max(12, r.height() / 30)))
+        for what, col in ((self.station, C["red"]), (self.sat, C["yellow"])):
+            if what is None:
+                continue
+            c = self.xy(r, what[0], what[1])
+            p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+            p.setBrush(QtGui.QColor(col))
+            p.drawEllipse(c, 6 if what is self.station else 8, 6 if what is self.station else 8)
+            p.setPen(QtGui.QColor(col))
+            tw = p.fontMetrics().horizontalAdvance(what[2]) + 6
+            left = c.x() + 12 + tw > r.right()
+            p.drawText(QtCore.QRectF(c.x() - 12 - tw if left else c.x() + 12, c.y() - 20, tw, 20),
+                       QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, what[2])
+        p.end()
+
+
+class PassSky(W.QWidget):
+    """Polar sky of a pass: grey before the time shown, green after; AOS / LOS marks, the satellite, the rotator."""
+
+    def __init__(self, parent=None, title=""):
+        super().__init__(parent)
+        self.title = title
+        self.track = []                  # [(datetime, az, el)]
+        self.now = None
+        self.sat = None                  # (az, el)
+        self.rotor = None                # (az, el or None)
+        self.geo = False
+        self.badge = LiveBadge(self, 13)               # v0.38.1: LIVE (now) / PREVIEW (a chosen pass) / SIM
+        self.setMinimumSize(180, 180)
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+
+    def set_badge(self, mode, text=None):
+        self.badge.set_mode(mode, text)
+        self.place_badge()
+
+    def place_badge(self):
+        self.badge.move(self.width() - self.badge.width() - 6, 6)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.place_badge()
+
+    def set_data(self, track, now, sat, rotor=None, geo=False):
+        self.track, self.now, self.sat, self.rotor, self.geo = track or [], now, sat, rotor, geo
+        self.update()
+
+    @staticmethod
+    def xy(az, el, cx, cy, r):
+        rr = r * (90 - max(0.0, min(90.0, el))) / 90
+        a = math.radians(az)
+        return QtCore.QPointF(cx + rr * math.sin(a), cy - rr * math.cos(a))
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
+        w, h = self.width(), self.height()
+        fs = max(11, min(w, h) / 22)
+        p.setFont(font(fs))
+        r = min(w, h) / 2 - fs * 1.8
+        cx, cy = w / 2, h / 2
+        p.setPen(QtGui.QPen(QtGui.QColor("#2b6cb0"), 1.5))
+        p.setBrush(QtGui.QColor("#0b1a2a"))
+        p.drawEllipse(QtCore.QPointF(cx, cy), r, r)
+        p.setBrush(QtCore.Qt.NoBrush)
+        p.setPen(QtGui.QPen(QtGui.QColor(C["grid"]), 1))
+        for el in (30, 60):
+            rr = r * (90 - el) / 90
+            p.drawEllipse(QtCore.QPointF(cx, cy), rr, rr)
+        for az in range(0, 360, 45):
+            p.drawLine(QtCore.QPointF(cx, cy), self.xy(az, 0, cx, cy, r))
+        p.setPen(QtGui.QColor(C["muted"]))
+        for el in (30, 60):
+            pt = self.xy(10, el, cx, cy, r)
+            p.drawText(QtCore.QRectF(pt.x(), pt.y() - fs, 3 * fs, fs * 1.3), QtCore.Qt.AlignLeft, str(el))
+        p.setPen(QtGui.QColor(C["text"]))
+        for az, t in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
+            a = math.radians(az)
+            x, y = cx + (r + fs) * math.sin(a), cy - (r + fs) * math.cos(a)
+            p.drawText(QtCore.QRectF(x - fs, y - fs * 0.75, 2 * fs, 1.5 * fs), QtCore.Qt.AlignCenter, t)
+        if self.title:
+            p.setPen(QtGui.QColor(C["muted"]))
+            p.drawText(QtCore.QRectF(4, 2, w / 2, fs * 1.4), QtCore.Qt.AlignLeft, self.title)
+        if len(self.track) > 1:
+            pts = [(t, self.xy(a, e, cx, cy, r)) for t, a, e in self.track]
+            for (t0, a), (t1, b) in zip(pts, pts[1:]):
+                past = self.now is not None and t1 <= self.now
+                p.setPen(QtGui.QPen(QtGui.QColor("#6c7884" if past else C["green"]), 3 if not past else 2))
+                p.drawLine(a, b)
+            for (t, pt), txt, col in ((pts[0], "AOS", C["green"]), (pts[-1], "LOS", C["red"])):
+                p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+                p.setBrush(QtGui.QColor(col))
+                p.drawEllipse(pt, 5, 5)
+                p.setPen(QtGui.QColor(col))
+                p.drawText(QtCore.QRectF(pt.x() + 7, pt.y() - fs * 1.3, 4 * fs, fs * 1.3), QtCore.Qt.AlignLeft, txt)
+        if self.rotor is not None and self.rotor[0] is not None:             # rotator: cyan target
+            el = self.rotor[1] if self.rotor[1] is not None else 0.0
+            pt = self.xy(self.rotor[0], el, cx, cy, r)
+            p.setBrush(QtCore.Qt.NoBrush)
+            p.setPen(QtGui.QPen(QtGui.QColor(C["cyan"]), 2))
+            p.drawEllipse(pt, 9, 9)
+            p.drawLine(QtCore.QPointF(pt.x() - 13, pt.y()), QtCore.QPointF(pt.x() + 13, pt.y()))
+            p.drawLine(QtCore.QPointF(pt.x(), pt.y() - 13), QtCore.QPointF(pt.x(), pt.y() + 13))
+        if self.sat is not None:
+            az, el = self.sat
+            pt = self.xy(az, max(el, 0.0), cx, cy, r)
+            p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+            p.setBrush(QtGui.QColor(C["yellow"] if el >= 0 else "#ff8a3c"))
+            p.drawEllipse(pt, 8, 8)
+        p.end()
+
+
+class Compass(W.QWidget):
+    """Azimuth dial of a pass: arc from AOS to LOS, AOS (green) / LOS (red) / max elevation (yellow dotted) azimuths,
+    the satellite now and the rotator."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.aos = self.los = self.tca = None      # azimuths
+        self.path = []                             # azimuths of the pass (direction of the arc)
+        self.sat = self.rotor = None
+        self.text = ""
+        self.setMinimumSize(180, 180)
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+
+    def set_pass(self, path, tca_az, text=""):
+        self.path = path or []
+        self.aos = self.path[0] if self.path else None
+        self.los = self.path[-1] if self.path else None
+        self.tca, self.text = tca_az, text
+        self.update()
+
+    def set_live(self, sat_az, rotor_az):
+        self.sat, self.rotor = sat_az, rotor_az
+        self.update()
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
+        w, h = self.width(), self.height()
+        fs = max(11, min(w, h) / 22)
+        p.setFont(font(fs))
+        r = min(w, h) / 2 - fs * 1.8
+        cx, cy = w / 2, h / 2
+
+        def at(az, rr):
+            a = math.radians(az)
+            return QtCore.QPointF(cx + rr * math.sin(a), cy - rr * math.cos(a))
+        p.setPen(QtGui.QPen(QtGui.QColor("#2b6cb0"), 2))
+        p.setBrush(QtGui.QColor("#0b1a2a"))
+        p.drawEllipse(QtCore.QPointF(cx, cy), r, r)
+        for az in range(0, 360, 10):
+            p.setPen(QtGui.QPen(QtGui.QColor(C["muted"] if az % 30 else C["text"]), 1 if az % 30 else 2))
+            p.drawLine(at(az, r), at(az, r * (0.92 if az % 30 else 0.86)))
+        p.setPen(QtGui.QColor(C["text"]))
+        for az, t in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
+            pt = at(az, r + fs)
+            p.drawText(QtCore.QRectF(pt.x() - fs, pt.y() - fs * 0.75, 2 * fs, 1.5 * fs), QtCore.Qt.AlignCenter, t)
+        p.setPen(QtGui.QColor(C["muted"]))
+        for az in (30, 60, 120, 150, 210, 240, 300, 330):
+            pt = at(az, r * 0.74)
+            p.drawText(QtCore.QRectF(pt.x() - fs * 1.5, pt.y() - fs * 0.7, 3 * fs, 1.4 * fs),
+                       QtCore.Qt.AlignCenter, str(az))
+        if len(self.path) > 1:                                     # the arc swept during the pass
+            p.setPen(QtGui.QPen(QtGui.QBrush(QtGui.QColor(67, 214, 90, 170)), max(4, r * 0.05), QtCore.Qt.SolidLine, QtCore.Qt.FlatCap))
+            for a, b in zip(self.path, self.path[1:]):
+                d = (b - a + 540) % 360 - 180
+                p.drawLine(at(a, r * 0.95), at(a + d, r * 0.95))
+        for az, col, style in ((self.aos, C["green"], QtCore.Qt.SolidLine), (self.los, C["red"], QtCore.Qt.SolidLine),
+                               (self.tca, C["yellow"], QtCore.Qt.DashLine)):
+            if az is None:
+                continue
+            p.setPen(QtGui.QPen(QtGui.QColor(col), 2, style))
+            p.drawLine(QtCore.QPointF(cx, cy), at(az, r * 0.9))
+        if self.rotor is not None:
+            p.setPen(QtGui.QPen(QtGui.QColor(C["cyan"]), 4))
+            p.drawLine(QtCore.QPointF(cx, cy), at(self.rotor, r * 0.8))
+        if self.sat is not None:
+            p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+            p.setBrush(QtGui.QColor(C["yellow"]))
+            p.drawEllipse(at(self.sat, r * 0.95), 7, 7)
+        p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+        p.setBrush(QtGui.QColor(C["text"]))
+        p.drawEllipse(QtCore.QPointF(cx, cy), 4, 4)
+        if self.text:
+            p.setPen(QtGui.QColor(C["muted"]))
+            p.drawText(QtCore.QRectF(4, 2, w - 8, fs * 1.4), QtCore.Qt.AlignLeft, self.text)
+        p.end()
+
+
+class ElevProfile(W.QWidget):
+    """Elevation of a pass against time: grey before the cursor, green after, yellow cursor at the time shown."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.track, self.now, self.note = [], None, ""
+        self.setMinimumHeight(140)
+
+    def set_data(self, track, now, note=""):
+        self.track, self.now, self.note = track or [], now, note
+        self.update()
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
+        fs = max(11, self.height() / 11)
+        p.setFont(font(fs))
+        left, right, top, bottom = fs * 3.2, self.width() - fs, fs * 0.6, self.height() - fs * 1.8
+        box = QtCore.QRectF(left, top, right - left, bottom - top)
+        p.setPen(QtGui.QPen(QtGui.QColor(C["grid"]), 1))
+        p.drawRect(box)
+        for el in (30, 60):
+            y = bottom - el / 90 * box.height()
+            p.drawLine(QtCore.QPointF(left, y), QtCore.QPointF(right, y))
+            p.setPen(QtGui.QColor(C["muted"]))
+            p.drawText(QtCore.QRectF(0, y - fs * 0.7, left - 6, fs * 1.4), QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter,
+                       str(el))
+            p.setPen(QtGui.QPen(QtGui.QColor(C["grid"]), 1))
+        if len(self.track) < 2:
+            if self.note:
+                p.setPen(QtGui.QColor(C["muted"]))
+                p.drawText(box, QtCore.Qt.AlignCenter, self.note)
+            p.end()
+            return
+        t0, t1 = self.track[0][0], self.track[-1][0]
+        span = max(1.0, (t1 - t0).total_seconds())
+
+        def x(t):
+            return left + (t - t0).total_seconds() / span * box.width()
+
+        def y(el):
+            return bottom - max(0.0, el) / 90 * box.height()
+        for (ta, _a, ea), (tb, _b, eb) in zip(self.track, self.track[1:]):
+            past = self.now is not None and tb <= self.now
+            p.setPen(QtGui.QPen(QtGui.QColor("#7a8590" if past else C["green"]), 2))
+            p.drawLine(QtCore.QPointF(x(ta), y(ea)), QtCore.QPointF(x(tb), y(eb)))
+        if self.now is not None and t0 <= self.now <= t1:
+            p.setPen(QtGui.QPen(QtGui.QColor(C["yellow"]), 3))
+            p.drawLine(QtCore.QPointF(x(self.now), top), QtCore.QPointF(x(self.now), bottom))
+        p.setPen(QtGui.QColor(C["green"]))
+        lab = QtCore.QRectF(left, bottom + 2, box.width(), fs * 1.5)
+        p.drawText(lab, QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, t0.strftime("%H:%M:%S"))
+        p.setPen(QtGui.QColor(C["red"]))
+        p.drawText(lab, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter, t1.strftime("%H:%M:%S"))
+        p.setPen(QtGui.QColor(C["muted"]))
+        p.drawText(lab, QtCore.Qt.AlignCenter, T("DURATION") + " " + fmt_hms(span))
+        p.end()
+
+
+class RotatorView(W.QWidget):
+    """The window. sat_window = the SatWindow (observer, elements, rotator, chosen satellite)."""
+
+    def __init__(self, sat_window, store=None, parent=None):
+        super().__init__(parent, QtCore.Qt.Window)
+        self.sw, self.store = sat_window, store
+        self.setObjectName("rotatorView")
+        self.setWindowTitle("Pd4Pdx Desktop — ROTATOR")
+        self.setStyleSheet(
+            f"QWidget#rotatorView {{ background: {C['bg']}; }}"
+            f"QWidget#rotatorView QLabel {{ color: {C['text']}; background: transparent; }}"
+            f"QFrame#rvHead {{ background: {C['head']}; border-bottom: 2px solid {C['line']}; }}"
+            f"QFrame#rvLine {{ background: {C['line']}; }}"
+            f"QTableWidget#rvPasses {{ background: {C['bg']}; color: {C['text']}; border: 0; gridline-color: {C['bg']}; }}"
+            f"QTableWidget#rvPasses QHeaderView::section {{ background: {C['bg']}; color: {C['muted']}; border: 0; }}")
+        self.name = None
+        self.body = None
+        self.offset = 0.0                # simulated time - real time, seconds
+        self.playing = False
+        self.passes, self.passes_key = [], None
+        self.gt_key = self.pt_key = None
+        self.cur_pass, self.cur_track = None, []
+        self.preview = None              # v0.38.1: AOS of a pass chosen in the table (shown as PREVIEW)
+        self.last_tick = None
+        lay = W.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        # header
+        head = W.QFrame()
+        head.setObjectName("rvHead")
+        hl = W.QHBoxLayout(head)
+        hl.setContentsMargins(24, 10, 24, 10)
+        self.h_title = W.QLabel("SAT TRACKING")
+        self.h_title.setFont(font(32))
+        self.h_badge = LiveBadge(None, 20)
+        self.h_right = W.QLabel("")
+        self.h_right.setFont(font(32))
+        self.h_right.setStyleSheet(f"color: {C['yellow']}")
+        hl.addWidget(self.h_title)
+        hl.addSpacing(20)
+        hl.addWidget(self.h_badge)
+        hl.addStretch(1)
+        hl.addWidget(self.h_right)
+        lay.addWidget(head)
+        # middle: map | photo + info / sky + live
+        mid = W.QHBoxLayout()
+        mid.setContentsMargins(12, 10, 12, 6)
+        leftc = W.QVBoxLayout()
+        self.map = WorldMap()
+        leftc.addWidget(self.map, 1)
+        mb = W.QHBoxLayout()
+        self.orbits = W.QSpinBox()
+        self.orbits.setRange(1, 6)
+        self.orbits.setValue(int(self.setting("rotview_orbits", 2)))
+        self.orbits.setPrefix(T("Orbits") + " ")
+        self.orbits.valueChanged.connect(self.orbits_changed)
+        self.mstyle = W.QComboBox()
+        self.mstyle.addItem(T("EQUIRECTANGULAR DARK"), "dark")
+        self.mstyle.addItem(T("EQUIRECTANGULAR LIGHT"), "light")
+        self.mstyle.setCurrentIndex(max(0, self.mstyle.findData(self.setting("rotview_map", "dark"))))
+        self.mstyle.currentIndexChanged.connect(self.style_changed)
+        self.map.set_style(self.mstyle.currentData())
+        mb.addWidget(self.mstyle)
+        mb.addWidget(self.orbits)
+        mb.addStretch(1)
+        leftc.addLayout(mb)
+        mid.addLayout(leftc, 53)
+        right = W.QVBoxLayout()
+        top = W.QHBoxLayout()
+        self.photo = si.SatPhoto()
+        self.photo.setMinimumSize(220, 220)
+        self.photo.setSizePolicy(W.QSizePolicy.Preferred, W.QSizePolicy.Preferred)
+        top.addWidget(self.photo, 4)
+        idc = W.QVBoxLayout()
+        self.i_name = W.QLabel("")
+        self.i_name.setFont(font(34))
+        self.i_norad = W.QLabel("")
+        self.i_norad.setFont(font(22))
+        self.i_norad.setStyleSheet(f"color: {C['muted']}")
+        self.i_note = W.QLabel("")
+        self.i_note.setFont(font(19))
+        self.i_note.setWordWrap(True)
+        for x in (self.i_name, self.i_norad, self.i_note):
+            idc.addWidget(x)
+        idc.addStretch(1)
+        top.addLayout(idc, 6)
+        right.addLayout(top, 4)
+        self.i_orbit = W.QLabel("")
+        self.i_orbit.setFont(font(20))
+        self.i_orbit.setStyleSheet(f"color: {C['muted']}")
+        self.i_tle = W.QLabel("")
+        self.i_tle.setFont(font(20))
+        self.i_tle.setStyleSheet(f"color: {C['muted']}")
+        right.addWidget(self.i_orbit)
+        right.addWidget(self.i_tle)
+        sky = W.QHBoxLayout()
+        self.sky = PassSky(title=T("SKY"))
+        sky.addWidget(self.sky, 5)
+        lc = W.QVBoxLayout()
+        self.l_azel = W.QLabel("")
+        self.l_azel.setFont(font(30))
+        self.l_azel.setStyleSheet(f"color: {C['green']}")
+        self.l_data = W.QLabel("")
+        self.l_data.setFont(font(21))
+        self.l_status = W.QLabel("")
+        self.l_status.setFont(font(28))
+        self.l_max = W.QLabel("")
+        self.l_max.setFont(font(23))
+        self.l_rot = W.QLabel("")
+        self.l_rot.setFont(font(20))
+        self.l_rot.setStyleSheet(f"color: {C['cyan']}")
+        for x in (self.l_azel, self.l_data, self.l_status, self.l_max, self.l_rot):
+            lc.addWidget(x)
+        lc.addStretch(1)
+        sky.addLayout(lc, 6)
+        right.addLayout(sky, 6)
+        mid.addLayout(right, 47)
+        lay.addLayout(mid, 62)
+        line = W.QFrame()
+        line.setObjectName("rvLine")
+        line.setFixedHeight(2)
+        lay.addWidget(line)
+        # bottom: profile | passes
+        bot = W.QHBoxLayout()
+        bot.setContentsMargins(12, 6, 12, 6)
+        pc = W.QVBoxLayout()
+        self.p_title = W.QLabel("")
+        self.p_title.setFont(font(22))
+        pc.addWidget(self.p_title)
+        self.profile = ElevProfile()
+        pc.addWidget(self.profile, 1)
+        bot.addLayout(pc, 53)
+        self.ptable = W.QTableWidget(0, 6)
+        self.ptable.setObjectName("rvPasses")
+        self.ptable.setHorizontalHeaderLabels(["AOS (UTC)", "AZ", "EL MAX", "LOS", T("DURATION"), T("IN")])
+        self.ptable.verticalHeader().hide()
+        self.ptable.setShowGrid(False)
+        self.ptable.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.ptable.setSelectionMode(W.QAbstractItemView.NoSelection)
+        self.ptable.setFocusPolicy(QtCore.Qt.NoFocus)
+        self.ptable.cellClicked.connect(self.row_clicked)
+        self.ptable.setToolTip(T("Click on a pass: PREVIEW in the sky and in the profile · click again or LIVE: back"))
+        self.ptable.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
+        self.ptable.horizontalHeader().setFont(font(20))
+        self.ptable.setFont(font(22))
+        self.ptable.verticalHeader().setDefaultSectionSize(36)
+        bot.addWidget(self.ptable, 47)
+        lay.addLayout(bot, 30)
+        # time bar
+        tb = W.QFrame()
+        tb.setObjectName("rvHead")
+        tl = W.QHBoxLayout(tb)
+        tl.setContentsMargins(16, 6, 16, 6)
+        self.play = W.QPushButton("▶ PLAY")
+        self.play.setCheckable(True)
+        self.play.toggled.connect(self.play_toggled)
+        self.speed = W.QComboBox()
+        for s in SPEEDS:
+            self.speed.addItem(f"x{s}", s)
+        self.speed.setCurrentIndex(max(0, self.speed.findData(int(self.setting("rotview_speed", 60)))))
+        self.speed.currentIndexChanged.connect(lambda _i: self.save_setting("rotview_speed", self.speed.currentData()))
+        self.slider = W.QSlider(QtCore.Qt.Horizontal)
+        self.slider.setRange(-SIM_RANGE_H * 3600, SIM_RANGE_H * 3600)
+        self.slider.setSingleStep(60)
+        self.slider.setPageStep(900)
+        self.slider.setToolTip(T("Time shown: from 12 hours ago to 12 hours ahead (the rotator always uses the real "
+                                 "time)"))
+        self.slider.valueChanged.connect(self.slider_moved)
+        self.t_label = W.QLabel("")
+        self.t_label.setFont(font(18, True))
+        self.t_label.setMinimumWidth(260)
+        self.live = W.QPushButton("LIVE")
+        self.live.clicked.connect(self.go_live)
+        tl.addWidget(W.QLabel(T("TIME")))
+        tl.addWidget(W.QLabel("−12 h"))
+        tl.addWidget(self.slider, 1)
+        tl.addWidget(W.QLabel("+12 h"))
+        tl.addWidget(self.t_label)
+        tl.addWidget(self.play)
+        tl.addWidget(self.speed)
+        tl.addWidget(self.live)
+        lay.addWidget(tb)
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(250)
+        self.timer.timeout.connect(self.tick)
+        translate_tree(self)
+        self.resize(1600, 950)
+
+    # --- settings -----------------------------------------------------------------------------------------------
+    def setting(self, key, default):
+        return self.store.value(key, default) if self.store is not None else default
+
+    def save_setting(self, key, value):
+        if self.store is not None:
+            self.store.setValue(key, value)
+
+    def orbits_changed(self, v):
+        self.save_setting("rotview_orbits", v)
+        self.gt_key = None
+        self.refresh()
+
+    def style_changed(self, _i):
+        self.save_setting("rotview_map", self.mstyle.currentData())
+        self.map.set_style(self.mstyle.currentData())
+
+    # --- time -----------------------------------------------------------------------------------------------------
+    def sim_now(self):
+        return S.utcnow() + datetime.timedelta(seconds=round(self.offset))
+
+    def slider_moved(self, v):
+        if abs(v - self.offset) >= 1:
+            self.offset = float(v)
+            self.refresh()
+
+    def set_offset(self, sec):
+        lim = SIM_RANGE_H * 3600
+        self.offset = max(-lim, min(lim, sec))
+        self.slider.blockSignals(True)
+        self.slider.setValue(int(round(self.offset)))
+        self.slider.blockSignals(False)
+
+    def play_toggled(self, on):
+        self.playing = on
+        self.play.setText("❚❚ PAUSE" if on else "▶ PLAY")
+        self.last_tick = None
+        if on and self.offset >= SIM_RANGE_H * 3600 - 1:          # at the end: start again from -12 h
+            self.set_offset(-SIM_RANGE_H * 3600)
+
+    def go_live(self):
+        if self.play.isChecked():
+            self.play.setChecked(False)
+        self.preview = None
+        self.set_offset(0.0)
+        self.refresh()
+
+    def row_clicked(self, row, _col):
+        """Click on a pass of the table: PREVIEW of that pass; the same one again = back to the time shown."""
+        aos = getattr(self, "shown_rows", [])
+        if not 0 <= row < len(aos):
+            return
+        self.preview = None if self.preview == aos[row] else aos[row]
+        self.pt_key = None
+        self.refresh()
+
+    def keyPressEvent(self, e):
+        if e.key() == QtCore.Qt.Key_Escape and self.preview is not None:
+            self.preview = None
+            self.pt_key = None
+            self.refresh()
+            return
+        super().keyPressEvent(e)
+
+    # --- satellite --------------------------------------------------------------------------------------------------
+    def show_satellite(self, name):
+        self.name = name
+        self.body = self.sw.body(name) if name else None
+        self.passes_key = self.gt_key = self.pt_key = None
+        self.photo.set_satellite(name or "")
+        s = satellites.by_name(name) if name else None
+        self.i_name.setText(name or T("Choose a satellite"))
+        self.i_note.setText(s[6] if s else "")
+        if self.body is not None:
+            o = orbit_info(self.body)
+            self.orbit = o
+            self.i_norad.setText(f"NORAD {s[1] if s else self.body.catalog_number}   {o['kind']}")
+            self.i_orbit.setText(f"{T('PERIOD')} {o['period_min']:.1f} min   INCL {o['incl']:.1f}   "
+                                 f"{T('ALTITUDE')} {o['perigee_km']:.0f}-{o['apogee_km']:.0f} km")
+        else:
+            self.orbit = None
+            self.i_norad.setText(f"NORAD {s[1]}" if s else "")
+            self.i_orbit.setText(T("No elements for this satellite: press 'Update elements and transmitters'")
+                                 if name else "")
+            self.i_tle.setText("")
+        self.h_title.setText("SAT TRACKING  /  " + (name or "—"))
+        self.refresh()
+        if not self.timer.isActive():
+            self.timer.start()
+
+    def tick(self):
+        now = QtCore.QDateTime.currentMSecsSinceEpoch() / 1000.0
+        if self.playing and self.last_tick is not None:
+            self.set_offset(self.offset + (now - self.last_tick) * (self.speed.currentData() - 1))
+            if self.offset >= SIM_RANGE_H * 3600:
+                self.play.setChecked(False)
+        self.last_tick = now
+        if self.isVisible():
+            self.refresh()
+
+    def refresh(self):
+        t = self.sim_now()
+        sim = abs(self.offset) >= 1
+        qrz = str(self.setting("qrz", "") or "")
+        loc = self.sw.loc.text().strip().upper() if hasattr(self.sw, "loc") else ""
+        self.h_right.setText("   ".join(x for x in (qrz, loc) if x) + f"   UTC {t.strftime('%H:%M:%S')}")
+        self.t_label.setText((("SIM " + fmt_offset(self.offset) + "  ") if sim else "LIVE  ") +
+                             t.strftime("%d/%m %H:%M:%S"))
+        self.t_label.setStyleSheet(f"color: {C['yellow'] if sim else C['green']}")
+        if self.body is None or not getattr(self.sw, "obs_ok", False):
+            self.map.sat = None
+            self.map.orbits, self.map.past = [], []
+            self.map.update()
+            self.l_azel.setText("")
+            self.l_data.setText(T("Set your locator to compute the position") if self.body is not None else "")
+            return
+        obs = S.observer(str(self.sw.obs.lat), str(self.sw.obs.lon))
+        st = S.state(self.body, obs, t)
+        geo = self.orbit and self.orbit["kind"] == "GEO"
+        age = (S.utcnow() - self.orbit["epoch"]).total_seconds() / 86400 if self.orbit else 0
+        self.i_tle.setText(f"TLE: {age:.1f} {T('DAYS')}  ({T('epoch')} {self.orbit['epoch']:%Y-%m-%d %H:%M} UTC)"
+                           if self.orbit else "")
+        self.update_map(obs, t, st)
+        self.update_passes(obs, t)
+        cur = next((p for p in self.passes if p[0] <= t <= p[3]), None)
+        nxt = next((p for p in self.passes if p[0] > t), None)
+        prev = next((p for p in self.passes if p[0] == self.preview), None) if self.preview else None
+        if self.preview and prev is None:
+            self.preview = None
+        show = prev or cur or nxt
+        if show is not None and (self.pt_key != show[0]):
+            self.cur_track = pass_track(self.body, obs, show[0], show[3], 10)
+            self.pt_key = show[0]
+        if show is None:
+            self.cur_track = []
+        rot = self.sw.rot
+        rotor = (rot.az, rot.el) if rot is not None and getattr(rot, "online", False) and rot.az is not None else None
+        inside = show is not None and show[0] <= t <= show[3]
+        sat_dot = (st["az"], st["el"]) if (prev is None or inside) else None
+        self.sky.set_data([] if geo else self.cur_track, t, sat_dot, rotor, geo)
+        badge = "preview" if prev is not None else ("sim" if sim else "live")
+        word = {"preview": T("PREVIEW"), "sim": "SIM " + fmt_offset(self.offset)}.get(badge)
+        self.sky.set_badge(badge, word)
+        self.h_badge.set_mode(badge, word)
+        self.l_azel.setText(f"AZ {st['az']:.1f}    EL {st['el']:.1f}")
+        self.l_azel.setStyleSheet(f"color: {C['green'] if st['el'] >= 0 else C['muted']}")
+        self.l_data.setText(f"{T('DISTANCE')} {st['range_km']:.0f} km\n{T('ALTITUDE')} {st['alt_km']:.0f} km\n"
+                            f"{T('RADIAL SPEED')} {st['rate_kms']:+.2f} km/s\n"
+                            f"{T('SUB-POINT')} {abs(st['sublat']):.1f} {'N' if st['sublat'] >= 0 else 'S'}  "
+                            f"{abs(((st['sublon'] + 180) % 360) - 180):.1f} "
+                            f"{'E' if ((st['sublon'] + 180) % 360) - 180 >= 0 else 'W'}")
+        if geo:
+            up = st["el"] > 0
+            self.l_status.setText(T("GEOSTATIONARY: ALWAYS IN VIEW") if up else T("GEOSTATIONARY: NOT VISIBLE"))
+            self.l_status.setStyleSheet(f"color: {C['green'] if up else C['red']}")
+            self.l_max.setText("")
+        elif cur is not None:
+            self.l_status.setText(T("IN VIEW, LOS IN") + " " + fmt_hms((cur[3] - t).total_seconds()))
+            self.l_status.setStyleSheet(f"color: {C['green']}")
+            self.l_max.setText(f"EL MAX {cur[2]:.0f}    AZ {cur[4]:.0f} > {cur[5]:.0f}")
+        elif nxt is not None:
+            self.l_status.setText(T("AOS IN") + " " + fmt_hms((nxt[0] - t).total_seconds()))
+            self.l_status.setStyleSheet(f"color: {C['yellow']}")
+            self.l_max.setText(f"EL MAX {nxt[2]:.0f}    AZ {nxt[4]:.0f} > {nxt[5]:.0f}")
+        else:
+            self.l_status.setText(T("No pass in the next hours"))
+            self.l_status.setStyleSheet(f"color: {C['muted']}")
+            self.l_max.setText("")
+        trk = getattr(self.sw, "tracking", None)
+        if rotor is None:
+            self.l_rot.setText(T("ROTATOR not connected"))
+        else:
+            self.l_rot.setText(f"{T('ROTATOR')} AZ {rotor[0]:.1f}" + (f"  EL {rotor[1]:.1f}" if rotor[1] is not None
+                                                                      else "") +
+                               (f"   · TRACKING {trk}" if trk else ""))
+        if geo:
+            self.p_title.setText(T("GEOSTATIONARY SATELLITE: NO PASSES"))
+            self.profile.set_data([], t, T("Always at the same point of the sky"))
+        elif prev is not None:
+            self.p_title.setText(T("PREVIEW") + " · " + T("PASS") +
+                                 f"  {prev[0]:%d/%m %H:%M} UTC   EL MAX {prev[2]:.0f}   " +
+                                 T("(click again or LIVE: back)"))
+            self.profile.set_data(self.cur_track, t)
+        elif show is not None:
+            self.p_title.setText((T("PASS IN PROGRESS") if cur else T("NEXT PASS")) +
+                                 f"  {show[0]:%d/%m %H:%M} UTC   EL MAX {show[2]:.0f}")
+            self.profile.set_data(self.cur_track, t)
+        else:
+            self.p_title.setText("")
+            self.profile.set_data([], t, T("No pass in the next hours"))
+        self.fill_passes(t)
+
+    def update_map(self, obs, t, st):
+        lat, lon = st["sublat"], ((st["sublon"] + 180) % 360) - 180
+        key = (self.name, self.orbits.value(), int(t.timestamp() // 30))
+        if key != self.gt_key:
+            per = self.orbit["period_min"] if self.orbit else 95
+            if self.orbit and self.orbit["kind"] == "GEO":
+                self.map.orbits, self.map.past = [], []
+            else:
+                n = self.orbits.value()
+                step = 30 if per < 200 else 120
+                pts = ground_track(self.body, obs, t, per * n, step)
+                self.map.orbits = []
+                for k in range(n):
+                    seg = [(a, b) for tt, a, b in pts if per * 60 * k <= (tt - t).total_seconds() <= per * 60 * (k + 1)]
+                    self.map.orbits.append((seg, ORBIT_COLORS[k % len(ORBIT_COLORS)]))
+                past = ground_track(self.body, obs, t - datetime.timedelta(minutes=per / 2), per / 2, step)
+                self.map.past = [(a, b) for _t, a, b in past]
+            self.gt_key = key
+        loc = self.sw.loc.text().strip().upper() if hasattr(self.sw, "loc") else ""
+        self.map.station = (float(self.sw.obs.lat) * 180 / math.pi, float(self.sw.obs.lon) * 180 / math.pi, loc)
+        self.map.sat = (lat, lon, self.name)
+        self.map.foot = footprint_deg(st["alt_km"])
+        self.map.update()
+
+    def update_passes(self, obs, t):
+        """Passes from 13 h before the time shown up to 36 h after it, recomputed only when needed."""
+        if self.orbit and self.orbit["kind"] == "GEO":
+            self.passes = []
+            return
+        k = self.passes_key
+        if k is not None and k[0] == self.name and k[1] <= t <= k[2] - datetime.timedelta(hours=24):
+            return
+        start = t - datetime.timedelta(hours=13)
+        try:
+            self.passes = S.passes(self.body, obs, start, 49, 60)
+        except (ValueError, RuntimeError):
+            self.passes = []
+        self.passes_key = (self.name, start + datetime.timedelta(hours=1), start + datetime.timedelta(hours=49))
+
+    def fill_passes(self, t):
+        rows = [p for p in self.passes if p[3] >= t][:6]
+        self.shown_rows = [p[0] for p in rows]
+        self.ptable.setRowCount(len(rows))
+        for i, (aos, _tca, mx, los, az0, _az1) in enumerate(rows):
+            inview = aos <= t <= los
+            vals = (aos.strftime("%d/%m %H:%M"), f"{az0:.0f}", f"{mx:.0f}", los.strftime("%H:%M:%S"),
+                    fmt_hms((los - aos).total_seconds()),
+                    T("IN VIEW") if inview else fmt_hms((aos - t).total_seconds()))
+            col = C["green"] if inview else (C["yellow"] if mx >= 30 else C["text"])
+            for c, v in enumerate(vals):
+                it = self.ptable.item(i, c)
+                if it is None:
+                    it = W.QTableWidgetItem()
+                    self.ptable.setItem(i, c, it)
+                it.setText(v)
+                it.setForeground(QtGui.QColor(col if c != 3 or not inview else C["green"]))
+                it.setBackground(QtGui.QColor("#4a2c08" if aos == self.preview else C["bg"]))
+
+    def closeEvent(self, e):
+        self.timer.stop()
+        if self.play.isChecked():
+            self.play.setChecked(False)
+        super().closeEvent(e)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self.name is not None and not self.timer.isActive():
+            self.timer.start()
+
+
+def place_on_screen(win, main=None):
+    """On a second screen if there is one (maximized), else a normal window on the main one."""
+    app = W.QApplication.instance()
+    screens = app.screens() if app else []
+    here = main.screen() if main is not None and hasattr(main, "screen") else None
+    other = [s for s in screens if s is not here]
+    if len(screens) > 1 and other:
+        win.setGeometry(other[0].availableGeometry())
+        win.showMaximized()
+    else:
+        win.show()

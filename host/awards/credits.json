@@ -1,0 +1,68 @@
+{
+ "1": {
+  "satellites": [
+   "AO-73"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after AO-73 (CC BY 3.0 Wouter Weggelaar)"
+ },
+ "2": {
+  "satellites": [
+   "UWE-4"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after UWE-4 (CC BY 4.0 Kramer, Bangert, Schilling)"
+ },
+ "3": {
+  "satellites": [
+   "CROCUBE"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after CROCUBE (CC BY-SA 4.0 Mnalis)"
+ },
+ "4": {
+  "satellites": [
+   "BOTSAT-1"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after BOTSAT-1 (CC0)"
+ },
+ "5": {
+  "satellites": [
+   "INNOCUBE",
+   "KNACKSAT-2"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after INNOCUBE (CC0); KNACKSAT-2 (CC BY-SA 4.0 Siravijbb)"
+ },
+ "6": {
+  "satellites": [
+   "LASARSAT",
+   "AO-73"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after LASARSAT (CC BY-SA 4.0 DoSpace); AO-73 (CC BY 3.0 Wouter Weggelaar)"
+ },
+ "7": {
+  "satellites": [
+   "SONATE-2",
+   "UWE-4"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after SONATE-2 (CC BY-SA 4.0 Wikiluri); UWE-4 (CC BY 4.0 Kramer, Bangert, Schilling)"
+ },
+ "8": {
+  "satellites": [
+   "ROBUSTA-3A",
+   "CROCUBE"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after ROBUSTA-3A (CC BY-SA 4.0 NimesGEII); CROCUBE (CC BY-SA 4.0 Mnalis)"
+ },
+ "9": {
+  "satellites": [
+   "ISS",
+   "SONATE-2"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after ISS (NASA public domain); SONATE-2 (CC BY-SA 4.0 Wikiluri)"
+ },
+ "10": {
+  "satellites": [
+   "QO-100",
+   "ROBUSTA-3A"
+  ],
+  "credit": "Background: IZ7PDX composition of AI renders after QO-100 (CC0); ROBUSTA-3A (CC BY-SA 4.0 NimesGEII)"
+ }
+}

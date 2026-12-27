@@ -2,13 +2,16 @@
 WB and NB transponders. Each key shows the band, its range and two lamps: RX (green) and TX (red) = the chosen RX
 receiver / TX board can work there (the SDR with the widest tuning span decides, see band_views.band_access).
 A band no chosen device reaches is dimmed and cannot be chosen."""
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from qt import QtCore, QtGui, QtWidgets as W
 
 from band_views import BAND_ORDER, BAND_KEYS, VIEW_RANGE, band_access
 from i18n import T
 
 RANGE_TEXT = {"4m": "70.0–70.5", "2m": "144–146", "70cm": "430–440", "23cm": "1240–1300", "13cm": "2300–2450",
               "9cm": "3400–3410", "6cm": "5650–5850", "qo100": "10490–10500", "qo100nb": "10489.5–10490"}
+
+
+K = 1.56         # v0.47.3: keys 20 % larger; v0.47.4: another 30 % (the user, 27/12)
 
 
 class BandKey(W.QAbstractButton):
@@ -18,7 +21,7 @@ class BandKey(W.QAbstractButton):
         self.rx_ok = self.tx_ok = True
         self.setCheckable(True)
         self.setCursor(QtCore.Qt.PointingHandCursor)
-        self.setFixedSize(100 if view.startswith("qo100") else 86, 50)
+        self.setFixedSize(round((100 if view.startswith("qo100") else 86) * K), round(50 * K))
 
     def set_access(self, rx_ok, tx_ok, tip):
         self.rx_ok, self.tx_ok = rx_ok, tx_ok
@@ -43,22 +46,23 @@ class BandKey(W.QAbstractButton):
         p.drawRoundedRect(r, 6, 6)
         txt = QtGui.QColor("white" if on else "#e8eef3" if use else "#46525c")
         f = self.font()
-        f.setPixelSize(15)
+        f.setPixelSize(round(15 * K))
         f.setBold(True)
         p.setFont(f)
         p.setPen(txt)
-        p.drawText(QtCore.QRectF(r.x(), r.y() + 2, r.width(), 20), QtCore.Qt.AlignCenter, BAND_KEYS[self.view])
-        f.setPixelSize(10)
+        p.drawText(QtCore.QRectF(r.x(), r.y() + 2 * K, r.width(), 20 * K), QtCore.Qt.AlignCenter, BAND_KEYS[self.view])
+        f.setPixelSize(round(10 * K))
         f.setBold(False)
         p.setFont(f)
         p.setPen(QtGui.QColor("#9fb4c2" if use else "#3a454e"))
-        p.drawText(QtCore.QRectF(r.x(), r.y() + 21, r.width(), 13), QtCore.Qt.AlignCenter, RANGE_TEXT[self.view])
+        p.drawText(QtCore.QRectF(r.x(), r.y() + 21 * K, r.width(), 13 * K), QtCore.Qt.AlignCenter,
+                   RANGE_TEXT[self.view])
         # RX / TX lamps
-        f.setPixelSize(9)
+        f.setPixelSize(round(9 * K))
         f.setBold(True)
         p.setFont(f)
         for i, (label, ok, col) in enumerate((("RX", self.rx_ok, "#32ff6e"), ("TX", self.tx_ok, "#ff3426"))):
-            box = QtCore.QRectF(r.center().x() - 34 + i * 36, r.bottom() - 13, 32, 10)
+            box = QtCore.QRectF(r.center().x() - 34 * K + i * 36 * K, r.bottom() - 13 * K, 32 * K, 10 * K)
             c = QtGui.QColor(col)
             if not ok:
                 c = QtGui.QColor("#26313a")

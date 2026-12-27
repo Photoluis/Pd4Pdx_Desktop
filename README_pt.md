@@ -6,6 +6,8 @@
 
 Estação de radioamador DATV e banda estreita para PC (**Windows 10/11 e Linux**) no estilo do Pd4Pdx.
 
+> 🐣 O Pd4Pdx Desktop **acabou de nascer**: já funciona, mas pode melhorar muito com a sua ajuda. Use **Ferramentas → Feedback e postos** para relatar erros, ideias e testes.
+
 - **DATV TX** DVB-S / DVB-S2 com placas **ESP32-C3 / S3 / C5**, **ADALM-Pluto** ou **HackRF One**.
 - **DATV RX** DVB-S2 com **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (espetro QO-100 WB, clique para sintonizar).
 - **Banda estreita**: SSTV RX/TX, SSDV sobre RTTY, descodificador CW, CW TX (LMX2595, Pluto, HackRF), imagens HSmodem, **recetor SDR QO-100 NB** (SSB / CW).
@@ -13,7 +15,7 @@ Estação de radioamador DATV e banda estreita para PC (**Windows 10/11 e Linux*
 - **Modo operativo** (linha MODO): DATV QO-100, DATV TROPO (correspondente a partir do locator, GOTO do rotor, registo de QSO enviado para Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: um só modo de cada vez possui recetor, mostradores, espectro e PTT.
 - Interface em **12 idiomas** (Definições → Idioma).
 
-Versão **0.35.0** · A documentação completa está no [README em inglês](README.md).
+Versão **0.47.5** · A documentação completa está no [README em inglês](README.md).
 
 ## Satélites
 
@@ -57,10 +59,14 @@ RX da placa de som, de um ficheiro ou de um SDR (Martin, Scottie, Robot, PD; VIS
 
 Descodificador CW e CW TX com Pluto, HackRF ou LMX2595: durante a transmissão o texto aparece ao vivo (caracteres enviados a amarelo, o atual a vermelho com o seu Morse).
 
+## Ajude a melhorar o Pd4Pdx: opiniões, postos e classificação
+
+**Ferramentas → Opiniões e postos**: avalie um módulo, comunique um erro com os passos ou descreva um ensaio no ar. Cada opinião vale pontos (1 avaliação, 5 comentário ou ideia, 10 erro ou ensaio) e sobe de **posto** de Recluta a Generale, com **10 medalhas** para ganhar. **Vantagens:** recebe postos, medalhas e um **pergaminho** PNG/PDF com o seu indicativo; o projeto recebe ensaios reais com equipamentos, antenas e PC diferentes e corrige mais cedo; todos veem a [classificação pública](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), onde se descarregam pergaminhos e medalhas. **Privacidade:** nada sai antes do registo e de ENVIAR; na classificação só indicativo e pontos, e só se o escolher.
+
 ## Instalação
 
 Windows 10/11: instalador `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (sem direitos de administrador) ou zip `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` de *Releases*, extraia e execute `Pd4Pdx_Desktop.bat`; controladores com `Installa_driver.bat`. Linux: `bash install_linux.sh`.
 
 ## Licença
 
-Ver `LICENSE` e `THIRD_PARTY.md`. Apenas para uso de radioamador, dentro da sua licença.
+PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. Ver `LICENSE` e `THIRD_PARTY.md`. Apenas para uso de radioamador, dentro da sua licença.

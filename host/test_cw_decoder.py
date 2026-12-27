@@ -60,7 +60,7 @@ class RxWindowFile(unittest.TestCase):
         import wave
         import numpy as np
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        from PyQt5 import QtWidgets
+        from qt import QtWidgets
         import cw_rx_window
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         x = C.synth("VVV DE IZ7PDX TEST TEST", wpm=25, snr_db=15, fs=11025, lead_s=0.5)

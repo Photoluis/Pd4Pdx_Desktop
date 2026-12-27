@@ -9,7 +9,7 @@ import os
 import struct
 import tempfile
 
-from PyQt5 import QtCore
+from qt import QtCore
 
 NAMES = ("NONE", "DING", "DOUBLE", "THREE TONES", "BELL", "ALARM", "WHOOSH", "LOW", "TIC", "FLIPT")
 # n notes, frequencies, duration per note, decay, gap (Pd4Pdx snd_make)
@@ -88,7 +88,7 @@ class Sounds(QtCore.QObject):
         return self.value("snd_" + event, EVENTS[event][1])
 
     def play_sound(self, t):
-        from PyQt5 import QtMultimedia
+        from qt import QtMultimedia
         vol = self.value("snd_vol", 6)
         if t not in DEFS or vol <= 0:
             return
@@ -118,7 +118,7 @@ class KeySound(QtCore.QObject):
 
     def eventFilter(self, obj, event):
         if event.type() == QtCore.QEvent.MouseButtonPress and event.button() == QtCore.Qt.LeftButton:
-            from PyQt5 import QtWidgets
+            from qt import QtWidgets
             if isinstance(obj, QtWidgets.QAbstractButton) and obj.isEnabled():
                 self.sounds.play("key")
         return False

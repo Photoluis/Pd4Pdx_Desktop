@@ -1,0 +1,4 @@
+pyrtlsdr>=0.5      # RTL Debug only (GPL-3.0 tool); Pd4Pdx Desktop itself does not use it
+pyrtlsdrlib; sys_platform == "win32"
+PySide6-Essentials==6.12.1
+numpy

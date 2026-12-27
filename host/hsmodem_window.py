@@ -10,9 +10,9 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
-from PyQt5 import QtCore
-from PyQt5 import QtMultimedia as M
-from PyQt5 import QtWidgets as W
+from qt import QtCore
+import qt_audio as M
+from qt import QtWidgets as W
 
 import sdr_audio
 from i18n import T, translate_tree

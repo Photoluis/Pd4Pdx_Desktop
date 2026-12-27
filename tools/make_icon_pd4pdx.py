@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 app = QtWidgets.QApplication(sys.argv[:1])
 HOST = Path(__file__).resolve().parent.parent / "host"

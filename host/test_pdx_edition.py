@@ -155,7 +155,7 @@ class LookAndLanguageTests(unittest.TestCase):
         self.assertEqual(i18n.T('Start'), 'Start')
 
     def test_themes_and_retro_title(self):
-        from PyQt5.QtWidgets import QApplication
+        from qt import QtWidgets as _QW; QApplication = _QW.QApplication
         QApplication.instance() or QApplication([])
         import theme
         from retro import pixel_text

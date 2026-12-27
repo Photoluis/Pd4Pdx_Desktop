@@ -13,9 +13,9 @@ import tempfile
 import time
 
 import numpy as np
-from PyQt5 import QtCore, QtGui
-from PyQt5 import QtMultimedia as M
-from PyQt5 import QtWidgets as W
+from qt import QtCore, QtGui
+import qt_audio as M
+from qt import QtWidgets as W
 
 import sdr_audio
 import voice_tx
@@ -400,22 +400,9 @@ class VoicePanel(W.QWidget):
         self.ptt.setText("PTT STOP" if on else "PTT")
         self.ptt.setStyleSheet("background:#c0182a; color:white; font-weight:bold" if on else "")
 
-    def rf_confirm(self, mode):
-        k = self.kind()
-        if k == "file" or self.rf_ok_session:
-            return True
-        box = W.QMessageBox(W.QMessageBox.Warning, T("RF transmission"),
-                            f"{T('Voice TX')} {mode} · {TX_KINDS[k][0]}\n\n{self.tx_freq.value():.6f} MHz · "
-                            f"{self.tx_level.value():g} dB" +
-                            (" · RF amp ON" if k == "hackrf" and self.hackrf_amp.isChecked() else ""), parent=self)
-        yes = box.addButton(T("Yes"), W.QMessageBox.YesRole)
-        always = box.addButton(T("Yes, until I close the program"), W.QMessageBox.YesRole)
-        no = box.addButton(T("No"), W.QMessageBox.NoRole)
-        box.setDefaultButton(no)
-        box.exec_()
-        if box.clickedButton() is always:
-            self.rf_ok_session = True
-        return box.clickedButton() in (yes, always)
+    def rf_confirm(self, *_what):
+        """v0.41.0 (the user): no question before the RF: the PTT goes on the air at once."""
+        return True
 
     def tx_mode(self):
         m = self.mode or "USB"
