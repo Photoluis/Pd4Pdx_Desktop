@@ -23,7 +23,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.49.1**.
+Version **0.50.0**.
 
 ## Main window
 
@@ -222,6 +222,10 @@ the S3 (PDX-S3-0.2.0) and one for the C5 (PDX-C5-0.2.1).
 > [S3 beacon](https://photoluis.github.io/Esp32s3-cam-pdx-datv-beacon/) ·
 > [C5 beacon](https://photoluis.github.io/ESP32-C5_13-6CM_pdx-datv-beacon/).
 
+> **Check the board and the port first.** Make sure that the board connected is really the S3 or the C5 you want to
+> load, and that the COM port you choose in the installer is the one Pd4Pdx Desktop found for it (USB menu 🔌: port
+> and MAC of every board; Windows: Device Manager → Ports). With more ESP32 boards on the PC, unplug the others.
+
 **A board with the beacon firmware does not work with Pd4Pdx Desktop**: the beacon transmits on its own and does not
 answer the host. Load the host firmware of this repository with the web installer, or build it (ESP-IDF 6.1: `idf.py build` in the folder,
 then `idf.py -p COMx flash`; or esptool with the files of the build: S3 bootloader at 0x0, C5 bootloader at 0x2000,
@@ -236,6 +240,12 @@ found with the right firmware is remembered and not asked again.
 **Installer (recommended):** `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` from the Releases page: installs for your user
 only (no administrator rights) in `%LOCALAPPDATA%\Programs\Pd4Pdx Desktop`, adds the Start menu and Desktop
 shortcuts, offers the drivers at the end; an update keeps the settings. Uninstall from *Settings → Apps*.
+
+**First start:** a short registration asks your **callsign** (required, checked) and the **language** of the
+program: it starts in English and proposes the language of your callsign prefix (e.g. IQ7GC → Italiano), which you
+choose by hand. Nothing is sent anywhere. **Updates:** at start the program asks GitHub (in the background, no
+personal data) whether a newer release exists and tells you in your language (*Download*, *Later*, *Skip this
+version*; the check can be switched off there).
 
 **Portable package:** `Pd4Pdx_Desktop-vX.Y.Z-win64.zip` from the Releases page. It carries
 everything the program needs: Python 3.14 (embedded) with PySide6/numpy/pyserial/pyadi-iio, FFmpeg 9.1

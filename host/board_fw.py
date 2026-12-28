@@ -41,7 +41,12 @@ def probe(device, chip, link_factory=None):
     return "other_chip", got
 
 
-def advice(chip, status, detail=""):
+CHECK_FIRST = ("Before installing: make sure that the board connected is really the {name}, and that {port} is "
+               "its port (USB menu 🔌 of Pd4Pdx Desktop: port and MAC of every board; Windows: Device Manager → "
+               "Ports). Unplug the other ESP32 boards if in doubt.")
+
+
+def advice(chip, status, detail="", port=""):
     """Text for the user (English: translated by the caller)."""
     name = LABELS.get(chip, chip)
     if status == "ok":
@@ -53,4 +58,5 @@ def advice(chip, status, detail=""):
     return (f"{name}: this board does not have the Pd4Pdx Desktop firmware (it does not answer INFO). "
             f"Install it from the browser: {INSTALLER} (it is NOT the firmware of the PDX DATV beacon; "
             f"sources in {FOLDERS.get(chip, '')}/, RF modulator from {REPOS.get(chip, '')}). The beacon "
-            f"firmware does not work with Pd4Pdx Desktop.")
+            f"firmware does not work with Pd4Pdx Desktop.\n\n"
+            + CHECK_FIRST.format(name=name, port=port or "the port found"))

@@ -15,7 +15,7 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-Versie **0.49.1** · De volledige documentatie staat in de [Engelse README](README.md).
+Versie **0.50.0** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 

@@ -2,6 +2,13 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.50.0 — 28/12/2026
+
+- **First start**: registration window with the **callsign** (required and checked: placeholders such as N0CALL are refused) and the **language** of the program, starting in English: the language of the callsign prefix is proposed (IQ7GC → Italiano) and chosen by hand. An installation that already has a valid callsign is not asked again.
+- **Update notice**: at start the program asks GitHub (background, no personal data) for the latest release; if it is newer, a window in the language of the program says so, with *Download*, *Later*, *Skip this version* and the switch for the check.
+- S3 / C5: the firmware warning, the README and the web installer ask to check that the board connected is the right one and that the COM port is the one Pd4Pdx Desktop found (USB menu: port and MAC).
+- Includes everything of 0.49.0 / 0.49.1 (SSTV module inside the main window, TX list and TX AUTO, web installer of the S3 / C5 host firmware at https://photoluis.github.io/Pd4Pdx_Desktop/install/).
+
 ## v0.49.1 — 28/12/2026
 
 - **Web installer** for the ESP32-S3 and ESP32-C5 host firmware (`docs/install/`, GitHub Pages, ESP Web Tools 10.5.2, Chrome / Edge): PDX-S3-0.2.0 and PDX-C5-0.2.1, the same binaries tested on the air, with SHA-256. A clear warning: it is NOT the firmware of the PDX DATV beacons, it erases the flash, links to the beacon installers to go back.

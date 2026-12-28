@@ -55,7 +55,7 @@ ZOOM_CHOICES = (70, 80, 90, 100, 110,   # v0.47.5: 70-90 % for screens narrower 
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.49.1"
+EDITION_VERSION = "0.50.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -3015,7 +3015,7 @@ class MainWindow(W.QMainWindow):
                     self.store.setValue("board_fw_ok", json.dumps(sorted(done)))
                 self.log_line(T("Pd4Pdx Desktop firmware found") + f": {board_fw.LABELS[chip]} {p.device}")
                 return
-            text = board_fw.advice(chip, status, detail)
+            text = board_fw.advice(chip, status, detail, p.device)
             self.log_line(text)
             self.firmware_warning(chip, text)
         QtCore.QTimer.singleShot(200, poll)
@@ -4373,18 +4373,24 @@ def main():
     if icon.exists():
         app.setWindowIcon(QtGui.QIcon(str(icon)))
     apply_theme(app, str(store.value("theme", "pd4pdx")) or "pd4pdx")
+    titles = DarkTitles(app)
+    app.installEventFilter(titles)
+    import first_run                               # v0.50.0: callsign + language required at the first start
+    if not first_run.register_if_needed(store):
+        return 0
     window = MainWindow(adopt=not args.no_adopt)
     install_crash_guard.window = window
     app.installEventFilter(KeySound(window.sounds, app))       # TIC on every key, as on the Pd4Pdx
     if initial is not None:
         window.populate(initial)
 
-    titles = DarkTitles(app)
-    app.installEventFilter(titles)
     if str(store.value("start_maximized", "true")).lower() == "true":
         window.showMaximized()                       # full screen work area (10/12)
     else:
         window.show()
+    if not os.environ.get("PD4PDX_NO_UPDATE_CHECK"):  # v0.50.0: a newer release on GitHub? (asked in the background)
+        window._update_notice = first_run.UpdateNotice(window, store, EDITION_VERSION)
+        window._update_notice.start()
     return app.exec_()
 
 

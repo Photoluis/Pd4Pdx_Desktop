@@ -332,6 +332,13 @@ IT = {
     "TX AUTO: picture {i}/{n} · cycle {c}/{cn} on the air": "TX AUTO: immagine {i}/{n} · ciclo {c}/{cn} in onda",
     "TX AUTO: next picture {i}/{n} · cycle {c}/{cn} in {t}": "TX AUTO: prossima immagine {i}/{n} · ciclo {c}/{cn} tra {t}",
     "picture not readable": "immagine non leggibile",
+    "Download": "Scarica",
+    "New version of Pd4Pdx Desktop": "Nuova versione di Pd4Pdx Desktop",
+    "Pd4Pdx Desktop {new} is available (you have {cur}).": "È disponibile Pd4Pdx Desktop {new} (hai la {cur}).",
+    "It improves the performance, adds new tools and answers the improvement requests of the verified users who contribute to Pd4Pdx.":
+        "Migliora le prestazioni, aggiunge nuovi strumenti e soddisfa le richieste di miglioramento degli utenti verificati che contribuiscono a Pd4Pdx.",
+    "Later": "Più tardi", "Skip this version": "Salta questa versione",
+    "Check for updates at every start": "Controlla gli aggiornamenti a ogni avvio",
     "Checking the firmware of the board…": "Controllo del firmware della scheda…",
     "Pd4Pdx Desktop firmware found": "Firmware di Pd4Pdx Desktop presente",
     "Board firmware": "Firmware della scheda", "Firmware of this program": "Firmware di questo programma",
