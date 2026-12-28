@@ -437,7 +437,7 @@ class LiveOut(QtCore.QObject):
 
     def start(self, device=None, volume=1.0):
         self.stop()
-        device = device or M.QAudioDeviceInfo.defaultOutputDevice()
+        device = device or M.output_for("radio")             # v0.51.0: the radio sound card
         fmt = M.QAudioFormat()
         fmt.setSampleRate(sstv.FS)
         fmt.setChannelCount(1)

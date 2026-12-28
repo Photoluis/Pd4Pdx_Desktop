@@ -117,6 +117,36 @@ class VoiceTxTests(unittest.TestCase):
         rms = lambda a: float(np.sqrt(np.mean(a[len(a) // 2:] ** 2)))
         self.assertGreater(rms(a_on), 5 * rms(a_off))                # up to +20 dB, 0.5 s release
 
+    def test_equaliser_profiles(self):
+        """v0.51.0: DX profile lowers 400 Hz and raises 2.5 kHz against Flat."""
+        def level(eq, hz):
+            a = V.MicChain(48000, compressor=False, eq=eq).run(tone(hz, 1, fs=48000, amp=0.1))
+            return 20 * np.log10(float(np.sqrt(np.mean(a[len(a) // 2:] ** 2))))
+        self.assertLess(level("dx", 400) - level("flat", 400), -4)
+        self.assertGreater(level("dx", 2500) - level("flat", 2500), 4)
+        self.assertAlmostEqual(level("flat", 1000), level("dx", 1000), delta=4)
+
+    def test_noise_gate(self):
+        """v0.51.0: room noise under the gate is lowered ~30 dB, a voice passes, word ends are not chopped."""
+        rng = np.random.default_rng(1)
+        noise = rng.normal(0, 0.0005, 48000)                         # ~ -66 dBFS
+        rms = lambda a: float(np.sqrt(np.mean(a[len(a) // 2:] ** 2)))
+        off = V.MicChain(48000, compressor=False, gate_db=0).run(noise)
+        on = V.MicChain(48000, compressor=False, gate_db=-50).run(noise)
+        self.assertLess(20 * np.log10(rms(on) / rms(off)), -20)
+        m = V.MicChain(48000, compressor=False, gate_db=-50)
+        voice = m.run(tone(1000, 0.5, fs=48000, amp=0.05))
+        self.assertGreater(rms(voice), 0.02)
+        tail = m.run(noise[:4800])                                    # 100 ms after the word: still open (hang)
+        self.assertGreater(m.gate_gain, 0.5)
+
+    def test_compressor_depth(self):
+        quiet = tone(800, 2, fs=48000, amp=0.003)
+        rms = lambda a: float(np.sqrt(np.mean(a[len(a) // 2:] ** 2)))
+        light = rms(V.MicChain(48000, comp_db=6).run(quiet))
+        deep = rms(V.MicChain(48000, comp_db=26).run(quiet))
+        self.assertGreater(20 * np.log10(deep / light), 12)
+
     def test_round_trip_with_our_receiver(self):
         """USB IQ -> our SSB demodulator (as the MONITOR SDR): the tone comes back."""
         x = iq_of("USB", tone(1200, 2))

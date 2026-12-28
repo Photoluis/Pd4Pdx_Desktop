@@ -2,6 +2,7 @@
 4800 / 2400) and terrestrial APRS / packet (tropo) on a free frequency. Heard stations with distance and azimuth
 from the own locator, CSV log. No Qt. Receive only."""
 import csv
+import json
 import datetime
 import os
 import time
@@ -143,6 +144,35 @@ class Stations:
 
     def recent(self, n=200):
         return sorted(self.by.values(), key=lambda s: -s["last"])[:n]
+
+    KEEP_S = 48 * 3600                                    # v0.51.0: stations kept between sessions (48 h)
+
+    def save(self, path=None):
+        path = path or os.path.join(DIR, "stations.json")
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            keep = {k: {a: b for a, b in v.items() if isinstance(b, (str, int, float, list, type(None)))}
+                    for k, v in self.by.items()}
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(keep, f)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
+    def load(self, path=None, now=None):
+        path = path or os.path.join(DIR, "stations.json")
+        now = time.time() if now is None else now
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return
+        for k, v in data.items():
+            if isinstance(v, dict) and now - float(v.get("last", 0)) <= self.KEEP_S:
+                if self.my_ll is not None and v.get("lat") is not None:
+                    v["km"], v["az"] = ax25.distance(self.my_ll[0], self.my_ll[1], v["lat"], v["lon"])
+                self.by[k] = v
 
 
 def fields(text):

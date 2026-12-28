@@ -16,7 +16,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, an ADALM-Pluto or
   a **HackRF One**, HSmodem (DJ0ABR) pictures on QO-100 NB, **QO-100 NB SDR receiver** (SSB / CW).
 - **Satellites**: passes and Doppler of 49 amateur satellites, their transmitters (SatNOGS DB), antenna
-  **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** that follows the signal, **SSTV AUTO** program.
+  **rotator** (Prosistel D, Combi-Track, Yaesu GS-232, SPID, any Hamlib rotctld), **MONITOR SDR** that follows the signal, **SSTV AUTO** program.
 - **Operating mode** (MODE row): DATV QO-100, DATV TROPO (correspondent from the locator, rotator GOTO, QSO log
   sent to Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, voice: one mode at a time owns the receiver, the
   displays, the spectrum and the PTT.
@@ -118,6 +118,20 @@ shadow, solar panels, power channels, status flags and trends; **AX.25 satellite
 telemetry and a high-resolution **map** (Esri satellite imagery with names, street map or offline world map:
 wheel to zoom, drag to move, right click for *My station*, *All stations*, *World*); **BPSK beacons** (QO-100 400 bps,
 AO-73 / JO-97 1200). A recording (SatNOGS ogg, WAV) can be decoded too. Frames are saved as CSV.
+MISSION CONTROL has an **S-meter** of the receiver. APRS: **big map** window, stations kept for 48 h, sounds for a
+new station and for a message to your call, and a **digipeater** (fill-in WIDE1-1 or WIDEn-N, off by default, FM
+AFSK 1200 with the Pluto or the HackRF on the frequency listened to; an IQ file for the tests).
+
+### Station: PTT relay, sound cards, QRZ.com, zoom
+
+- **PTT relay / sequencer** (Settings): a USB-serial adapter keys an external relay box (PA, coax relay) with RTS,
+  DTR or both, normal or inverted; pre-delay relay → RF and tail RF → relay, TEST button. Opening the port never
+  keys the relay. Every transmitter keys it (DATV, SSTV / SSDV, CW, VOICE, APRS digipeater); IQ files do not.
+- **Sound cards**: one for the program sounds, one for the radio audio (Settings > Sounds).
+- **QRZ.com**: your QRZ.com account (Settings > QRZ.com, password encrypted on this PC) for the callsign lookup; the
+  TROPO page fills the locator of the correspondent.
+- **Zoom of each window**: Ctrl + / Ctrl - / Ctrl 0 on the active window, remembered per window.
+- **Voice DSP** (VOICE TX): equaliser profiles (DX, ragchew, contest, FM repeater), noise gate and compressor depth.
 
 ### QO-100 NB SDR receiver (SSB - CW)
 A click on the NB spectrum (or *Tools → QO-100 NB SDR receiver*) listens there in USB, LSB, CW or FM through the

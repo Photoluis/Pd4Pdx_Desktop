@@ -15,7 +15,7 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-Verze **0.50.0** · Úplná dokumentace je v [anglickém README](README.md).
+Verze **0.51.0** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 

@@ -109,7 +109,15 @@ class TropoPanel(W.QWidget):
         rows = ((T("Call"), self.call), (T("His locator"), self.his_loc), (T("My locator"), self.my_loc))
         for i, (t, w) in enumerate(rows):
             g.addWidget(W.QLabel(t), i, 0)
-            g.addWidget(w, i, 1, 1, 2)
+            g.addWidget(w, i, 1, 1, 2 if i else 1)
+        self.qrz_btn = W.QPushButton("QRZ.com")                 # v0.51.0: name, country, locator of the call
+        self.qrz_btn.setToolTip(T("Looks up the call on QRZ.com (your account in Settings > QRZ.com) and fills "
+                                  "his locator"))
+        self.qrz_btn.clicked.connect(self.qrz_lookup)
+        g.addWidget(self.qrz_btn, 0, 2)
+        self.qrz_lab = W.QLabel("")
+        self.qrz_lab.setWordWrap(True)
+        g.addWidget(self.qrz_lab, 8, 0, 1, 3)
         g.addWidget(self.path_lab, 3, 0, 1, 3)
         g.addWidget(self.back_lab, 4, 0, 1, 3)
         hb = W.QHBoxLayout()
@@ -120,6 +128,42 @@ class TropoPanel(W.QWidget):
         g.addWidget(self.rot_lab, 6, 0, 1, 3)
         g.setRowStretch(7, 1)
         return box
+
+    qrz_done = QtCore.pyqtSignal(object)
+
+    def qrz_lookup(self):
+        import threading
+        import qrz_lookup
+        call = self.call.text().strip().upper()
+        if not call:
+            return
+        self.qrz_lab.setText("QRZ.com: " + T("looking up") + f" {call}…")
+        self.qrz_btn.setEnabled(False)
+        if not hasattr(self, "_qrz_hooked"):
+            self._qrz_hooked = True
+            self.qrz_done.connect(self.qrz_show)
+
+        def work():
+            try:
+                user, pw = qrz_lookup.load_account()
+                if getattr(self, "_qrz", None) is None or self._qrz.user != user:
+                    self._qrz = qrz_lookup.Client(user, pw)
+                self.qrz_done.emit(self._qrz.lookup(call))
+            except Exception as e:
+                self.qrz_done.emit(str(e))
+        threading.Thread(target=work, daemon=True, name="qrz").start()
+
+    def qrz_show(self, info):
+        self.qrz_btn.setEnabled(True)
+        if isinstance(info, str):
+            self.qrz_lab.setText(info)
+            return
+        grid = info.get("grid", "")
+        self.qrz_lab.setText(" · ".join(x for x in (info.get("call"), info.get("name"), info.get("qth"),
+                                                      info.get("country"), grid) if x))
+        if grid and tropo.loc_ok(grid.upper()):
+            self.his_loc.setText(grid.upper())
+            self.save("tropo_loc", grid.upper())
 
     def my_loc_done(self):
         s = self.my_loc.text().strip().upper()

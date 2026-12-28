@@ -77,10 +77,43 @@ class Interp:
         return out.reshape(-1)
 
 
-class MicChain:
-    """Microphone samples at `fs_in` -> processed audio at AF (band-pass, gain, compressor, soft clip) + meter."""
+# v0.51.0: voice processing. Equaliser profiles = (Hz, dB) points inside the 250..2800 Hz voice band.
+EQ_PROFILES = {
+    "flat": [],
+    "dx": [(250, -10), (400, -6), (800, -2), (1500, 0), (2200, 5), (2700, 6)],          # punch for weak signals
+    "ragchew": [(250, 2), (500, 2), (1000, 0), (2000, -1), (2700, -3)],                 # warm, easy listening
+    "ssb_contest": [(250, -14), (500, -8), (900, -3), (1600, 1), (2300, 6), (2700, 7)],
+    "fm": [(250, -4), (600, 0), (2000, 2), (2700, 3)],
+}
+EQ_NAMES = {"flat": "Flat", "dx": "DX (presence)", "ragchew": "Ragchew (warm)", "ssb_contest": "Contest SSB",
+            "fm": "FM repeater"}
+GATE_LEVELS = (0, -60, -55, -50, -45, -40, -35)           # dBFS of the band-passed microphone, 0 = off
+COMP_DEPTHS = (6, 10, 15, 20, 26)                         # maximum gain of the compressor, dB
 
-    def __init__(self, fs_in, gain_db=0.0, compressor=True):
+
+def eq_taps(points, fs=None, taps=129):
+    """Linear-phase FIR from the (Hz, dB) points (straight lines in log frequency, ends held)."""
+    fs = fs or AF
+    if not points:
+        h = np.zeros(taps)
+        h[taps // 2] = 1.0
+        return h
+    n = 4096
+    f = np.linspace(0, fs / 2, n // 2 + 1)
+    fp = np.array([p[0] for p in points], float)
+    gp = np.array([p[1] for p in points], float)
+    g_db = np.interp(np.log10(np.maximum(f, 1.0)), np.log10(fp), gp)
+    resp = 10 ** (g_db / 20)
+    h = np.fft.irfft(resp, n)
+    h = np.roll(h, taps // 2)[:taps] * np.kaiser(taps, 6.0)
+    return h
+
+
+class MicChain:
+    """Microphone samples at `fs_in` -> processed audio at AF (band-pass, equaliser, noise gate, gain, compressor,
+    soft clip) + meter."""
+
+    def __init__(self, fs_in, gain_db=0.0, compressor=True, eq="flat", gate_db=0, comp_db=20):
         self.fs_in = float(fs_in)
         self.aa = Fir(lowpass(3400.0, self.fs_in, 127)) if self.fs_in > AF * 1.01 else None
         self.step = self.fs_in / AF
@@ -92,6 +125,22 @@ class MicChain:
         self.compressor = compressor
         self.comp_gain = 1.0
         self.peak_db, self.rms_db = -120.0, -120.0
+        self.set_eq(eq)
+        self.gate_db = float(gate_db)
+        self.gate_gain = 1.0
+        self.gate_open = True
+        self.hang = 0.0
+        self.comp_max = 10 ** (float(comp_db) / 20)
+
+    def set_eq(self, name):
+        self.eq_name = name if name in EQ_PROFILES else "flat"
+        self.eq = Fir(eq_taps(EQ_PROFILES[self.eq_name])) if EQ_PROFILES[self.eq_name] else None
+
+    def set_gate_db(self, db):
+        self.gate_db = float(db)
+
+    def set_comp_db(self, db):
+        self.comp_max = 10 ** (float(db) / 20)
 
     def set_gain_db(self, db):
         self.gain = 10 ** (float(db) / 20)
@@ -115,16 +164,38 @@ class MicChain:
         x = np.asarray(x, np.float64)
         if self.aa is not None:
             x = self.aa.run(x)
-        a = self.bp.run(self.resample(x)) * self.gain
+        a = self.bp.run(self.resample(x))
         if len(a) == 0:
             return a
+        if self.gate_db < 0:                                 # noise gate on the microphone level (before the gain)
+            blk = AF // 100
+            out = np.empty_like(a)
+            for i in range(0, len(a), blk):
+                seg = a[i:i + blk]
+                lev = 20 * np.log10(float(np.sqrt(np.mean(seg ** 2))) + 1e-12)
+                dt = len(seg) / AF
+                if lev >= self.gate_db:
+                    self.gate_open, self.hang = True, 0.25    # 250 ms hang: no chopped word ends
+                elif lev < self.gate_db - 4:
+                    self.hang -= dt
+                    if self.hang <= 0:
+                        self.gate_open = False
+                want = 1.0 if self.gate_open else 0.03       # -30 dB when closed
+                k = dt / (0.005 if want > self.gate_gain else 0.12)
+                g0 = self.gate_gain
+                self.gate_gain += (want - self.gate_gain) * min(1.0, k)
+                out[i:i + blk] = seg * np.linspace(g0, self.gate_gain, len(seg))
+            a = out
+        if self.eq is not None:
+            a = self.eq.run(a)
+        a = a * self.gain
         if self.compressor:                                  # ~10 ms blocks: fast attack, 0.5 s release, +20 dB max
             out = np.empty_like(a)
             blk = AF // 100
             for i in range(0, len(a), blk):
                 seg = a[i:i + blk]
                 r = float(np.sqrt(np.mean(seg ** 2))) + 1e-9
-                want = min(10.0, 0.3 / r)
+                want = min(self.comp_max, 0.3 / r)
                 if want < self.comp_gain:
                     self.comp_gain = want
                 else:

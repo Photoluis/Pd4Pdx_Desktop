@@ -55,7 +55,7 @@ ZOOM_CHOICES = (70, 80, 90, 100, 110,   # v0.47.5: 70-90 % for screens narrower 
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.50.0"
+EDITION_VERSION = "0.51.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -633,6 +633,14 @@ class MainWindow(W.QMainWindow):
         self.display_timer = QtCore.QTimer(self)
         self.display_timer.timeout.connect(self.update_displays)
         self.display_timer.start(200)
+        if self.store:                                        # v0.51.0: sound cards of sounds and radio
+            import qt_audio
+            for role in ("sounds", "radio"):
+                qt_audio.set_output(role, self.store.value("audio_out_" + role, ""))
+        self.relay_timer = QtCore.QTimer(self)               # v0.51.0: PTT relay tail (50 ms resolution)
+        self.relay_timer.timeout.connect(self.relay_tick)
+        self.relay_timer.start(50)
+        QtCore.QTimer.singleShot(300, self.relay_apply)
         self.set_qrz(self.qrz)
         for b in self.board_keys.buttons():
             b.setChecked(b.board == self.board)
@@ -2226,7 +2234,8 @@ class MainWindow(W.QMainWindow):
 
         for key, title in (("general", T("General")), ("tx", T("Transmission (TX)")), ("rx", T("Reception (RX)")),
                            ("rtl", "RTL-SDR"), ("pluto", "ADALM-Pluto"), ("hackrf", "HackRF One"), ("sdrplay", "SDRplay RSP"),
-                           ("lmx", "LMX2595 (USBDAALBFER)"), ("sounds", T("Sounds")), ("windows", T("Windows"))):
+                           ("lmx", "LMX2595 (USBDAALBFER)"), ("ptt", T("PTT relay / sequencer")), ("qrz", "QRZ.com"),
+                           ("sounds", T("Sounds")), ("windows", T("Windows"))):
             page(key, title)
         nav.currentRowChanged.connect(stack.setCurrentIndex)
         section(P["general"], T("Station"))
@@ -2455,6 +2464,27 @@ class MainWindow(W.QMainWindow):
         snd_row.addWidget(snd_vol)
         snd_row.addStretch()
         P["sounds"].addRow(T("Sounds"), snd_row)
+        section(P["sounds"], T("Sound cards"))                         # v0.51.0: separate cards
+        import qt_audio
+        outs = [d.deviceName() for d in qt_audio.QAudioDeviceInfo.availableDevices(qt_audio.QAudio.AudioOutput)]
+        for role, label, tip in (("sounds", T("Program sounds"), T("TIC, DING, tones of the events")),
+                                 ("radio", T("Radio audio"), T("DATV RX audio, SDR monitor, SSTV / CW listening"))):
+            cb = W.QComboBox()
+            cb.addItem(T("System default"), "")
+            for o in outs:
+                cb.addItem(o, o)
+            cur = str(store.value("audio_out_" + role, "") or "")
+            if cur and cb.findData(cur) < 0:
+                cb.addItem(cur + " (" + T("not present") + ")", cur)
+            cb.setCurrentIndex(max(0, cb.findData(cur)))
+            cb.setToolTip(tip)
+            cb.currentIndexChanged.connect(lambda _i, r=role, b=cb: (store.setValue("audio_out_" + r, b.currentData()),
+                                                                     qt_audio.set_output(r, b.currentData()),
+                                                                     r == "sounds" and self.sounds.play("slot")))
+            P["sounds"].addRow(label, cb)
+        rnote = W.QLabel(T("The radio audio card is used from the next start of a receiver."))
+        rnote.setWordWrap(True)
+        P["sounds"].addRow(rnote)
         section(P["sounds"], T("Sound of every event"))
         snd_grid = W.QGridLayout()
         for i, (event, (label, _default)) in enumerate(SOUND_EVENTS.items()):
@@ -2513,6 +2543,8 @@ class MainWindow(W.QMainWindow):
         cw_open = W.QPushButton(T("CW TX (LMX2595 · Pluto · HackRF)") + "…")
         cw_open.clicked.connect(self.open_cw)
         P["lmx"].addRow("", cw_open)
+        self.ptt_relay_page(P["ptt"], section, store)                       # v0.51.0
+        self.qrz_page(P["qrz"], section)
         buttons = W.QDialogButtonBox()
         restart = buttons.addButton(T("Restart now"), W.QDialogButtonBox.AcceptRole)
         buttons.addButton(T("Close"), W.QDialogButtonBox.RejectRole)
@@ -2647,6 +2679,7 @@ class MainWindow(W.QMainWindow):
             self.tx_display.set_state(cw.freq.value(), " · ".join(("CW", cw.tx_kind.currentText().split(" ")[0])),
                                       "ON AIR", busy, True, decimals=5)
         elif self.op_mode in op_modes.PICTURE_MODES and getattr(self, "sstv_win", None) is not None and not mtx:
+            self.picture_sync()
             stx = self.sstv_win.tx
             self.tx_display.set_state(stx.up.value(), " · ".join((stx.side.currentText(),
                                       stx.output.currentText().split(" ")[0], self.op_mode.upper() + " TX")),
@@ -3260,6 +3293,9 @@ class MainWindow(W.QMainWindow):
         v = getattr(self, "voice", None)
         if v is not None and v.on_air():                  # v0.35.0
             return "VOICE"
+        tl = getattr(self, "tlm", None)
+        if tl is not None and getattr(tl, "digi_tx", None) is not None and tl.digi_tx.busy():
+            return "APRS DIGI"                            # v0.51.0
         return ""
 
     def choose_band(self, view):
@@ -3774,6 +3810,12 @@ class MainWindow(W.QMainWindow):
                 pass
             m["rx"] = self.rx_panel.freq.value()
             m["sr"] = int(self.rx_panel.sr.currentData() or 0)
+        sw = getattr(self, "sstv_win", None)
+        if op in op_modes.PICTURE_MODES and sw is not None:  # v0.50.1: SSTV / SSDV = the module's own RX and TX
+            m["pic"] = {"dial": round(sw.rx.dial.value(), 6), "mode": sw.rx.dmode.currentData(),
+                        "lo": sw.rx.lo.value(), "kind": sw.rx.receiver.currentData(),
+                        "up": round(sw.tx.up.value(), 6), "side": sw.tx.side.currentText()}
+            return m
         w = getattr(self, "sat_win", None)
         if w is not None and w.mon is not None and w.mon_row is not None and \
                 (op not in op_modes.DATV_MODES or w.mon_row[0] == "DOWNLINK" or self.spectrum_view == "qo100nb"):
@@ -3796,15 +3838,203 @@ class MainWindow(W.QMainWindow):
                 self.set_value("baud", int(m["baud"]))
         if m.get("rx") and m.get("sr") and datv and view != "qo100nb":
             self.rx_panel.tune(float(m["rx"]), int(m["sr"]))
-        if m.get("sdr"):
+        if getattr(self, "op_mode", None) in op_modes.PICTURE_MODES and (m.get("pic") or m.get("sdr")):
+            self.mem_recall_picture(m)                    # v0.50.1: one receiver, the SSTV module's
+        elif m.get("sdr"):
             f = float(m["sdr"])
             lnb = float(self.store.value("lnb_lo", 9750.0)) if self.store else 9750.0
             lo = lnb if f > 10000 else float(m.get("lo", 0.0) or 0.0)
             self.ensure_sats().listen(f, m.get("mode", "USB"), "QO-100 NB" if f > 10000 else "MEM", lo)
         self.sounds.play("slot")
+        self.update_displays()                            # v0.50.1: the displays change at once
         self.log_line(T("Memory recalled") + f": {m.get('name', '')} {m.get('view', '')} " +
                       (f"SDR {float(m['sdr']):.4f} {m.get('mode', '')}" if m.get("sdr") else
                        f"RX {float(m.get('rx', 0)):.4f}"))
+
+    # --- v0.51.0: external PTT relay / sequencer on RTS / DTR ---------------------------------------------------
+    def relay_settings(self):
+        st = self.store
+        g = (lambda k, d: st.value(k, d)) if st else (lambda k, d: d)
+        return dict(enabled=str(g("ptt_relay_on", "false")).lower() == "true", port=str(g("ptt_relay_port", "") or ""),
+                    line=str(g("ptt_relay_line", "RTS")), invert=str(g("ptt_relay_invert", "false")).lower() == "true",
+                    pre_ms=int(g("ptt_relay_pre_ms", 60)), tail_ms=int(g("ptt_relay_tail_ms", 150)))
+
+    def relay_apply(self):
+        import ptt_relay
+        if self.store is None:                          # tests without settings never open a port
+            return
+        r = ptt_relay.configure(**self.relay_settings())
+        if r is not None and r.error:
+            self.log_line(T("PTT relay") + f" {r.port}: {r.error}")
+        elif r is not None:
+            self.log_line(T("PTT relay") + f": {r.port} {r.line}" + (" " + T("inverted") if r.invert else ""))
+
+    def relay_before_tx(self, what=""):
+        import ptt_relay
+        if not ptt_relay.before_tx():
+            r = ptt_relay.current()
+            self.log_line(T("PTT relay not keyed") + f" ({what}): {r.error if r else ''}")
+
+    def relay_tick(self):
+        import ptt_relay
+        ptt_relay.tx_state(bool(self.tx_on_air()))
+
+    def qrz_page(self, lay, section):
+        """v0.51.0: the user's QRZ.com account for the callsign lookup (kept only on this PC)."""
+        import qrz_lookup
+        section(lay, T("QRZ.com account (XML data)"))
+        user0, pw0 = qrz_lookup.load_account()
+        user = W.QLineEdit(user0)
+        user.setPlaceholderText(T("your QRZ.com username"))
+        pw = W.QLineEdit(pw0)
+        pw.setEchoMode(W.QLineEdit.Password)
+        pw.setPlaceholderText(T("your QRZ.com password"))
+        lay.addRow(T("Username"), user)
+        lay.addRow(T("Password"), pw)
+        save = W.QPushButton(T("Save"))
+        test_call = W.QLineEdit(str(self.store.value("qrz", "") or "") if self.store else "")
+        test = W.QPushButton(T("TEST lookup"))
+        row = W.QHBoxLayout()
+        row.addWidget(save)
+        row.addWidget(test_call)
+        row.addWidget(test)
+        lay.addRow("", row)
+        state = W.QLabel("")
+        state.setWordWrap(True)
+        lay.addRow("", state)
+        note = W.QLabel(T("Full data (locator, address) needs a QRZ.com XML subscription; without it QRZ.com gives "
+                          "only name and country. The password is kept on this PC only (encrypted with your "
+                          "Windows account) and is sent only to xmldata.qrz.com."))
+        note.setWordWrap(True)
+        lay.addRow(note)
+
+        def do_save():
+            qrz_lookup.save_account(user.text(), pw.text())
+            state.setText(T("Saved"))
+
+        def do_test():
+            do_save()
+            try:
+                info = qrz_lookup.Client(user.text().strip(), pw.text()).lookup(test_call.text())
+                state.setText(" · ".join(str(v) for v in info.values()))
+            except Exception as e:
+                state.setText(str(e))
+        save.clicked.connect(do_save)
+        test.clicked.connect(do_test)
+
+    def ptt_relay_page(self, lay, section, store):
+        import ptt_relay
+        from serial.tools import list_ports
+        cfg = self.relay_settings()
+        section(lay, T("PTT relay on a serial port (RTS / DTR)"))
+        on = W.QCheckBox(T("Key an external relay box (PA, coax relay) at every TX"))
+        on.setChecked(cfg["enabled"])
+        lay.addRow("", on)
+        port = W.QComboBox()
+        port.setEditable(True)
+        ports = [(p.device, f"{p.device} · {p.description}") for p in sorted(list_ports.comports(), key=lambda p: p.device)]
+        for dev, label in ports:
+            port.addItem(label, dev)
+        if cfg["port"] and port.findData(cfg["port"]) < 0:
+            port.addItem(cfg["port"], cfg["port"])
+        port.setCurrentIndex(max(0, port.findData(cfg["port"])))
+        lay.addRow(T("Serial port"), port)
+        line = W.QComboBox()
+        line.addItems(ptt_relay.LINES)
+        line.setCurrentText(cfg["line"])
+        lay.addRow(T("Line"), line)
+        inv = W.QCheckBox(T("Inverted (line low = TX)"))
+        inv.setChecked(cfg["invert"])
+        lay.addRow("", inv)
+        section(lay, T("Sequencer"))
+        pre = W.QSpinBox()
+        pre.setRange(0, 2000)
+        pre.setSuffix(" ms")
+        pre.setValue(cfg["pre_ms"])
+        lay.addRow(T("Relay → RF (pre-delay)"), pre)
+        tail = W.QSpinBox()
+        tail.setRange(0, 5000)
+        tail.setSuffix(" ms")
+        tail.setValue(cfg["tail_ms"])
+        lay.addRow(T("RF off → relay off (tail)"), tail)
+        state = W.QLabel("")
+        state.setWordWrap(True)
+        test = W.QPushButton(T("TEST: relay ON 1 s (no RF)"))
+        lay.addRow("", test)
+        lay.addRow("", state)
+        note = W.QLabel(T("The port is opened with the line at rest: opening it never keys the relay. Every "
+                          "transmitter (DATV, SSTV / SSDV, CW, VOICE) keys the relay, waits the pre-delay, then starts "
+                          "the RF; after the RF the relay drops after the tail. IQ file outputs do not key it."))
+        note.setWordWrap(True)
+        lay.addRow(note)
+
+        def save():
+            dev = port.currentData() if port.currentIndex() >= 0 and port.currentText() == port.itemText(
+                port.currentIndex()) else port.currentText().split(" · ")[0].strip()
+            for k, v in (("ptt_relay_on", on.isChecked()), ("ptt_relay_port", dev or ""),
+                         ("ptt_relay_line", line.currentText()), ("ptt_relay_invert", inv.isChecked()),
+                         ("ptt_relay_pre_ms", pre.value()), ("ptt_relay_tail_ms", tail.value())):
+                store.setValue(k, v)
+            if not self.tx_on_air():
+                self.relay_apply()
+            r = ptt_relay.current()
+            state.setText("" if r is None else (T("error") + ": " + r.error if r.error else T("port open, relay at rest")))
+        for wdg, sig in ((on, "toggled"), (port, "currentIndexChanged"), (line, "currentIndexChanged"),
+                         (inv, "toggled"), (pre, "valueChanged"), (tail, "valueChanged")):
+            getattr(wdg, sig).connect(lambda *_: save())
+
+        def do_test():
+            if self.tx_on_air():
+                state.setText(T("Not during a TX"))
+                return
+            save()
+            r = ptt_relay.current()
+            if r is None or not r.key(sleep=lambda s: None):
+                state.setText(T("error") + ": " + (r.error if r else T("relay off or no port")))
+                return
+            state.setText(T("Relay ON (test)…"))
+            QtCore.QTimer.singleShot(1000, lambda: (r.unkey_now(), state.setText(T("Relay OFF · test done"))))
+        test.clicked.connect(do_test)
+
+    def mem_recall_picture(self, m):
+        """SSTV / SSDV mode: the memory tunes the SSTV RX (never a second receiver: the MONITOR SDR is stopped) and
+        the SSTV TX; with TX⇄RX SYNC the TX goes on the RX frequency (QO-100 NB: its uplink)."""
+        pic = m.get("pic") or {}
+        sw = self.ensure_sstv()
+        if "dial" in pic:
+            dial, mode, lo = float(pic["dial"]), pic.get("mode") or "USB", float(pic.get("lo", 0.0) or 0.0)
+        else:                                            # a memory of the MONITOR SDR (before v0.50.1)
+            dial, mode = float(m["sdr"]), m.get("mode", "USB")
+            lnb = float(self.store.value("lnb_lo", 9750.0)) if self.store else 9750.0
+            lo = lnb if dial > 10000 else float(m.get("lo", 0.0) or 0.0)
+        if self.monitor_sdr() is not None:
+            self.sat_win.close_monitor()
+        if not self.tx_on_air():
+            if pic.get("up"):
+                sw.tx.up.setValue(float(pic["up"]))
+            i = sw.tx.side.findText(pic.get("side") or mode)
+            if i >= 0:
+                sw.tx.side.setCurrentIndex(i)
+        self.picture_listen(dial, mode, lo, pic.get("kind") or None)
+        self.picture_sync()
+
+    def picture_sync(self):
+        """v0.50.1 (SSTV / SSDV, every display refresh): with TX⇄RX SYNC on, the SSTV TX follows the SSTV RX
+        (frequency and sideband; QO-100 NB: DL - 8089.5). Never while on the air."""
+        sw = getattr(self, "sstv_win", None)
+        link = getattr(getattr(self, "rx_band", None), "link", None)
+        if sw is None or link is None or not link.isChecked() or self.tx_on_air():
+            return
+        f = sw.rx.dial.value()
+        tx = round(f - 8089.5, 6) if f > 10000 else round(f, 6)
+        up = sw.tx.up
+        if abs(up.value() - tx) > 1e-6 and up.minimum() <= tx <= up.maximum():
+            up.setValue(tx)
+        mode = sw.rx.dmode.currentData()
+        if mode in ("USB", "LSB") and sw.tx.side.currentText() != mode:
+            i = sw.tx.side.findText(mode)
+            if i >= 0:
+                sw.tx.side.setCurrentIndex(i)
 
     def apply_board(self):
         """TX frequency range and modulations of the chosen board."""
@@ -3959,6 +4189,7 @@ class MainWindow(W.QMainWindow):
             command += ["--spectrum-udp", f"127.0.0.1:{self.spectrum_port}"]
             self.preview.show_spectrum(self.spectrum_port)
             self.update_tx_level_text()
+            self.relay_before_tx("DATV")                               # v0.51.0: relay ON + pre-delay
             self.controller.start(command)
             self.show_error("")
             self.save_preferences()
@@ -4193,6 +4424,11 @@ class MainWindow(W.QMainWindow):
         self.resizeDocks([self.preview_dock], [width], QtCore.Qt.Horizontal)
 
     def closeEvent(self, event):
+        try:
+            import ptt_relay
+            ptt_relay.shutdown()                            # v0.51.0: relay at rest, port closed
+        except Exception:
+            pass
         if self.store not in (None, False) and self.preview_dock.isVisible() and not self.preview_dock.isFloating():
             self.store.setValue("monitor_w", self.preview_dock.width())
         if getattr(self, "layouts", None) is not None:   # v0.45.0: the layout of this session for the next start
@@ -4375,6 +4611,9 @@ def main():
     apply_theme(app, str(store.value("theme", "pd4pdx")) or "pd4pdx")
     titles = DarkTitles(app)
     app.installEventFilter(titles)
+    import window_zoom                             # v0.51.0: Ctrl + / - / 0 = text size of each window
+    zoomer = window_zoom.WindowZoom(store, app)
+    app.installEventFilter(zoomer)
     import first_run                               # v0.50.0: callsign + language required at the first start
     if not first_run.register_if_needed(store):
         return 0

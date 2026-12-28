@@ -12,6 +12,7 @@ signal following and the SSTV AUTO TRACKING PROGRAM (as the Pd4Pdx EXP v0120-v01
   pictures saved in the gallery; without SSTV for N minutes after the AOS -> the next satellite in the list.
 
 Receive only: nothing in this window transmits."""
+import os
 import datetime
 import math
 import threading
@@ -84,6 +85,28 @@ def big(label, px=18, bold=True):
     f.setBold(bold)
     label.setFont(f)
     return label
+
+
+class BackgroundPage(W.QWidget):
+    """v0.51.0: a page with a picture behind (scaled to cover, cropped, darkened on the left side)."""
+
+    def __init__(self, path, parent=None):
+        super().__init__(parent)
+        self.pic = QtGui.QPixmap(path) if os.path.exists(path) else QtGui.QPixmap()
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        r = self.rect()
+        if self.pic.isNull():
+            return
+        scaled = self.pic.scaled(r.size(), QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
+        x, y = (scaled.width() - r.width()) // 2, (scaled.height() - r.height()) // 2
+        p.drawPixmap(0, 0, scaled, x, y, r.width(), r.height())
+        grad = QtGui.QLinearGradient(0, 0, r.width(), 0)
+        grad.setColorAt(0.0, QtGui.QColor(0, 0, 0, 150))
+        grad.setColorAt(0.55, QtGui.QColor(0, 0, 0, 60))
+        grad.setColorAt(1.0, QtGui.QColor(0, 0, 0, 20))
+        p.fillRect(r, grad)
 
 
 class SatWindow(W.QWidget):
@@ -971,13 +994,24 @@ class SatWindow(W.QWidget):
 
     # --- ROTATOR tab --------------------------------------------------------------------------------------------
     def build_rotor(self):
-        page = W.QWidget()
-        g = W.QGridLayout(page)
+        page = BackgroundPage(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rotator_bg.jpg"))
+        outer = W.QHBoxLayout(page)                       # v0.51.0: controls on a dark panel, picture behind
+        outer.setContentsMargins(14, 14, 14, 14)
+        panel = W.QFrame()
+        panel.setObjectName("rotorPanel")
+        panel.setStyleSheet("QFrame#rotorPanel{background:rgba(10,14,22,215);border:1px solid #2c3a52;"
+                            "border-radius:8px} QFrame#rotorPanel QLabel{color:#dfe6ee;background:transparent}")
+        panel.setMaximumWidth(700)
+        outer.addWidget(panel, 1)
+        outer.addStretch(1)
+        g = W.QGridLayout(panel)
         self.rkind = W.QComboBox()
         for k, label in R.KINDS:
             self.rkind.addItem(T(label), k)
         self.rkind.setCurrentIndex(max(0, self.rkind.findData(self.setting("rotor_kind", "none"))))
         self.raddr = W.QLineEdit(str(self.setting("rotor_address", "prosistel.local")))
+        self.raddr.setToolTip(T("Prosistel Wi-Fi: name or IP of the board. Hamlib rotctld: host:port "
+                                "(e.g. localhost:4533, started with rotctld -m MODEL -r PORT)"))
         self.rport = W.QComboBox()
         self.rport.setEditable(True)
         self.fill_ports()
@@ -1008,7 +1042,7 @@ class SatWindow(W.QWidget):
         self.rstep.valueChanged.connect(lambda v: self.save_setting("rotor_step", v))
         self.rlog = W.QLabel("")
         self.rlog.setWordWrap(True)
-        rows = ((T("Rotator"), self.rkind), (T("Wi-Fi address"), self.raddr), (T("USB port"), self.rport),
+        rows = ((T("Rotator"), self.rkind), (T("Network address"), self.raddr), (T("USB port"), self.rport),
                 ("", self.rconnect), (T("Position"), self.rpos))
         for i, (t, w) in enumerate(rows):
             g.addWidget(W.QLabel(t), i, 0)
@@ -1030,8 +1064,10 @@ class SatWindow(W.QWidget):
         rv.clicked.connect(lambda: self.open_rotator_view())
         g.addWidget(rv, i + 4, 0, 1, 4)
         g.setRowStretch(i + 5, 1)
-        g.addWidget(W.QLabel(T("The rotator moves only with GOTO or TRACKING. Combi-Track: elevation 0-90°, "
-                               "no flip; Prosistel D: azimuth only.")), i + 6, 0, 1, 4)
+        rnote = W.QLabel(T("The rotator moves only with GOTO or TRACKING. Combi-Track: elevation 0-90°, "
+                           "no flip; Prosistel D: azimuth only."))
+        rnote.setWordWrap(True)
+        g.addWidget(rnote, i + 6, 0, 1, 4)
         self.rkind.currentIndexChanged.connect(lambda _i: self.save_setting("rotor_kind", self.rkind.currentData()))
         return page
 

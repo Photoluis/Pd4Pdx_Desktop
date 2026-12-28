@@ -121,6 +121,24 @@ class QAudioDeviceInfo:
         return Device(_Q.QMediaDevices.defaultAudioInput())
 
 
+# v0.51.0: separate sound cards for the program sounds and for the radio audio (description, "" = system default)
+OUTPUTS = {"sounds": "", "radio": ""}
+
+
+def set_output(role, description):
+    OUTPUTS[role] = str(description or "")
+
+
+def output_for(role):
+    """The device chosen for 'sounds' or 'radio' (wrapped), the system default if not chosen or not present."""
+    want = OUTPUTS.get(role, "")
+    if want:
+        for d in _Q.QMediaDevices.audioOutputs():
+            if d.description() == want:
+                return Device(d)
+    return Device(_Q.QMediaDevices.defaultAudioOutput())
+
+
 def _raw(device):
     return device.dev if isinstance(device, Device) else device
 
@@ -129,7 +147,7 @@ def QAudioOutput(*args):
     """QAudioOutput(fmt, parent) or QAudioOutput(device, fmt, parent) -> QAudioSink."""
     if args and isinstance(args[0], _Q.QAudioFormat):
         fmt, rest = args[0], args[1:]
-        return _Q.QAudioSink(_Q.QMediaDevices.defaultAudioOutput(), fmt, *rest)
+        return _Q.QAudioSink(output_for("radio").dev, fmt, *rest)     # v0.51.0: the radio card
     device, fmt, *rest = args
     return _Q.QAudioSink(_raw(device), fmt, *rest)
 

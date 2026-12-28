@@ -554,6 +554,9 @@ class CwWindow(W.QWidget):
                 uri = "file:" + os.path.join(tempfile.gettempdir(), "pd4pdx_cw_tx.cf32")
             sender = sdr_tx.PlutoSender(iq, f, self.sdr_level.value(), uri, log=log)
         self.cw_iq, self.sender = iq, sender
+        if self.kind != "file":
+            import ptt_relay
+            ptt_relay.before_tx()                          # v0.51.0
         sender.start()
         self.sdr_timer = QtCore.QTimer(self)
         self.sdr_timer.timeout.connect(self.sdr_poll)
@@ -630,6 +633,8 @@ class CwWindow(W.QWidget):
             self.keyer = lmx_cw.CwKeyer(self.dev, text, self.wpm.value(), self.repeat.value(),
                                         on_done=self.keyer_done.emit)
             self.save()
+            import ptt_relay
+            ptt_relay.before_tx()                          # v0.51.0
             self.keyer.start()
             self.begin_sent(text, self.wpm.value(), self.repeat.value())
             self.set_rf(True)
@@ -663,6 +668,8 @@ class CwWindow(W.QWidget):
         try:
             if on:
                 self.program()
+                import ptt_relay
+                ptt_relay.before_tx()                      # v0.51.0
                 self.dev.set_output(True)
             else:
                 self.dev.set_output(False)

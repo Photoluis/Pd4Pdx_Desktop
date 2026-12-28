@@ -2,6 +2,24 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.51.0 — 28/12/2026
+
+- **PTT relay / sequencer** (Settings): a USB-serial adapter keys an external relay box with RTS, DTR or both, normal or inverted, with pre-delay (relay → RF) and tail (RF → relay); the port opens with the line at rest, a TEST button keys the relay for 1 s without RF. DATV, SSTV / SSDV, CW, VOICE and the APRS digipeater key it; IQ file outputs do not.
+- **APRS**: big map window, stations kept for 48 h (`packet/stations.json`), sounds (new station, message to your call, frame repeated), **digipeater** fill-in WIDE1-1 or WIDEn-N (2 hops), off by default, on the terrestrial channels only, FM AFSK 1200 on the frequency listened to with the Pluto, the HackRF or an IQ file; own frames never repeated, the same frame not twice in 30 s.
+- **Separate sound cards** for the program sounds and for the radio audio (Settings > Sounds).
+- **S-meter** in MISSION CONTROL (telemetry, packet and beacon views).
+- **QRZ.com callsign lookup** (XML data service, your account; password encrypted with DPAPI on this PC): QRZ.com key in the DATV TROPO page fills the locator; TEST in Settings.
+- **Zoom of each window**: Ctrl + / Ctrl - / Ctrl 0, remembered per window.
+- **Voice DSP** in VOICE TX: equaliser profiles, noise gate, compressor depth, changed live on the air.
+- **Rotators of other makers**: Yaesu GS-232A/B (AZ+EL or AZ), SPID Rot2Prog / MD-0x and Rot1Prog, Hamlib rotctld (host:port, any rotator Hamlib knows). Reads, GOTO and STOP only.
+- ROTATOR page with a picture background.
+
+## v0.50.1 — 28/12/2026
+
+- SSTV / SSDV: a memory stores and recalls the frequencies of the SSTV module (RX and TX, sideband, receiver), not of the MONITOR SDR. Recalling it tunes the SSTV RX (one receiver only: an open MONITOR SDR is closed) and the displays change at once. Older memories with an SDR frequency go to the SSTV RX too.
+- SSTV / SSDV with TX⇄RX SYNC: the SSTV TX follows the RX frequency and sideband (QO-100 NB: uplink = DL − 8089.5 MHz).
+- Memory editor and tooltip show the SSTV RX / TX frequencies.
+
 ## v0.50.0 — 28/12/2026
 
 - **First start**: registration window with the **callsign** (required and checked: placeholders such as N0CALL are refused) and the **language** of the program, starting in English: the language of the callsign prefix is proposed (IQ7GC → Italiano) and chosen by hand. An installation that already has a valid callsign is not asked again.

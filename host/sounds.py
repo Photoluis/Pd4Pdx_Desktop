@@ -102,6 +102,13 @@ class Sounds(QtCore.QObject):
             eff = QtMultimedia.QSoundEffect(self)
             eff.setSource(QtCore.QUrl.fromLocalFile(path))
             self.effects[key] = eff
+        try:                                                     # v0.51.0: the sounds card (Settings > Sounds)
+            import qt_audio
+            dev = qt_audio.output_for("sounds").dev
+            if eff.audioDevice().id() != dev.id():
+                eff.setAudioDevice(dev)
+        except Exception:
+            pass
         eff.play()
 
     def play(self, event):

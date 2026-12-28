@@ -492,6 +492,60 @@ class TrendTile(Tile):
                       f"{span}  ·  {len(pts)} {T('points')}", 12, C["muted"])
 
 
+class SMeterTile(Tile):
+    """v0.51.0: S-meter of the receiver (MONITOR SDR): S/N over the noise floor as S units (6 dB each, S9 = 54 dB
+    over S0 is not calibrated: the scale is the S/N, 0..60 dB), peak hold 3 s, level in dBFS. Values: _SM = (dBFS,
+    S/N dB, squelch closed) or None."""
+    TITLE = "S-meter"
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.peak, self.peak_t, self.shown = 0.0, 0.0, 0.0
+
+    def content(self, p, r):
+        import time as _t
+        sm = self.v("_SM")
+        if not sm:
+            self.text(p, r, T("receiver off"), 14, C["muted"])
+            return
+        lev, snr, _sq = sm
+        snr = max(0.0, float(snr))
+        self.shown += (snr - self.shown) * (0.6 if snr > self.shown else 0.25)   # fast attack, slow decay
+        now = _t.monotonic()
+        if snr >= self.peak or now - self.peak_t > 3:
+            self.peak, self.peak_t = snr, now
+        units = self.shown / 6.0
+        label = f"S{min(9, int(units))}" + (f"+{(self.shown - 54):.0f}" if self.shown > 54 else "")
+        top = QtCore.QRectF(r.left(), r.top(), r.width(), r.height() * .38)
+        self.text(p, top, label, min(top.height() * .8, r.width() * .22), C["green"], QtCore.Qt.AlignLeft |
+                  QtCore.Qt.AlignVCenter, True, True)
+        self.text(p, top, f"{self.shown:.0f} dB S/N\n{float(lev):.0f} dBFS", min(16, top.height() * .3),
+                  C["yellow"], QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter, True, True)
+        bar = QtCore.QRectF(r.left(), r.top() + r.height() * .48, r.width(), r.height() * .22)
+        p.setPen(QtCore.Qt.NoPen)
+        p.setBrush(QtGui.QColor("#101c2c"))
+        p.drawRoundedRect(bar, 3, 3)
+        full = 60.0
+        x9 = bar.left() + bar.width() * 54 / full
+        fill = min(1.0, self.shown / full)
+        g = QtGui.QLinearGradient(bar.left(), 0, bar.right(), 0)
+        g.setColorAt(0.0, QtGui.QColor(C["green"]))
+        g.setColorAt(54 / full, QtGui.QColor(C["yellow"]))
+        g.setColorAt(1.0, QtGui.QColor(C["red"]))
+        p.setBrush(g)
+        p.drawRoundedRect(QtCore.QRectF(bar.left(), bar.top(), bar.width() * fill, bar.height()), 3, 3)
+        px = bar.left() + bar.width() * min(1.0, self.peak / full)
+        p.setPen(QtGui.QPen(QtGui.QColor(C["text"]), 2))
+        p.drawLine(QtCore.QPointF(px, bar.top() - 2), QtCore.QPointF(px, bar.bottom() + 2))
+        p.setPen(QtGui.QPen(QtGui.QColor(C["muted"]), 1))
+        fs = max(8, min(13, r.height() * .1))
+        for s in range(1, 10, 2):
+            x = bar.left() + bar.width() * s * 6 / full
+            p.drawLine(QtCore.QPointF(x, bar.bottom()), QtCore.QPointF(x, bar.bottom() + 4))
+            self.text(p, QtCore.QRectF(x - 14, bar.bottom() + 4, 28, fs * 1.6), str(s), fs, C["muted"])
+        self.text(p, QtCore.QRectF(x9 + 2, bar.bottom() + 4, bar.right() - x9, fs * 1.6), "+", fs, C["red"])
+
+
 class Dashboard(W.QWidget):
     """The tiles in a grid: clock | battery | sun | thermometer / solar | channels | status | sensors / trend."""
 
@@ -508,6 +562,7 @@ class Dashboard(W.QWidget):
         self.clock, self.battery, self.sun, self.thermo = ClockTile(), BatteryTile(), SunTile(), ThermoTile()
         self.solar, self.channels, self.flags, self.sensors = SolarTile(), ChannelsTile(), FlagsTile(), SensorsTile()
         self.trend = TrendTile()
+        self.smeter = SMeterTile()                         # v0.51.0
         g.addWidget(self.clock, 0, 0, 1, 2)
         g.addWidget(self.battery, 0, 2, 1, 2)
         g.addWidget(self.sun, 0, 4)
@@ -515,14 +570,15 @@ class Dashboard(W.QWidget):
         g.addWidget(self.solar, 1, 0, 1, 3)
         g.addWidget(self.channels, 1, 3, 1, 2)
         g.addWidget(self.flags, 1, 5)
-        g.addWidget(self.trend, 2, 0, 1, 5)
+        g.addWidget(self.trend, 2, 0, 1, 4)
+        g.addWidget(self.smeter, 2, 4)
         g.addWidget(self.sensors, 2, 5)
         for c in range(6):
             g.setColumnStretch(c, 1)
         for row, s in ((0, 3), (1, 3), (2, 3)):
             g.setRowStretch(row, s)
         self.tiles = (self.clock, self.battery, self.sun, self.thermo, self.solar, self.channels, self.flags,
-                      self.sensors)
+                      self.sensors, self.smeter)
 
     def set_values(self, values, history=None):
         v = dict(values)
@@ -1037,13 +1093,15 @@ class PacketDashboard(W.QWidget):
         g.addWidget(self.map, 0, 2, 1, 2)
         g.addWidget(self.stations, 1, 0, 1, 3)
         g.addWidget(self.fields, 1, 3)
-        g.addWidget(self.traffic, 2, 0, 1, 4)
+        self.smeter = SMeterTile()                         # v0.51.0
+        g.addWidget(self.traffic, 2, 0, 1, 3)
+        g.addWidget(self.smeter, 2, 3)
         for c in range(4):
             g.setColumnStretch(c, 1)
         g.setRowStretch(0, 4)
         g.setRowStretch(1, 4)
         g.setRowStretch(2, 3)
-        self.tiles = (self.clock, self.radar, self.map, self.stations, self.fields, self.traffic)
+        self.tiles = (self.clock, self.radar, self.map, self.stations, self.fields, self.traffic, self.smeter)
 
     def set_values(self, values):
         for t in self.tiles:
@@ -1105,14 +1163,16 @@ class BeaconDashboard(W.QWidget):
         g.setSpacing(8)
         self.count, self.textt, self.traffic = BeaconCountTile(), BeaconTextTile(), TrafficTile()
         self.traffic.title = T("Last blocks").upper()
+        self.smeter = SMeterTile()                         # v0.51.0
         g.addWidget(self.count, 0, 0)
-        g.addWidget(self.textt, 0, 1, 1, 3)
+        g.addWidget(self.textt, 0, 1, 1, 2)
+        g.addWidget(self.smeter, 0, 3)
         g.addWidget(self.traffic, 1, 0, 1, 4)
         for c in range(4):
             g.setColumnStretch(c, 1)
         g.setRowStretch(0, 5)
         g.setRowStretch(1, 3)
-        self.tiles = (self.count, self.textt, self.traffic)
+        self.tiles = (self.count, self.textt, self.traffic, self.smeter)
 
     def set_values(self, values):
         for t in self.tiles:

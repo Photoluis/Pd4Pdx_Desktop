@@ -261,7 +261,9 @@ class VoicePanel(W.QWidget):
     # --- TX section (v0.35.0) -----------------------------------------------------------------------------------
     def build_tx(self):
         g = W.QGroupBox(T("Voice TX"))
-        row = W.QHBoxLayout(g)
+        outer = W.QVBoxLayout(g)
+        row = W.QHBoxLayout()
+        outer.addLayout(row)
         self.tx_kind = W.QComboBox()
         for k, (label, _r, _l, _d) in TX_KINDS.items():
             self.tx_kind.addItem(T(label), k)
@@ -289,6 +291,22 @@ class VoicePanel(W.QWidget):
         self.mic_gain.setToolTip(T("Microphone gain"))
         self.comp = W.QCheckBox(T("Compressor"))
         self.comp.setChecked(str(self.setting("voice_comp", "true")).lower() == "true")
+        self.comp_db = W.QComboBox()                       # v0.51.0: voice processing
+        for d in voice_tx.COMP_DEPTHS:
+            self.comp_db.addItem(f"+{d} dB", d)
+        self.comp_db.setCurrentIndex(max(0, self.comp_db.findData(int(self.setting("voice_comp_db", 20)))))
+        self.comp_db.setToolTip(T("Compressor depth: how much the quiet syllables are raised"))
+        self.eq = W.QComboBox()
+        for k, name in voice_tx.EQ_NAMES.items():
+            self.eq.addItem("EQ " + T(name), k)
+        self.eq.setCurrentIndex(max(0, self.eq.findData(str(self.setting("voice_eq", "flat")))))
+        self.eq.setToolTip(T("Equaliser of the microphone (inside 250-2800 Hz)"))
+        self.gate = W.QComboBox()
+        for d in voice_tx.GATE_LEVELS:
+            self.gate.addItem(T("gate off") if d == 0 else f"gate {d} dBFS", d)
+        self.gate.setCurrentIndex(max(0, self.gate.findData(int(self.setting("voice_gate", 0)))))
+        self.gate.setToolTip(T("Noise gate: below this microphone level the audio is lowered by 30 dB "
+                               "(room noise, fan) after 250 ms"))
         self.fm_dev = W.QComboBox()
         for d in voice_tx.FM_DEVIATIONS:
             self.fm_dev.addItem(f"FM ±{d / 1000:g} kHz", d)
@@ -310,13 +328,19 @@ class VoicePanel(W.QWidget):
         self.tx_state = W.QLabel("")
         self.tx_state.setStyleSheet("color:#8a93a0")
         for label, w in ((T("Transmitter"), self.tx_kind), ("TX", self.tx_freq), (T("Level"), self.tx_level),
-                         ("", self.hackrf_amp), (T("Microphone"), self.mic), ("", self.mic_gain), ("", self.comp),
+                         ("", self.hackrf_amp), (T("Microphone"), self.mic), ("", self.mic_gain),
                          ("", self.fm_dev), ("", self.ctcss), ("TOT", self.tot), ("", self.mic_meter),
                          ("", self.ptt)):
             if label:
                 row.addWidget(W.QLabel(label))
             row.addWidget(w)
         row.addWidget(self.tx_state, 1)
+        dsp = W.QHBoxLayout()                              # v0.51.0: second line = voice processing
+        dsp.addWidget(W.QLabel(T("Voice DSP")))
+        for w in (self.eq, self.gate, self.comp, self.comp_db):
+            dsp.addWidget(w)
+        dsp.addStretch(1)
+        outer.addLayout(dsp)
         self.tx_kind.currentIndexChanged.connect(lambda _i: self.kind_changed())
         self.tx_freq.valueChanged.connect(lambda v: self.save(f"voice_{self.kind()}_freq", float(v)))
         self.tx_level.valueChanged.connect(lambda v: self.save(f"voice_{self.kind()}_level", float(v)))
@@ -324,6 +348,9 @@ class VoicePanel(W.QWidget):
         self.mic.currentIndexChanged.connect(lambda _i: self.save("voice_mic", self.mic.currentText()))
         self.mic_gain.valueChanged.connect(self.mic_gain_changed)
         self.comp.toggled.connect(self.comp_changed)
+        self.comp_db.currentIndexChanged.connect(lambda _i: self.dsp_changed("voice_comp_db", self.comp_db))
+        self.eq.currentIndexChanged.connect(lambda _i: self.dsp_changed("voice_eq", self.eq))
+        self.gate.currentIndexChanged.connect(lambda _i: self.dsp_changed("voice_gate", self.gate))
         self.fm_dev.currentIndexChanged.connect(lambda _i: self.save("voice_fm_dev", self.fm_dev.currentData()))
         self.ctcss.currentIndexChanged.connect(lambda _i: self.save("voice_ctcss", self.ctcss.currentData()))
         self.tot.valueChanged.connect(lambda v: self.save("voice_tot", int(v)))
@@ -380,6 +407,14 @@ class VoicePanel(W.QWidget):
         self.save("voice_mic_gain", int(v))
         if self.chain is not None:
             self.chain.set_gain_db(v)
+
+    def dsp_changed(self, key, box):
+        self.save(key, box.currentData())
+        c = self.chain
+        if c is not None:                                  # applied on the air at once
+            c.set_eq(self.eq.currentData())
+            c.set_gate_db(self.gate.currentData())
+            c.set_comp_db(self.comp_db.currentData())
 
     def comp_changed(self, on):
         self.save("voice_comp", "true" if on else "false")
@@ -467,12 +502,16 @@ class VoicePanel(W.QWidget):
                 self.restart_monitor = True
                 w.mstart.setChecked(False)
             fs = self.open_mic()
-            self.chain = voice_tx.MicChain(fs, self.mic_gain.value(), self.comp.isChecked())
+            self.chain = voice_tx.MicChain(fs, self.mic_gain.value(), self.comp.isChecked(), self.eq.currentData(),
+                                           self.gate.currentData(), self.comp_db.currentData())
             self.iq = voice_tx.VoiceIq(mode, fm_dev=float(self.fm_dev.currentData() or 2500.0),
                                        ctcss=float(self.ctcss.currentData() or 0.0) if mode == "FM" else 0.0,
                                        pace=(k == "file"))
             log = lambda line: QtCore.QMetaObject.invokeMethod(self.tx_state, "setText", QtCore.Qt.QueuedConnection,
                                                                QtCore.Q_ARG(str, line))
+            if k != "file":
+                import ptt_relay
+                ptt_relay.before_tx()                      # v0.51.0
             self.sender = voice_tx.make_sender(k, self.iq, f, self.tx_level.value(), self.store,
                                                self.hackrf_amp.isChecked(), FILE_PATH, log=log)
             self.sender.start()

@@ -153,6 +153,20 @@ class Worker(threading.Thread):
             self.sdr.remove_iq_tap(self.tap)
 
 
+class BigMapWindow(W.QWidget):
+    """v0.51.0: the APRS map alone, as large as the screen (wheel = zoom, drag = move, right click = views)."""
+
+    def __init__(self, store=None):
+        super().__init__(None, QtCore.Qt.Window)
+        self.setWindowTitle("Pd4Pdx Desktop · APRS " + T("map"))
+        lay = W.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.map = mission_control.MapTile()
+        self.map.set_store(store)
+        lay.addWidget(self.map)
+        self.resize(1400, 900)
+
+
 class TelemetryPanel(W.QWidget):
     """Satellite + mode, RX START / STOP (MONITOR SDR), decode a recording, values, frame log, console, picture."""
 
@@ -208,6 +222,31 @@ class TelemetryPanel(W.QWidget):
             wd = top.itemAt(i).widget()
             if wd is not None:
                 enlarge(wd)
+
+        self.aprs_row = W.QWidget()                       # v0.51.0: APRS: big map, sounds, digipeater
+        ar = W.QHBoxLayout(self.aprs_row)
+        ar.setContentsMargins(0, 0, 0, 0)
+        self.bigmap_btn = W.QPushButton("🗺 " + T("Big map"))
+        self.bigmap_btn.clicked.connect(self.open_big_map)
+        ar.addWidget(self.bigmap_btn)
+        self.snd_box = W.QCheckBox(T("Sounds (new station, message for me, digipeated)"))
+        self.snd_box.setChecked(self.get("aprs_sounds", "true") == "true")
+        self.snd_box.toggled.connect(lambda on: self.put("aprs_sounds", "true" if on else "false"))
+        ar.addWidget(self.snd_box)
+        ar.addSpacing(20)
+        self.digi_btn = W.QPushButton("DIGI OFF")
+        self.digi_btn.setCheckable(True)
+        self.digi_btn.toggled.connect(self.digi_toggled)
+        ar.addWidget(self.digi_btn)
+        self.digi_set = W.QPushButton(T("Digipeater") + "…")
+        self.digi_set.clicked.connect(self.digi_settings)
+        ar.addWidget(self.digi_set)
+        self.digi_state = W.QLabel("")
+        ar.addWidget(self.digi_state)
+        ar.addStretch(1)
+        lay.addWidget(self.aprs_row)
+        self.digi, self.digi_tx, self.big_map = None, None, None
+        self.saved_at = 0.0
 
         self.state = W.QLabel(T("stopped"))
         self.state.setObjectName("tlmState")
@@ -338,6 +377,9 @@ class TelemetryPanel(W.QWidget):
             v = self.store.value(key, c["dl"]) if self.store not in (None, False) else c["dl"]
             self.freq.setValue(float(v))
         pk = self.is_packet()
+        self.aprs_row.setVisible(pk)
+        if not pk and self.digi_btn.isChecked():
+            self.digi_btn.setChecked(False)
         page = 2 if self.is_beacon() else 1 if pk else 0
         self.dash_stack.setCurrentIndex(page)
         self.left_stack.setCurrentIndex(page)
@@ -418,6 +460,11 @@ class TelemetryPanel(W.QWidget):
         self.values, self.n_frames, self.n_tlm, self.last_t = {}, 0, 0, None
         self.history = []
         self.stations = packet_tlm.Stations(self.my_ll())
+        self.stations_kept = self.is_packet() and self.sat_name() == packet_tlm.TERRESTRIAL
+        if self.stations_kept:
+            self.stations.load()                          # v0.51.0: the stations of the last 48 h
+            for s in self.stations.recent():
+                self.fill_station(s)
         self.lines = []
         self.n_fixed = 0
         self.beacon = {"unc": 0, "crc": 0, "fec": 0, "rs": 0, "title": "", "text": []}
@@ -457,6 +504,8 @@ class TelemetryPanel(W.QWidget):
         self.sdr = None
         self.save_pictures()
         self.timer.stop()
+        if getattr(self, "stations_kept", False) and self.stations.by:   # only a list made on the terrestrial channels
+            self.stations.save()                          # v0.51.0
         self.set_button(False)
         if self.n_frames == 0:
             self.state.setText(T("stopped"))
@@ -595,7 +644,9 @@ class TelemetryPanel(W.QWidget):
     def add_packet(self, fr):
         r = fr["AX25"]
         self.n_fixed += r.get("fixed", 0)
+        new = r["src"] not in self.stations.by
         s = self.stations.add(r)
+        self.aprs_events(r, new)
         txt = f"{ax25_header(r)}: {r['text']}"
         self.lines.insert(0, (fr["RX_UTC"][11:], txt))
         del self.lines[200:]
@@ -610,6 +661,125 @@ class TelemetryPanel(W.QWidget):
                 self.sounds.play("lock")
             except Exception:
                 pass
+
+    # --- v0.51.0: APRS extras -------------------------------------------------------------------------------------
+    def get(self, key, default=""):
+        return str(self.store.value(key, default)).lower() if self.store not in (None, False) else default
+
+    def put(self, key, value):
+        if self.store not in (None, False):
+            self.store.setValue(key, value)
+
+    def mycall(self):
+        call = str(self.store.value("aprs_digi_call", "") or "") if self.store not in (None, False) else ""
+        if not call and self.store not in (None, False):
+            call = str(self.store.value("qrz", "") or "")
+        return call.strip().upper()
+
+    def play(self, ev):
+        if self.sounds is not None and self.snd_box.isChecked():
+            try:
+                self.sounds.play(ev)
+            except Exception:
+                pass
+
+    def aprs_events(self, r, new):
+        """New station = DING, message for my call = three tones, digipeated by us = TX tone; stations saved."""
+        ap = r.get("aprs") or {}
+        me = self.mycall().partition("-")[0]
+        if ap.get("kind") == "message" and me and str(ap.get("to", "")).upper().partition("-")[0] == me:
+            self.play("lock")
+            if self.log:
+                self.log(T("APRS message for you") + f" {r['src']}: {ap.get('text', '')}")
+        elif new:
+            self.play("slot")
+        if self.digi is not None and not r.get("fixed"):
+            frame = self.digi.handle(r)
+            if frame is not None:
+                ok = self.digi_tx.send(frame)
+                self.digi_state.setText(T("repeated") + f": {self.digi.n_repeated} · {r['src']}" +
+                                        ("" if ok else " · " + T("busy, skipped")))
+                if ok:
+                    self.play("tx_on")
+        if time.time() - self.saved_at > 10 and getattr(self, "stations_kept", False):
+            self.saved_at = time.time()
+            self.stations.save()
+
+    def digi_toggled(self, on):
+        import aprs_digi
+        import packet_tx
+        if on:
+            call = self.mycall()
+            if not call or call in ("N0CALL", "NOCALL"):
+                self.digi_state.setText(T("Set your callsign first (Digipeater…)"))
+                self.digi_btn.setChecked(False)
+                return
+            if self.sat_name() != packet_tlm.TERRESTRIAL:
+                self.digi_state.setText(T("Digipeater only on the terrestrial channels"))
+                self.digi_btn.setChecked(False)
+                return
+            kind = self.get("aprs_digi_tx", "file")
+            self.digi = aprs_digi.Digipeater(call, self.get("aprs_digi_mode", "fillin"))
+            self.digi_tx = packet_tx.PacketSender(kind, self.freq_mhz(), float(self.get("aprs_digi_level", "-10")),
+                                                  self.store, log=lambda *_: None)
+            self.digi_state.setText(f"{call} · {T('fill-in WIDE1-1') if self.digi.mode == 'fillin' else 'WIDEn-N'}"
+                                    f" · {kind.upper()} {self.freq_mhz():.4f} MHz")
+        else:
+            if self.digi_tx is not None:
+                self.digi_tx.stop()
+            self.digi = self.digi_tx = None
+            self.digi_state.setText("")
+        self.digi_btn.setText("DIGI ON" if on else "DIGI OFF")
+        self.digi_btn.setStyleSheet("background:#a02020;color:white;font-weight:bold" if on else "")
+
+    def digi_settings(self):
+        d = W.QDialog(self)
+        d.setWindowTitle(T("APRS digipeater"))
+        f = W.QFormLayout(d)
+        call = W.QLineEdit(self.mycall())
+        call.setPlaceholderText("N0CALL-10")
+        f.addRow(T("Digipeater callsign (with SSID)"), call)
+        mode = W.QComboBox()
+        mode.addItem(T("Fill-in: WIDE1-1 only (home station)"), "fillin")
+        mode.addItem(T("WIDE1-1 and WIDEn-N up to 2 hops (high site)"), "wide")
+        mode.setCurrentIndex(max(0, mode.findData(self.get("aprs_digi_mode", "fillin"))))
+        f.addRow(T("Rules"), mode)
+        tx = W.QComboBox()
+        for k, label in (("file", T("IQ file (test, no RF)")), ("pluto", "ADALM-Pluto FM"),
+                         ("hackrf", "HackRF One FM")):
+            tx.addItem(label, k)
+        tx.setCurrentIndex(max(0, tx.findData(self.get("aprs_digi_tx", "file"))))
+        f.addRow(T("Transmitter"), tx)
+        lvl = W.QDoubleSpinBox()
+        lvl.setRange(-60, 0)
+        lvl.setSuffix(" dB")
+        lvl.setValue(float(self.get("aprs_digi_level", "-10")))
+        f.addRow(T("Level"), lvl)
+        note = W.QLabel(T("Only for a licensed station on its own frequency (144.800 in Europe). The frame is sent "
+                          "on the frequency listened to, in FM AFSK 1200, with the PTT relay if configured. "
+                          "Own frames and frames already repeated are never sent again; the same frame not twice "
+                          "in 30 s. HackRF: half duplex, prefer the Pluto."))
+        note.setWordWrap(True)
+        f.addRow(note)
+        bb = W.QDialogButtonBox(W.QDialogButtonBox.Ok | W.QDialogButtonBox.Cancel)
+        bb.accepted.connect(d.accept)
+        bb.rejected.connect(d.reject)
+        f.addRow(bb)
+        if d.exec() == W.QDialog.Accepted:
+            self.put("aprs_digi_call", call.text().strip().upper())
+            self.put("aprs_digi_mode", mode.currentData())
+            self.put("aprs_digi_tx", tx.currentData())
+            self.put("aprs_digi_level", lvl.value())
+            if self.digi_btn.isChecked():                  # applied at once
+                self.digi_btn.setChecked(False)
+                self.digi_btn.setChecked(True)
+
+    def open_big_map(self):
+        if self.big_map is None:
+            self.big_map = BigMapWindow(self.store)
+        self.big_map.showMaximized()
+        self.big_map.raise_()
+        self.show_dash()
 
     def fill_station(self, s):
         items = self.st_tree.findItems(s["call"], QtCore.Qt.MatchExactly, 0)
@@ -635,6 +805,13 @@ class TelemetryPanel(W.QWidget):
             warn = (key == "F_BAT_CRITICA" and v == "SI") or (key == "F_BAT_MINIMA" and v == "SI")
             it.setForeground(1, QtGui.QBrush(QtGui.QColor("#ff6b5e" if warn else "#ffd23c")))
 
+    def meter(self):
+        """v0.51.0: (dBFS, S/N, squelch) of the receiver for the S-meter tile, None when not receiving."""
+        try:
+            return self.sdr.meter() if self.sdr is not None else None
+        except Exception:
+            return None
+
     def show_dash(self):
         """Values of the MISSION CONTROL tiles (+ frames, telemetry frames, age of the last frame)."""
         if self.is_beacon():
@@ -644,15 +821,20 @@ class TelemetryPanel(W.QWidget):
                                    "_BAUD": f"{m['baud']:.1f} Bd" if m.get("baud") else "—",
                                    "_OFF": f"{float(m['offset_hz']):+.0f} Hz" if "offset_hz" in m else "—",
                                    "_AGE": "—" if self.last_t is None else f"{time.time() - self.last_t:.0f} s",
-                                   "_TEXT": b["text"], "_TEXT_TITLE": b["title"], "_lines": self.lines})
+                                   "_TEXT": b["text"], "_TEXT_TITLE": b["title"], "_lines": self.lines,
+                                   "_SM": self.meter()})
             return
         if self.is_packet():
-            self.pdash.set_values({"_st": self.stations, "_lines": self.lines, "_FRAMES": self.n_frames,
-                                   "_FIXED": getattr(self, "n_fixed", 0),
-                                   "_AGE": "—" if self.last_t is None else f"{time.time() - self.last_t:.0f} s"})
+            pv = {"_st": self.stations, "_lines": self.lines, "_FRAMES": self.n_frames,
+                  "_FIXED": getattr(self, "n_fixed", 0), "_SM": self.meter(),
+                  "_AGE": "—" if self.last_t is None else f"{time.time() - self.last_t:.0f} s"}
+            self.pdash.set_values(pv)
+            if self.big_map is not None and self.big_map.isVisible():
+                self.big_map.map.set_values(pv)
             return
         v = dict(self.values)
         v["_FRAMES"], v["_TLM"] = self.n_frames, self.n_tlm
+        v["_SM"] = self.meter()
         v["_AGE"] = "—" if self.last_t is None else f"{time.time() - self.last_t:.0f} s"
         self.dash.set_values(v, self.history)
 
@@ -698,4 +880,6 @@ class TelemetryPanel(W.QWidget):
         QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(umka_tlm.BASE))
 
     def shutdown(self):
+        if self.digi_btn.isChecked():
+            self.digi_btn.setChecked(False)
         self.stop()

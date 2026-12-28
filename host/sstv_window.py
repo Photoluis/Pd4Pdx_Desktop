@@ -23,6 +23,7 @@ import sdr_audio
 import rtty
 import ssdv_rx
 import sdr_tx
+import ptt_relay
 
 try:
     from i18n import T
@@ -1630,6 +1631,7 @@ class TxTab(W.QWidget):
             self.time.setText(str(e))
             return
         self.win.save_setting("sstvtx_device", self.device.currentText())
+        ptt_relay.before_tx()                              # v0.51.0: external relay ON + pre-delay
         self.scope.clear()
         self.player.set_volume(self.volume.value() / 100)
         self.player.play(x, device=self.device.currentData(), tap=self.scope.feed)
@@ -1676,6 +1678,8 @@ class TxTab(W.QWidget):
                                               log=lambda *_: None)
         else:
             self.sender = sdr_tx.PlutoSender(tones, self.up.value(), self.att.value(), uri, log=lambda *_: None)
+        if out != "file":
+            ptt_relay.before_tx()                          # v0.51.0
         self.sender.start()
         self.bump_id = self.is_ssdv()
         self.audio_now = self.make_audio()

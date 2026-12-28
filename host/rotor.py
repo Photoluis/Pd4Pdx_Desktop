@@ -16,7 +16,11 @@ import urllib.parse
 import urllib.request
 
 KINDS = (("none", "No rotator"), ("prosistel_wifi", "Prosistel D (AZ) · Wi-Fi"),
-         ("prosistel_usb", "Prosistel D (AZ) · USB 9600"), ("combitrack", "Prosistel Combi-Track (AZ+EL) · USB 9600"))
+         ("prosistel_usb", "Prosistel D (AZ) · USB 9600"), ("combitrack", "Prosistel Combi-Track (AZ+EL) · USB 9600"),
+         ("gs232", "Yaesu GS-232A/B (AZ+EL) · USB 9600"), ("gs232_az", "Yaesu GS-232A/B (AZ only) · USB 9600"),
+         ("spid", "SPID Rot2Prog / MD-0x (AZ+EL) · USB 600"), ("spid_az", "SPID Rot1Prog (AZ only) · USB 1200"),
+         ("rotctld", "Hamlib rotctld (any rotator) · network host:port"))
+NETWORK_KINDS = ("prosistel_wifi", "rotctld")            # use the network address, the others a serial port
 STX, CR = b"\x02", b"\r"
 ALLOWED = {b"A?", b"B?"}                    # read commands; G commands are built by goto()/stop() only
 
@@ -279,7 +283,248 @@ class SerialRotor(Rotor):
             pass
 
 
+# --- v0.51.0: rotators of other makers --------------------------------------------------------------------------
+class PolledRotor(Rotor):
+    """A thread asks the position every `period` s; goto/stop go in a queue (the last GOTO wins, STOP clears it).
+    Subclasses: open_link(), ask() -> (az, el|None) or None, send_goto(az, el), send_stop(), close_link()."""
+    period = 0.5
+
+    def __init__(self):
+        super().__init__()
+        self.queue = []
+        self.qlock = threading.Lock()
+        self.last_rx = 0.0
+        self.running = True
+        self.open_link()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.thread.start()
+
+    def loop(self):
+        while self.running:
+            with self.qlock:
+                jobs, self.queue = self.queue, []
+            try:
+                for job in jobs:
+                    if job[0] == "stop":
+                        self.send_stop()
+                    else:
+                        self.send_goto(job[1], job[2])
+                pos = self.ask()
+                if pos is not None:
+                    self.az, el = pos
+                    if self.has_el:
+                        self.el = el
+                    self.last_rx = time.time()
+            except Exception as e:
+                self.error = f"{type(e).__name__}: {e}"
+                self.online = False
+                self.reconnect()
+                time.sleep(1)
+                continue
+            self.online = time.time() - self.last_rx < 3
+            self.error = "" if self.online else (self.error or "no answer")
+            time.sleep(self.period)
+
+    def reconnect(self):
+        pass
+
+    def goto(self, az, el=None):
+        with self.qlock:
+            self.queue = [q for q in self.queue if q[0] != "goto"] + [("goto", float(az) % 360,
+                                                                        None if el is None else float(el))]
+        return True
+
+    def stop(self):
+        with self.qlock:
+            self.queue = [("stop",)]
+        return True
+
+    def close(self):
+        self.running = False
+        self.thread.join(timeout=2)
+        try:
+            self.close_link()
+        except Exception:
+            pass
+
+
+class SerialPolled(PolledRotor):
+    def __init__(self, port, baud, port_factory=None):
+        self.port_name, self.baud = port, baud
+        self.port_factory = port_factory
+        super().__init__()
+
+    def open_link(self):
+        if self.port_factory is None:
+            import serial
+            self.port_factory = lambda p: serial.Serial(p, self.baud, timeout=0.3)   # noqa: E731
+        self.ser = self.port_factory(self.port_name)
+
+    def close_link(self):
+        self.ser.close()
+
+    def read_until(self, end=b"\r", n=64, t=0.6):
+        buf, t_end = b"", time.time() + t
+        while time.time() < t_end:
+            d = self.ser.read(1)
+            if d:
+                buf += d
+                if buf.endswith(end) or len(buf) >= n:
+                    break
+        return buf
+
+
+class Gs232(SerialPolled):
+    """Yaesu GS-232A/B: C2 -> '+0123+0045' (A) or 'AZ=123  EL=045' (B); C -> '+0123' / 'AZ=123';
+    Waaa eee = GOTO AZ EL, Maaa = GOTO AZ, S = stop all."""
+
+    def __init__(self, port, has_el, port_factory=None, baud=9600):
+        self.has_el = has_el
+        super().__init__(port, baud, port_factory)
+
+    def ask(self):
+        self.ser.write(b"C2\r" if self.has_el else b"C\r")
+        return parse_gs232(self.read_until().decode("ascii", "replace"), self.has_el)
+
+    def send_goto(self, az, el):
+        if self.has_el and el is not None:
+            self.ser.write(b"W%03d %03d\r" % (int(round(az)) % 360, max(0, min(180, int(round(el))))))
+        else:
+            self.ser.write(b"M%03d\r" % (int(round(az)) % 360))
+        self.read_until(t=0.2)
+
+    def send_stop(self):
+        self.ser.write(b"S\r")
+        self.read_until(t=0.2)
+
+
+def parse_gs232(text, has_el):
+    import re
+    t = text.replace("\n", " ").strip()
+    m = re.search(r"AZ\s*=\s*(-?\d+)(?:.*?EL\s*=\s*(-?\d+))?", t)
+    if m:
+        az, el = m.group(1), m.group(2)
+    else:
+        nums = re.findall(r"[+-]\d{3,4}", t)
+        if not nums:
+            return None
+        az, el = nums[0], (nums[1] if len(nums) > 1 else None)
+    return float(az) % 360, (float(el) if (el is not None and has_el) else None)
+
+
+class Spid(SerialPolled):
+    """SPID Rot2Prog / Rot1Prog / MD-01/02 (13-byte packets 'W'..' ', answer 12 bytes 'W'..' ').
+    K = 0x1F status, 0x2F set, 0x0F stop; position = PH pulses per degree, offset 360."""
+
+    def __init__(self, port, has_el, port_factory=None, baud=600):
+        self.has_el = has_el
+        self.ph = self.pv = 2 if has_el else 1
+        super().__init__(port, baud, port_factory)
+
+    @staticmethod
+    def packet(k, az=0.0, el=0.0, ph=2, pv=2):
+        h = "%04d" % int(round(ph * (360 + az)))
+        v = "%04d" % int(round(pv * (360 + el)))
+        return b"W" + h.encode() + bytes([ph]) + v.encode() + bytes([pv]) + bytes([k]) + b" "
+
+    def answer(self):
+        r = self.read_until(end=b" ", n=12, t=0.8)
+        if len(r) >= 12 and r[0:1] == b"W":
+            p = parse_spid(r[:12])
+            if p is not None:
+                az, el, self.ph, self.pv = p
+                return az, el
+        return None
+
+    def ask(self):
+        self.ser.write(self.packet(0x1F))
+        p = self.answer()
+        return None if p is None else (p[0], p[1] if self.has_el else None)
+
+    def send_goto(self, az, el):
+        self.ser.write(self.packet(0x2F, az, el if (self.has_el and el is not None) else 0.0, self.ph, self.pv))
+
+    def send_stop(self):
+        self.ser.write(self.packet(0x0F))
+        self.answer()
+
+
+def parse_spid(r):
+    """12-byte answer -> (az, el, ph, pv) or None"""
+    if len(r) < 12 or r[0] != ord("W"):
+        return None
+    ph, pv = r[5] or 1, r[10] or 1
+    az = r[1] * 100 + r[2] * 10 + r[3] + r[4] / 10.0 - 360
+    el = r[6] * 100 + r[7] * 10 + r[8] + r[9] / 10.0 - 360
+    return az % 360, el, ph, pv
+
+
+class Rotctld(PolledRotor):
+    """Hamlib rotctld over TCP ('p' = position, 'P az el', 'S' = stop): any rotator Hamlib knows."""
+    has_el = True
+
+    def __init__(self, address, sock_factory=None):
+        host, _, port = (address or "localhost:4533").partition(":")
+        self.addr = (host or "localhost", int(port or 4533))
+        self.sock_factory = sock_factory
+        super().__init__()
+
+    def open_link(self):
+        if self.sock_factory is None:
+            import socket
+            self.sock_factory = lambda a: socket.create_connection(a, timeout=2)   # noqa: E731
+        self.sock = self.sock_factory(self.addr)
+        self.rbuf = b""
+
+    def close_link(self):
+        self.sock.close()
+
+    def reconnect(self):
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+        try:
+            self.open_link()
+        except Exception:
+            pass
+
+    def lines(self, n):
+        out, t_end = [], time.time() + 2
+        while len(out) < n and time.time() < t_end:
+            while b"\n" in self.rbuf and len(out) < n:
+                ln, self.rbuf = self.rbuf.split(b"\n", 1)
+                out.append(ln.decode("ascii", "replace").strip())
+            if len(out) < n:
+                d = self.sock.recv(256)
+                if not d:
+                    raise ConnectionError("rotctld closed")
+                self.rbuf += d
+        return out
+
+    def ask(self):
+        self.sock.sendall(b"p\n")
+        ls = self.lines(2)
+        if len(ls) == 2 and not ls[0].startswith("RPRT"):
+            return float(ls[0]) % 360, float(ls[1])
+        return None
+
+    def send_goto(self, az, el):
+        self.sock.sendall(b"P %.1f %.1f\n" % (az, 0.0 if el is None else el))
+        self.lines(1)
+
+    def send_stop(self):
+        self.sock.sendall(b"S\n")
+        self.lines(1)
+
+
 def open_rotor(kind, address="", port="", port_factory=None, http=None, background=False):
+    if kind in ("gs232", "gs232_az"):
+        return Gs232(port, kind == "gs232", port_factory)
+    if kind in ("spid", "spid_az"):
+        return Spid(port, kind == "spid", port_factory, baud=600 if kind == "spid" else 1200)
+    if kind == "rotctld":
+        return Rotctld(address, sock_factory=http)
     if kind == "prosistel_wifi":
         return ProsistelWifi(address, http=http, background=background)
     if kind == "prosistel_usb":

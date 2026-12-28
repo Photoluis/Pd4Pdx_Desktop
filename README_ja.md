@@ -15,7 +15,7 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
-バージョン **0.50.0** · 完全なドキュメントは[英語の README](README.md) にあります。
+バージョン **0.51.0** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 

@@ -15,7 +15,7 @@
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
-版本 **0.50.0** · 完整文档见[英文 README](README.md)。
+版本 **0.51.0** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 

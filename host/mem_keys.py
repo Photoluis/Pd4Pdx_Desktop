@@ -25,6 +25,10 @@ def describe(mem):
     if mem.get("name"):
         return str(mem["name"])
     view = mem.get("view", "")
+    pic = mem.get("pic") or {}
+    if pic.get("dial"):                                # v0.50.1: SSTV / SSDV memory (module RX)
+        f = float(pic["dial"])
+        return (f"{f % 100:.4f}" if f > 1000 else f"{f:.4f}") + f" {pic.get('mode', '')}".rstrip()
     if mem.get("sdr"):
         f = float(mem["sdr"])
         return (f"{f % 100:.4f}" if f > 1000 else f"{f:.4f}") + f" {mem.get('mode', '')}".rstrip()
@@ -43,6 +47,11 @@ def tooltip(mem, ctx_label=""):
         return head + T("Empty memory · right click = store what is in use now")
     rows = [str(mem["name"])] if mem.get("name") else []
     rows.append(T("Spectrum") + ": " + VIEW_SHORT.get(mem.get("view", ""), mem.get("view", "")))
+    pic = mem.get("pic") or {}
+    if pic.get("dial"):
+        rows.append(f"RX {str(mem.get('op', 'SSTV')).upper()} {float(pic['dial']):.6f} MHz {pic.get('mode', '')}")
+        if pic.get("up"):
+            rows.append(f"TX {float(pic['up']):.6f} MHz {pic.get('side', '')}")
     if mem.get("sdr"):
         rows.append(f"SDR {float(mem['sdr']):.6f} MHz {mem.get('mode', '')}")
     if mem.get("rx"):
@@ -100,6 +109,17 @@ class EditDialog(W.QDialog):
             self.mode.addItems(SDR_MODES)
             self.mode.setCurrentText(str(mem.get("mode", "USB")))
             f.addRow(T("Mode"), self.mode)
+        pic = mem.get("pic") or {}
+        self.pic_fields = {}
+        for key, label in (("dial", "RX"), ("up", "TX")):
+            if pic.get(key):
+                w = W.QDoubleSpinBox()
+                w.setRange(0.1, 30000.0)
+                w.setDecimals(6)
+                w.setSuffix(" MHz")
+                w.setValue(float(pic[key]))
+                self.pic_fields[key] = w
+                f.addRow(label, w)
         if mem.get("rx"):
             f.addRow("RX", spin("rx", 0.1, 30000.0, 4, " MHz"))
             if mem.get("sr"):
@@ -124,6 +144,10 @@ class EditDialog(W.QDialog):
             m.pop("name", None)
         for k, w in self.fields.items():
             m[k] = int(w.value()) * 1000 if k == "sr" else round(float(w.value()), 6)
+        if self.pic_fields:
+            m["pic"] = dict(m.get("pic") or {})
+            for k, w in self.pic_fields.items():
+                m["pic"][k] = round(float(w.value()), 6)
         if "sdr" in m and hasattr(self, "mode"):
             m["mode"] = self.mode.currentText()
         return m
