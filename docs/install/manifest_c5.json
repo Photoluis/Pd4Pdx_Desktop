@@ -1,0 +1,15 @@
+{
+  "name": "Pd4Pdx Desktop host firmware ESP32-C5 (NOT the DATV beacon)",
+  "version": "PDX-C5-0.2.1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C5",
+      "parts": [
+        { "path": "firmware/c5/bootloader.bin", "offset": 8192 },
+        { "path": "firmware/c5/partition-table.bin", "offset": 32768 },
+        { "path": "firmware/c5/pd4pdx_desktop_c5_0.2.1.bin", "offset": 65536 }
+      ]
+    }
+  ]
+}

@@ -541,6 +541,7 @@ class ModulePanel(W.QWidget):
 
     def attach(self, owner, text):
         self.owner = owner
+        self.elsewhere = False
         self.title.setText(text)
 
     def setup(self, rate, dial_mhz, mode, text=None):

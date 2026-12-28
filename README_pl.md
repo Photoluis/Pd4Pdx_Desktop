@@ -15,7 +15,7 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
-Wersja **0.48.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
+Wersja **0.49.1** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 

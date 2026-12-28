@@ -316,6 +316,26 @@ IT = {
     "Folder of the SSTV pictures": "Cartella delle immagini SSTV", "lines": "righe", "saved": "salvata",
     "clock": "orologio", "complete": "completa", "signal lost": "segnale perso", "audio ended": "audio finito",
     "stopped": "fermo",
+    "RF spectrum in the SSTV window": "Spettro RF nella finestra SSTV",
+    "Tick the pictures of the TX AUTO list; click = show it in the TX tab":
+        "Spunta le immagini della scaletta TX AUTO; clic = mostrala nella scheda TX",
+    "Add pictures…": "Aggiungi immagini…", "Add this one": "Aggiungi questa",
+    "Add the picture loaded in the TX tab (or the test card)": "Aggiunge l'immagine caricata nella scheda TX (o il monoscopio)",
+    "Earlier in the list": "Prima nella scaletta", "Later in the list": "Dopo nella scaletta", "Remove": "Rimuovi",
+    "One transmission every N minutes (from start to start)": "Una trasmissione ogni N minuti (da inizio a inizio)",
+    "Repeat the cycle of the ticked pictures": "Ripeti il ciclo delle immagini spuntate",
+    "Number of cycles (∞ = until STOP)": "Numero di cicli (∞ = fino a STOP)", "Every": "Ogni",
+    "TX AUTO off": "TX AUTO spento", "STOP TX AUTO": "STOP TX AUTO",
+    "TX AUTO: tick at least one picture": "TX AUTO: spunta almeno un'immagine",
+    "TX AUTO stopped": "TX AUTO fermato",
+    "TX AUTO finished: {n} transmissions": "TX AUTO finito: {n} trasmissioni",
+    "TX AUTO: picture {i}/{n} · cycle {c}/{cn} on the air": "TX AUTO: immagine {i}/{n} · ciclo {c}/{cn} in onda",
+    "TX AUTO: next picture {i}/{n} · cycle {c}/{cn} in {t}": "TX AUTO: prossima immagine {i}/{n} · ciclo {c}/{cn} tra {t}",
+    "picture not readable": "immagine non leggibile",
+    "Checking the firmware of the board…": "Controllo del firmware della scheda…",
+    "Pd4Pdx Desktop firmware found": "Firmware di Pd4Pdx Desktop presente",
+    "Board firmware": "Firmware della scheda", "Firmware of this program": "Firmware di questo programma",
+    "RF modulator": "Modulatore RF", "Open the web installer": "Apri l'installatore web",
     "SSTV (RX · TX · gallery)": "SSTV (RX · TX · galleria)",
     "S/N (sync pulses, 3 kHz)": "S/N (impulsi di sincronismo, 3 kHz)",
     "SSDV: the picture as a JPEG in packets (as the balloons), sent in RTTY; the receiver rebuilds it even with missing packets":
@@ -329,8 +349,8 @@ IT = {
     "Uplink dial frequency (suppressed carrier). QO-100 NB: 2400.000-2400.500 MHz":
         "Frequenza di sintonia dell'uplink (portante soppressa). QO-100 NB: 2400,000-2400,500 MHz",
     "Pluto TX attenuation (0 = maximum power)": "Attenuazione TX della Pluto (0 = potenza massima)",
-    "Sound card: if it is connected to a transmitter, PLAY puts it on the air. ADALM-Pluto: PLAY transmits on the uplink after a confirmation. IQ file: nothing goes on the air.":
-        "Scheda audio: se è collegata a un trasmettitore, PLAY va in onda. ADALM-Pluto: PLAY trasmette sull'uplink dopo una conferma. File IQ: niente va in onda.",
+    "Sound card: if it is connected to a transmitter, PLAY puts it on the air. ADALM-Pluto / HackRF: PLAY transmits on the uplink at once (no confirmation). IQ file: nothing goes on the air.":
+        "Scheda audio: se è collegata a un trasmettitore, PLAY va in onda. ADALM-Pluto / HackRF: PLAY trasmette subito sull'uplink (nessuna conferma). File IQ: niente va in onda.",
     "TX PLUTO": "TX PLUTO", "WRITE IQ FILE": "SCRIVI FILE IQ", "RF transmission": "Trasmissione RF",
     "Transmit this picture with the ADALM-Pluto?": "Trasmettere questa immagine con la ADALM-Pluto?",
     "IQ file": "File IQ", "ON AIR (Pluto)": "IN ONDA (Pluto)", "writing IQ…": "scrivo l'IQ…",

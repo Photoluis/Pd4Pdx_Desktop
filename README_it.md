@@ -15,7 +15,7 @@ Stazione DATV e banda stretta radioamatoriale per il PC (**Windows 10/11 e Linux
 - **Modalità operativa** (riga MODO): DATV QO-100, DATV TROPO (corrispondente dal locatore, GOTO del rotore, registro QSO inviato a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: un solo modo alla volta possiede ricevitore, display, spettro e PTT.
 - Interfaccia in **12 lingue** (Impostazioni → Lingua).
 
-Versione **0.48.0** · La documentazione completa è nel [README in inglese](README.md).
+Versione **0.49.1** · La documentazione completa è nel [README in inglese](README.md).
 
 ## Satelliti
 

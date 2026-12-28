@@ -173,8 +173,6 @@ class RxTab(W.QWidget):
         self.start_button.toggled.connect(self.toggle)
         row.addWidget(W.QLabel(T("Source")))
         row.addWidget(self.source, 1)
-        for w in (self.listen, W.QLabel("🔊"), self.rx_vol, self.fast, self.auto_sync, self.start_button):
-            row.addWidget(w)
         lay.addLayout(row)
         self.sdr_row = W.QWidget()
         sr = W.QHBoxLayout(self.sdr_row)
@@ -218,8 +216,9 @@ class RxTab(W.QWidget):
             if t:
                 sr.addWidget(W.QLabel(t))
             sr.addWidget(wdg)
-        sr.addStretch(1)
-        lay.addWidget(self.sdr_row)
+        row.addWidget(self.sdr_row)                     # v0.49.0: one row of controls (more room for the picture)
+        for w in (self.listen, W.QLabel("🔊"), self.rx_vol, self.fast, self.auto_sync, self.start_button):
+            row.addWidget(w)
         self.sdr = None
         self.sinks = []                               # other decoders of the same audio (SSDV / RTTY)
         self.src_label = ""
@@ -228,8 +227,10 @@ class RxTab(W.QWidget):
         self.dial.valueChanged.connect(self.dial_changed)
         self.lo.valueChanged.connect(self.lo_changed)
         self.dmode.currentIndexChanged.connect(lambda _i: self.mode_changed())
-        info = W.QHBoxLayout()
+        info = W.QHBoxLayout()                        # v0.49.0: state and meters in the right column
+        info.setContentsMargins(0, 0, 0, 0)
         self.state = big(W.QLabel(T("stopped")))
+        self.state.setWordWrap(True)
         self.tone = W.QLabel("— Hz")
         self.tone.setToolTip(T("Audio frequency now: 1200 sync, 1500 black, 2300 white, 1900 leader of the VIS"))
         self.snr = W.QLabel("S/N —")
@@ -237,10 +238,9 @@ class RxTab(W.QWidget):
         self.level.setRange(0, 100)
         self.level.setFormat(T("level") + " %p %")
         self.level.setMaximumWidth(200)
-        info.addWidget(self.state, 1)
         for w in (self.tone, self.snr, self.level):
             info.addWidget(w)
-        lay.addLayout(info)
+        info.addStretch(1)
         split = W.QSplitter(QtCore.Qt.Horizontal)
         self.picture = Picture(T("Waiting for a VIS code (start of an SSTV picture)"))
         self.scope = AudioScope("#32ff6e", "RX")
@@ -251,14 +251,24 @@ class RxTab(W.QWidget):
         self.info = source_info.SourceInfo(win.store)
         self.info.note.hide()                             # v0.36.0: the RF spectrum is here too
         self.info.hide()
+        meters = W.QWidget()
+        ml = W.QVBoxLayout(meters)
+        ml.setContentsMargins(0, 0, 0, 0)
+        ml.addWidget(self.state)
+        ml.addLayout(info)
         right = W.QSplitter(QtCore.Qt.Vertical)
+        right.addWidget(meters)
         right.addWidget(self.info)
         right.addWidget(self.rf)
         right.addWidget(self.scope)
-        right.setSizes([420, 260, 320])
+        right.setSizes([70, 300, 230, 260])
+        right.setStretchFactor(0, 0)
         split.addWidget(self.picture)
         split.addWidget(right)
-        split.setSizes([600, 600])
+        split.setStretchFactor(0, 3)                  # v0.49.0: the received picture first
+        split.setStretchFactor(1, 2)
+        split.setSizes([1000, 620])
+        self.split = split
         lay.addWidget(split, 1)
         self.position = W.QProgressBar()
         self.position.setFormat("%v / %m s")
@@ -292,6 +302,29 @@ class RxTab(W.QWidget):
         """The RF spectrum in use: the one in the main window (v0.29.0) or this window's own."""
         host = getattr(self.win, "rf_host", None)
         return host if host is not None else self.rf
+
+    def own_window(self):
+        """v0.48.1: the SSTV window is a window of its own on the screen (not a page of the main window)."""
+        w = self.win
+        return w.isWindow() and w.isVisible()
+
+    def feed_rf(self, z):
+        """v0.48.1: ONE RF spectrum only (two big waterfalls on two monitors made everything jerky): the SSTV
+        window's own when it is a window of its own, otherwise the one in the main window."""
+        host = getattr(self.win, "rf_host", None)
+        own = host is None or self.own_window()
+        if self.rf.isHidden() == own:
+            self.rf.setVisible(own)
+        if own:
+            self.rf.feed(z)
+            if host is not None and host.owner == "SSTV" and not getattr(host, "elsewhere", False):
+                host.elsewhere = True
+                host.scope.message = T("RF spectrum in the SSTV window")
+                host.scope.update()
+        else:
+            if host is not None:
+                host.elsewhere = False
+                host.feed(z)
 
     def rf_setup(self, rate, dial, mode):
         host = getattr(self.win, "rf_host", None)
@@ -521,11 +554,7 @@ class RxTab(W.QWidget):
             self.feed(x)
         elif self.sdr is not None:
             z = self.sdr.rf()
-            host = self.rf_view()
-            if host is not self.rf:
-                host.feed(z)
-            if self.rf.isVisible():
-                self.rf.feed(z)
+            self.feed_rf(z)
             x = self.sdr.take()
             if len(x):
                 self.live.write(x)
@@ -561,8 +590,7 @@ class RxTab(W.QWidget):
             self.snr.setText(f"S/N {s:.0f} dB")
         else:                                              # between pictures: rough estimate from the spectrum
             s = self.scope.snr_db()
-            if s is not None:
-                self.snr.setText(f"S/N ~{s:.0f} dB")
+            self.snr.setText(f"S/N ~{s:.0f} dB" if s is not None else "S/N —")
 
     def handle(self, events):
         d = self.dec
@@ -1317,8 +1345,8 @@ class TxTab(W.QWidget):
         keys.addWidget(stop)
         keys.addWidget(save)
         form.addRow(keys)
-        note = W.QLabel(T("Sound card: if it is connected to a transmitter, PLAY puts it on the air. ADALM-Pluto: PLAY "
-                          "transmits on the uplink after a confirmation. IQ file: nothing goes on the air."))
+        note = W.QLabel(T("Sound card: if it is connected to a transmitter, PLAY puts it on the air. ADALM-Pluto / HackRF: "
+                          "PLAY transmits on the uplink at once (no confirmation). IQ file: nothing goes on the air."))
         note.setWordWrap(True)
         note.setObjectName("monitorInfo")
         form.addRow(note)
@@ -1331,7 +1359,14 @@ class TxTab(W.QWidget):
         top.addWidget(box)
         self.picture = Picture()
         top.addWidget(self.picture, 1)
-        lay.addLayout(top, 3)
+        topw = W.QWidget()                              # v0.49.0: picture | TX list + TX AUTO | scopes
+        topw.setLayout(top)
+        import sstv_playlist
+        self.playlist = sstv_playlist.PlaylistBox(self)
+        self.playlist.chosen.connect(self.show_listed)
+        vsplit = W.QSplitter(QtCore.Qt.Vertical)
+        vsplit.addWidget(topw)
+        vsplit.addWidget(self.playlist)
         self.scope = AudioScope("#ff3426", "TX")
         self.scope.setMinimumHeight(160)
         self.rx_scope = AudioScope("#32ff6e", "RX")
@@ -1341,7 +1376,12 @@ class TxTab(W.QWidget):
         scopes = W.QSplitter(QtCore.Qt.Horizontal)
         scopes.addWidget(self.scope)
         scopes.addWidget(self.rx_scope)
-        lay.addWidget(scopes, 2)
+        vsplit.addWidget(scopes)
+        vsplit.setStretchFactor(0, 4)
+        vsplit.setStretchFactor(1, 0)
+        vsplit.setStretchFactor(2, 2)
+        vsplit.setSizes([560, 170, 220])
+        lay.addWidget(vsplit, 1)
         for w in (self.mode, self.where, self.fmt, self.ssdv_size):
             w.currentIndexChanged.connect(lambda _i: self.compose())
         self.ssdv_q.valueChanged.connect(lambda _v: self.compose())
@@ -1399,6 +1439,32 @@ class TxTab(W.QWidget):
 
     def current_mode(self):
         return sstv.BY_NAME[self.mode.currentData()]
+
+    # --- v0.49.0: TX list and TX AUTO ---------------------------------------------------------------------------
+    def on_air(self):
+        return self.player.playing() or (self.sender is not None and self.sender.running)
+
+    def show_listed(self, path):
+        if self.on_air():
+            return
+        img = QtGui.QImage(path)
+        if not img.isNull():
+            self.source_image = img
+            self.compose()
+
+    def send_picture(self, path):
+        """TX AUTO: this picture with the mode, texts and output of the tab."""
+        img = QtGui.QImage(path)
+        if img.isNull():
+            self.time.setText(T("picture not readable") + f": {Path(path).name}")
+            return
+        self.source_image = img
+        self.compose()
+        self._auto_send = True
+        try:
+            self.play()
+        finally:
+            self._auto_send = False
 
     def load_picture(self):
         path = W.QFileDialog.getOpenFileName(self, T("Picture"), str(self.win.setting("sstvtx_dir", "")),
@@ -1590,6 +1656,9 @@ class TxTab(W.QWidget):
         if out in ("pluto", "hackrf"):
             # v0.41.0 (the user): PLAY = on the air at once, no confirmation
             uri = "hackrf" if out == "hackrf" else str(w.setting("pluto_uri", sdr_tx.pluto.DEFAULT_URI))
+        elif getattr(self, "_auto_send", False):        # TX AUTO to the IQ file: no question, one file each
+            path = str(w.folder() / time.strftime(f"TX_AUTO_{name.replace(' ', '')}_%Y%m%d_%H%M%S.cf32"))
+            uri = "file:" + path
         else:
             path = W.QFileDialog.getSaveFileName(self, T("IQ file"), str(w.folder() / f"TX_{name.replace(' ', '')}"
                                                  f"_{sdr_tx.RATE / 1e6:g}MSps.cf32"), "IQ complex64 (*.cf32)",
@@ -1649,6 +1718,8 @@ class TxTab(W.QWidget):
             self.picture.update()
 
     def stop(self):
+        if getattr(self, "playlist", None) is not None:   # v0.49.0: STOP (or the PTT) ends the TX AUTO too
+            self.playlist.stop_auto()
         was = self.player.playing() or (self.sender is not None and self.sender.running)
         if self.sender is not None:
             self.sender.stop()

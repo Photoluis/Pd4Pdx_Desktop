@@ -55,7 +55,7 @@ ZOOM_CHOICES = (70, 80, 90, 100, 110,   # v0.47.5: 70-90 % for screens narrower 
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.48.0"
+EDITION_VERSION = "0.49.1"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -476,7 +476,7 @@ class MainWindow(W.QMainWindow):
         for key in BOARD_LABELS:
             b = DeviceTile(key, {"pluto": "PLUTO", "hackrf": "HACKRF"}.get(key, key.replace("esp32", "").upper()), "tx")
             b.setToolTip(T(BOARD_LABELS[key]))
-            b.clicked.connect(lambda _=False, k=key: self.set_board(k))
+            b.clicked.connect(lambda _=False, k=key: (self.set_board(k), self.check_board_firmware(k)))
             self.board_keys.addButton(b)
             heading.addWidget(b)
             b.board = key
@@ -1222,7 +1222,7 @@ class MainWindow(W.QMainWindow):
     def show_module_panel(self):
         """The module's RF spectrum in the MONITOR SDR area of the main window (SSTV RX feeds it)."""
         owner = getattr(self, "module_owner", None)
-        if owner != "SSTV":
+        if owner != "SSTV" or getattr(self.sstv_win, "rf_host", None) is None:
             return
         rx = self.sstv_win.rx
         self.module_panel.attach(owner, rx.panel_text())
@@ -1945,8 +1945,9 @@ class MainWindow(W.QMainWindow):
         import sstv_window
         if getattr(self, "sstv_win", None) is None:
             self.sstv_win = sstv_window.SstvWindow(self.store, getattr(self, "sounds", None))
-            # v0.29.0: its RF spectrum goes to the main window, the window shows the source instead
-            self.sstv_win.rf_host = self.module_panel
+            # v0.49.0: the SSTV module keeps its own RF spectrum (the main window's panel is not used any more:
+            # inside the main window the whole module takes the free lower part)
+            self.sstv_win.rf_host = None
             self.sstv_win.takeover = self.module_takeover
             self.sstv_win.rx.show_sdr()
             i18n.translate_tree(self.sstv_win)                 # v0.26.0: 12 languages
@@ -2977,6 +2978,59 @@ class MainWindow(W.QMainWindow):
         if hasattr(self, "ports_button"):
             self.refresh_boards(force=True)
 
+    # --- v0.48.1: the S3 / C5 need the Pd4Pdx Desktop firmware: asked when the user clicks their tile -------------
+    def check_board_firmware(self, chip):
+        import board_fw
+        if chip not in board_fw.REPOS or getattr(self, "_fw_thread", None) is not None:
+            return
+        on_air = hasattr(self, "controller") and self.controller.state in ("starting", "running")
+        if on_air:
+            return
+        p = boards.port_of(getattr(self, "ports", []), chip)
+        if p is None:
+            return
+        try:
+            done = set(json.loads(self.store.value("board_fw_ok", "[]") or "[]")) if self.store else set()
+        except (TypeError, ValueError):
+            done = set()
+        if p.key in done:                      # already found with our firmware: no new reset of the board
+            return
+        self.log_line(T("Checking the firmware of the board…") + f" {p.device}")
+        box = {}
+
+        def work():
+            box["r"] = board_fw.probe(p.device, chip)
+        self._fw_thread = threading.Thread(target=work, daemon=True)
+        self._fw_thread.start()
+
+        def poll():
+            if self._fw_thread.is_alive():
+                QtCore.QTimer.singleShot(200, poll)
+                return
+            self._fw_thread = None
+            status, detail = box.get("r", ("busy", "?"))
+            if status == "ok":
+                done.add(p.key)
+                if self.store:
+                    self.store.setValue("board_fw_ok", json.dumps(sorted(done)))
+                self.log_line(T("Pd4Pdx Desktop firmware found") + f": {board_fw.LABELS[chip]} {p.device}")
+                return
+            text = board_fw.advice(chip, status, detail)
+            self.log_line(text)
+            self.firmware_warning(chip, text)
+        QtCore.QTimer.singleShot(200, poll)
+
+    def firmware_warning(self, chip, text):
+        import board_fw
+        repo = board_fw.REPOS.get(chip, "")
+        box = W.QMessageBox(W.QMessageBox.Warning, T("Board firmware"),
+                            f"{text}\n\n{T('Firmware of this program')}: {board_fw.FOLDERS.get(chip, '')}/ "
+                            f"(README, section ESP32 boards)\n{T('RF modulator')}: {repo}", W.QMessageBox.Close, self)
+        web = box.addButton(T("Open the web installer"), W.QMessageBox.ActionRole)
+        box.exec()
+        if box.clickedButton() is web:                  # v0.49.1: Chrome / Edge, the page warns: not the beacon
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl(board_fw.INSTALLER))
+
     def follow_frequency(self):
         if getattr(self, "split_bands", False):       # v0.47.3: TX on another band than the RX: the view stays
             return
@@ -3167,7 +3221,7 @@ class MainWindow(W.QMainWindow):
             self.show_mode_page(mode)
             if mode in op_modes.SDR_MONITOR_MODES:
                 self.raw_sdr_dock()                         # CW / FONIA: the MONITOR SDR above the mode page
-            elif not getattr(self, "module_owner", None):
+            else:                                           # v0.49.0: SSTV / SSDV have their own spectrum
                 self.sdr_dock.hide()
         else:
             self.mode_dock.hide()
@@ -3198,6 +3252,8 @@ class MainWindow(W.QMainWindow):
         win = getattr(self, "sstv_win", None)
         if win is not None and (win.tx.player.playing() or (win.tx.sender is not None and win.tx.sender.running)):
             return "SSTV / SSDV"
+        if win is not None and getattr(getattr(win.tx, "playlist", None), "auto_on", False):
+            return "SSTV AUTO"                               # v0.49.0: between two pictures of the TX AUTO
         cw = getattr(self, "cw_win", None)
         if cw is not None and (cw.keyer is not None or cw.sender is not None or cw.tune_button.isChecked()):
             return "CW"
@@ -3433,6 +3489,8 @@ class MainWindow(W.QMainWindow):
                     else:
                         win.show()
                 detach.setText("⤓ " + T("Back in the main window"))
+                if key == "pictures" and not self.sstv_detached():
+                    self.sstv_sep_action.setChecked(True)   # v0.49.0: detached by hand = remembered
             else:
                 for win in wins:
                     self.embed(win, body)
@@ -3445,9 +3503,13 @@ class MainWindow(W.QMainWindow):
 
     # --- v0.36.0: the SSTV / SSDV window on its own, maximized ------------------------------------------------
     def sstv_detached(self):
+        """v0.49.0: inside the main window by default (the user detaches it by hand, and that is remembered)."""
         if self.store in (None, False):
-            return True
-        return str(self.store.value("sstv_detached", "true")).lower() == "true"
+            return False
+        if self.store.value("sstv_embed_v049", None) is None:   # once: the old default (apart) goes back inside
+            self.store.setValue("sstv_embed_v049", "1")
+            self.store.setValue("sstv_detached", "false")
+        return str(self.store.value("sstv_detached", "false")).lower() == "true"
 
     def set_sstv_detached(self, on):
         if self.store not in (None, False):

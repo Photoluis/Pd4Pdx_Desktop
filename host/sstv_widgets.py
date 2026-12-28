@@ -97,7 +97,9 @@ class AudioScope(W.QWidget):
             return None
         n = float(np.median(noise))
         s = float(np.sum(sig)) - n * len(sig)
-        return 10 * np.log10(max(s, 1e-12) / (n * len(sig)))
+        if n <= 0 or s <= 0.2 * n * len(sig):             # v0.48.1: noise only (white noise reads ~-10 dB; was "-117 dB")
+            return None
+        return 10 * np.log10(s / (n * len(sig)))
 
     def x_of(self, hz, w):
         return hz / self.fmax * w

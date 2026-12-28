@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pd4Pdx Desktop · ESP32-S3 / ESP32-C5 firmware installer</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#f0b429;--grn:#57ab5a;--red:#e5534b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:23px;margin:0 0 4px;word-break:break-word}
+.sub{color:var(--mut);margin:0 0 20px}
+.lang{float:right}
+.lang button{background:none;border:1px solid var(--acc);color:var(--acc);border-radius:6px;padding:3px 10px;cursor:pointer;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.card h2{font-size:17px;color:var(--acc);margin:0 0 8px}
+ol,ul{margin:6px 0 0;padding-left:22px}
+li{margin:0 0 6px}
+code{background:#0b0f14;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:14px}
+.warn{border:2px solid var(--red);background:#2a1214}
+.warn h2{color:#ff6b61;font-size:20px}
+.warn b{color:#fff}
+.boards{display:flex;gap:14px;flex-wrap:wrap}
+.board{flex:1 1 300px;text-align:center}
+.board h2{font-size:20px}
+.ver{color:var(--mut);font-size:14px;margin:0 0 12px}
+esp-web-install-button button[slot=activate]{background:var(--grn);color:#0d1117;border:0;border-radius:8px;padding:13px 26px;font-weight:700;font-size:17px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td{border-top:1px solid var(--line);padding:5px 6px;vertical-align:top}
+td:first-child{color:var(--mut);white-space:nowrap}
+a{color:var(--acc)}
+[data-l]{display:none}
+html[lang=en] [data-l=en],html[lang=it] [data-l=it]{display:revert}
+</style>
+</head>
+<body>
+<main>
+  <div class="lang"><button id="sw" type="button">IT / EN</button></div>
+  <h1>Pd4Pdx Desktop · ESP32-S3 / ESP32-C5</h1>
+  <p class="sub" data-l="en">Install from the browser the <b>host firmware</b> that turns an ESP32-S3 or ESP32-C5 into a DVB-S2 transmitter driven by <a href="https://github.com/Photoluis/Pd4Pdx_Desktop">Pd4Pdx Desktop</a> over USB (no ESP-IDF needed).</p>
+  <p class="sub" data-l="it">Installa dal browser il <b>firmware host</b> che trasforma una ESP32-S3 o ESP32-C5 in un trasmettitore DVB-S2 comandato da <a href="https://github.com/Photoluis/Pd4Pdx_Desktop">Pd4Pdx Desktop</a> via USB (senza ESP-IDF).</p>
+
+  <div class="card warn">
+    <h2 data-l="en">⚠ This is NOT the firmware of the PDX DATV Beacon</h2>
+    <h2 data-l="it">⚠ Questo NON è il firmware del Beacon DATV PDX</h2>
+    <ul data-l="en">
+      <li><b>This firmware works only with Pd4Pdx Desktop on a PC.</b> The board does not transmit on its own, has no web page, no camera, no test card and no beacon sequence.</li>
+      <li>Installing it <b>erases the whole flash</b>: a beacon firmware, its settings and the video / test card areas are lost. Save the flash first if you need it: <code>esptool read_flash 0 ALL backup.bin</code>.</li>
+      <li>Want the stand-alone beacon? Use its own installer: <a href="https://photoluis.github.io/Esp32s3-cam-pdx-datv-beacon/">ESP32-S3-CAM PDX DATV Beacon</a> · <a href="https://photoluis.github.io/ESP32-C5_13-6CM_pdx-datv-beacon/">ESP32-C5 13/6 cm PDX DATV Beacon</a>. You can go from one to the other at any time with the two installers.</li>
+      <li>The ESP32-C3 does not need anything from this page: it uses the original ESP32-DATV firmware of SP8ESA.</li>
+    </ul>
+    <ul data-l="it">
+      <li><b>Questo firmware funziona solo con Pd4Pdx Desktop su un PC.</b> La scheda non trasmette da sola, non ha pagina web, telecamera, monoscopio né sequenza del beacon.</li>
+      <li>L'installazione <b>cancella tutta la flash</b>: un firmware del beacon, le sue impostazioni e le aree del video / monoscopio vanno perse. Se ti serve, salva prima la flash: <code>esptool read_flash 0 ALL backup.bin</code>.</li>
+      <li>Vuoi il beacon autonomo? Usa il suo installatore: <a href="https://photoluis.github.io/Esp32s3-cam-pdx-datv-beacon/">ESP32-S3-CAM PDX DATV Beacon</a> · <a href="https://photoluis.github.io/ESP32-C5_13-6CM_pdx-datv-beacon/">ESP32-C5 13/6 cm PDX DATV Beacon</a>. Puoi passare dall'uno all'altro quando vuoi con i due installatori.</li>
+      <li>La ESP32-C3 non ha bisogno di nulla da questa pagina: usa il firmware originale ESP32-DATV di SP8ESA.</li>
+    </ul>
+  </div>
+
+  <div class="boards">
+    <div class="card board">
+      <h2>ESP32-S3</h2>
+      <p class="ver">PDX-S3-0.2.0 · DVB-S / DVB-S2 QPSK · 13 cm</p>
+      <esp-web-install-button manifest="manifest_s3.json">
+        <button slot="activate"><span data-l="en">Install on the ESP32-S3</span><span data-l="it">Installa sulla ESP32-S3</span></button>
+        <span slot="unsupported"><span data-l="en">Your browser does not support Web Serial: use Chrome or Edge on a computer.</span><span data-l="it">Il browser non supporta Web Serial: usa Chrome o Edge su un computer.</span></span>
+        <span slot="not-allowed"><span data-l="en">Web Serial needs a secure page (https or localhost).</span><span data-l="it">Web Serial richiede una pagina sicura (https o localhost).</span></span>
+      </esp-web-install-button>
+    </div>
+    <div class="card board">
+      <h2>ESP32-C5</h2>
+      <p class="ver">PDX-C5-0.2.1 · DVB-S / DVB-S2 QPSK · 13 cm + 6 cm</p>
+      <esp-web-install-button manifest="manifest_c5.json">
+        <button slot="activate"><span data-l="en">Install on the ESP32-C5</span><span data-l="it">Installa sulla ESP32-C5</span></button>
+        <span slot="unsupported"><span data-l="en">Your browser does not support Web Serial: use Chrome or Edge on a computer.</span><span data-l="it">Il browser non supporta Web Serial: usa Chrome o Edge su un computer.</span></span>
+        <span slot="not-allowed"><span data-l="en">Web Serial needs a secure page (https or localhost).</span><span data-l="it">Web Serial richiede una pagina sicura (https o localhost).</span></span>
+      </esp-web-install-button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 data-l="en">Boards</h2><h2 data-l="it">Schede</h2>
+    <table>
+      <tr><td>ESP32-S3</td><td data-l="en">ESP32-S3 with <b>octal PSRAM</b> (N8R8, N16R8: for example DevKitC-1 N16R8). Without PSRAM the firmware does not start. USB native or USB-UART port. Status LED, where the board has it: WS2812 on GPIO48 (yellow = waiting, red blinking = TX).</td><td data-l="it">ESP32-S3 con <b>PSRAM octal</b> (N8R8, N16R8: per esempio DevKitC-1 N16R8). Senza PSRAM il firmware non parte. Porta USB nativa o USB-UART. LED di stato, se la scheda lo ha: WS2812 su GPIO48 (giallo = attesa, rosso lampeggiante = TX).</td></tr>
+      <tr><td>ESP32-C5</td><td data-l="en">ESP32-C5 with 4 MB flash or more (for example Waveshare ESP32-C5-Zero). 13 and 6 cm, symbol rates 66-500 kS. Antenna IPEX/PCB per band and 5-output relay sequencer, set from Pd4Pdx Desktop (Settings → Antenna and sequencer).</td><td data-l="it">ESP32-C5 con 4 MB di flash o più (per esempio Waveshare ESP32-C5-Zero). 13 e 6 cm, symbol rate 66-500 kS. Antenna IPEX/PCB per banda e sequencer a 5 relè, impostati da Pd4Pdx Desktop (Impostazioni → Antenna e sequencer).</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 data-l="en">How to</h2><h2 data-l="it">Procedura</h2>
+    <ol data-l="en">
+      <li>Connect the board to the computer with a data USB cable. Use Chrome or Edge.</li>
+      <li>Press the button of your board and choose its port. If the port does not appear or the connection fails: hold <b>BOOT</b>, press and release <b>RESET</b>, release BOOT, then try again.</li>
+      <li>Accept the erase of the flash (see the warning above) and wait for the end.</li>
+      <li>Press RESET (or unplug and plug the board), open Pd4Pdx Desktop and click the <b>S3</b> or <b>C5</b> tile: the program asks the board and confirms "Pd4Pdx Desktop firmware found".</li>
+    </ol>
+    <ol data-l="it">
+      <li>Collega la scheda al computer con un cavo USB dati. Usa Chrome o Edge.</li>
+      <li>Premi il tasto della tua scheda e scegli la sua porta. Se la porta non compare o il collegamento non riesce: tieni premuto <b>BOOT</b>, premi e rilascia <b>RESET</b>, rilascia BOOT e riprova.</li>
+      <li>Accetta la cancellazione della flash (vedi l'avviso sopra) e aspetta la fine.</li>
+      <li>Premi RESET (o stacca e riattacca la scheda), apri Pd4Pdx Desktop e clicca la tessera <b>S3</b> o <b>C5</b>: il programma interroga la scheda e conferma "Firmware di Pd4Pdx Desktop presente".</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2 data-l="en">Files and sources</h2><h2 data-l="it">File e sorgenti</h2>
+    <p data-l="en">Sources: folders <a href="https://github.com/Photoluis/Pd4Pdx_Desktop/tree/main/firmware_s3">firmware_s3</a> and <a href="https://github.com/Photoluis/Pd4Pdx_Desktop/tree/main/firmware_c5">firmware_c5</a> (ESP-IDF 6.1). The RF modulators come from the beacon projects <a href="https://github.com/Photoluis/Esp32s3-cam-pdx-datv-beacon">Esp32s3-cam-pdx-datv-beacon</a> and <a href="https://github.com/Photoluis/ESP32-C5_13-6CM_pdx-datv-beacon">ESP32-C5_13-6CM_pdx-datv-beacon</a>; the USB protocol is the one of Pd4Pdx Desktop. Binaries and SHA-256: <a href="firmware/SHA256SUMS.txt">SHA256SUMS.txt</a> (S3: bootloader 0x0, C5: bootloader 0x2000; partition table 0x8000, application 0x10000).</p>
+    <p data-l="it">Sorgenti: cartelle <a href="https://github.com/Photoluis/Pd4Pdx_Desktop/tree/main/firmware_s3">firmware_s3</a> e <a href="https://github.com/Photoluis/Pd4Pdx_Desktop/tree/main/firmware_c5">firmware_c5</a> (ESP-IDF 6.1). I modulatori RF vengono dai progetti dei beacon <a href="https://github.com/Photoluis/Esp32s3-cam-pdx-datv-beacon">Esp32s3-cam-pdx-datv-beacon</a> e <a href="https://github.com/Photoluis/ESP32-C5_13-6CM_pdx-datv-beacon">ESP32-C5_13-6CM_pdx-datv-beacon</a>; il protocollo USB è quello di Pd4Pdx Desktop. Binari e SHA-256: <a href="firmware/SHA256SUMS.txt">SHA256SUMS.txt</a> (S3: bootloader 0x0, C5: bootloader 0x2000; tabella delle partizioni 0x8000, applicazione 0x10000).</p>
+    <p data-l="en" class="ver">Amateur radio use only: transmit only on the frequencies and with the power allowed by your licence.</p>
+    <p data-l="it" class="ver">Solo per uso radioamatoriale: trasmetti solo sulle frequenze e con la potenza consentite dalla tua licenza.</p>
+  </div>
+</main>
+<script>
+(function(){
+  var h=document.documentElement, k="pd4pdx_install_lang";
+  var l=localStorage.getItem(k)||((navigator.language||"en").toLowerCase().indexOf("it")===0?"it":"en");
+  h.lang=l;
+  document.getElementById("sw").onclick=function(){h.lang=(h.lang==="it")?"en":"it";localStorage.setItem(k,h.lang);};
+})();
+</script>
+</body>
+</html>

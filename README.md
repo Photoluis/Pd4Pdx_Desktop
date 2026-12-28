@@ -23,7 +23,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.48.0**.
+Version **0.49.1**.
 
 ## Main window
 
@@ -132,8 +132,12 @@ LNB, with the same spectrum, waterfall and fine tuning.
   click = signal at 1700 Hz, wheel = fine tuning.
 - Every picture is archived (PNG + WAV of the transmission + JSON telemetry) in the **gallery** (player,
   decode again, delete).
-- **TX**: picture or test card with two texts, to the sound card, to the **Pluto in SSB** (70-6000 MHz) or to
-  an IQ file (no RF). While sending, the line (SSTV) or the packet (SSDV) on the air is shown.
+- **TX**: picture or test card with two texts, to the sound card, to the **Pluto or HackRF in SSB** (USB/LSB) or
+  to an IQ file (no RF). While sending, the line (SSTV) or the packet (SSDV) on the air is shown.
+- **TX list and TX AUTO**: a strip of pictures with flags (ticked = in the list, in order); TX AUTO sends them one
+  every N minutes, one cycle or LOOP with N cycles (∞ = until STOP). STOP or PTT ends it.
+- In the SSTV / SSDV mode the whole module fills the lower part of the main window; *Detach in a window* puts it
+  on another monitor (remembered).
 
 | RX | TX | Gallery |
 |---|---|---|
@@ -194,6 +198,38 @@ Why it is worth it:
 - **For everyone:** the [public leaderboard](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), where each tester downloads their scroll and medals.
 - **Privacy:** nothing leaves the PC before you register and press SEND; the leaderboard shows only callsign,
   rank and points, and only if you tick it. The e-mail is optional and never shown.
+
+## ESP32 boards (C3, S3, C5): which firmware
+
+| Board | Firmware it needs | Where |
+|---|---|---|
+| **ESP32-C3** | the original **ESP32-DATV v0.1.1** firmware of SP8ESA (unchanged) | [SP8ESA/ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV) release |
+| **ESP32-S3** | the **Pd4Pdx Desktop host firmware** for the S3 | folder [`firmware_s3/`](firmware_s3/) of this repository |
+| **ESP32-C5** | the **Pd4Pdx Desktop host firmware** for the C5 (13 and 6 cm) | folder [`firmware_c5/`](firmware_c5/) of this repository |
+
+The S3 and C5 host firmware speaks the USB protocol of Pd4Pdx Desktop (INFO, symbol stream, reports) and uses the
+RF modulator of the IZ7PDX beacon projects:
+
+- ESP32-S3: [Esp32s3-cam-pdx-datv-beacon](https://github.com/Photoluis/Esp32s3-cam-pdx-datv-beacon)
+- ESP32-C5: [ESP32-C5_13-6CM_pdx-datv-beacon](https://github.com/Photoluis/ESP32-C5_13-6CM_pdx-datv-beacon)
+
+**Web installer (Chrome / Edge, no ESP-IDF): https://photoluis.github.io/Pd4Pdx_Desktop/install/** — one button for
+the S3 (PDX-S3-0.2.0) and one for the C5 (PDX-C5-0.2.1).
+
+> ⚠ **This is NOT the firmware of the PDX DATV beacons.** It works only with Pd4Pdx Desktop on a PC: the board does not
+> transmit on its own, has no web page and no test card. Installing it erases the whole flash (beacon, settings, video
+> areas). To go back to the stand-alone beacon use its own installer:
+> [S3 beacon](https://photoluis.github.io/Esp32s3-cam-pdx-datv-beacon/) ·
+> [C5 beacon](https://photoluis.github.io/ESP32-C5_13-6CM_pdx-datv-beacon/).
+
+**A board with the beacon firmware does not work with Pd4Pdx Desktop**: the beacon transmits on its own and does not
+answer the host. Load the host firmware of this repository with the web installer, or build it (ESP-IDF 6.1: `idf.py build` in the folder,
+then `idf.py -p COMx flash`; or esptool with the files of the build: S3 bootloader at 0x0, C5 bootloader at 0x2000,
+partition table at 0x8000, application at 0x10000). Save the old flash first (`esptool read_flash 0 ALL backup.bin`).
+
+When you click the **S3** or **C5** tile, Pd4Pdx Desktop asks the board (INFO; opening the port restarts the board,
+never while on air). Without the right firmware it says so in the log and in a window, with these links. A board
+found with the right firmware is remembered and not asked again.
 
 ## Install - Windows 10/11
 

@@ -2,6 +2,24 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.49.1 — 28/12/2026
+
+- **Web installer** for the ESP32-S3 and ESP32-C5 host firmware (`docs/install/`, GitHub Pages, ESP Web Tools 10.5.2, Chrome / Edge): PDX-S3-0.2.0 and PDX-C5-0.2.1, the same binaries tested on the air, with SHA-256. A clear warning: it is NOT the firmware of the PDX DATV beacons, it erases the flash, links to the beacon installers to go back.
+- The firmware warning of the S3 / C5 tile gives the installer address and a button "Open the web installer". README: link and warning in *ESP32 boards*.
+
+## v0.49.0 — 28/12/2026
+
+- SSTV / SSDV: the whole module goes **inside the main window**, in the free lower part (no more empty, switched-off MONITOR SDR panel). It can still be detached by hand ("Detach in a window"), and the choice is remembered. An old "separate window" setting goes back inside once.
+- SSTV RX: more room for the received picture: all the controls in one row, state and meters in the right column with the source card, RF and audio spectra.
+- SSTV / SSDV TX: **list of pictures** with flags (tick = in the list, numbered in order, ◀ ▶ to move, click = shown in the TX tab; pictures copied into `<SSTV folder>/tx_gallery`), and **TX AUTO**: the ticked pictures in order, one every N minutes (start to start; after a longer transmission a 3 s pause), one cycle or LOOP with N cycles (∞ = until STOP). Every picture goes out with the mode, texts and output of the TX tab. STOP or PTT ends it; during TX AUTO the operating mode cannot change.
+
+## v0.48.1 — 28/12/2026
+
+- SSTV: **one RF spectrum only**. With the SSTV window apart (second monitor) only its own spectrum is drawn and the main window says where it is; with the SSTV page inside the main window only the main window's one. Two big waterfalls on two monitors slowed everything down.
+- SSTV: the rough S/N between pictures shows "—" when there is only noise (it showed "-117 dB").
+- Satellites: picture, sky and compass row twice as tall (520 px) and smaller when the window has no room.
+- ESP32-S3 / ESP32-C5: clicking the tile asks the board (INFO, never on air) whether it has the Pd4Pdx Desktop firmware; if not, a window and a log line say what to load (`firmware_s3/`, `firmware_c5/`) with the links of the RF modulator repositories. README: section *ESP32 boards: which firmware*.
+
 ## v0.48.0 — 27/12/2026
 
 - **APRS / packet map in high resolution:** online tiles of Esri World Imagery (satellite), satellite + place names, or Esri World Street Map, drawn natively (`host/map_tiles.py`, the same sources Leaflet / Folium use), over the built-in offline map. Downloaded in the background, cached on the PC for 30 days, coarser tile shown until the sharp one arrives; only tile coordinates are sent. Attribution shown on the map.
