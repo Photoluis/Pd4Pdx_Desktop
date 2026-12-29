@@ -82,7 +82,7 @@ class SkyPlot(W.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.track, self.sat, self.label, self.note = [], None, "", ""
-        self.setMinimumSize(200, 200)
+        self.setMinimumSize(110, 90)                    # v0.56.0: lower in the main window (was 200 x 200)
         self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
 
     def set_data(self, track, sat, label="", note=""):
@@ -275,7 +275,7 @@ class SatPhoto(W.QWidget):
         super().__init__(parent)
         self.name, self.path, self.pix = "", None, None
         self.credit = ""
-        self.setMinimumSize(200, 150)
+        self.setMinimumSize(150, 90)                    # v0.56.0: was 200 x 150
         self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
 
     def set_satellite(self, name):
@@ -390,6 +390,7 @@ class SourceInfo(W.QWidget):
         self.table.setWordWrap(True)
         self.table.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.table.setMinimumWidth(260)
+        self.table.setSizePolicy(W.QSizePolicy.Preferred, W.QSizePolicy.Ignored)   # v0.56.0: no height of its own
         row.addWidget(self.table, 5)
         lay.addLayout(row, 1)
         self.timer = QtCore.QTimer(self)

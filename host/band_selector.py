@@ -8,7 +8,8 @@ from band_views import BAND_ORDER, BAND_KEYS, VIEW_RANGE, band_access
 from i18n import T
 
 RANGE_TEXT = {"4m": "70.0–70.5", "2m": "144–146", "70cm": "430–440", "23cm": "1240–1300", "13cm": "2300–2450",
-              "9cm": "3400–3410", "6cm": "5650–5850", "qo100": "10490–10500", "qo100nb": "10489.5–10490"}
+              "9cm": "3400–3410", "6cm": "5650–5850", "3cm": "10000–10500", "qo100": "10490–10500",
+              "qo100nb": "10489.5–10490"}
 
 
 K = 1.56         # v0.47.3: keys 20 % larger; v0.47.4: another 30 % (the user, 27/12)
@@ -51,6 +52,20 @@ class BandKey(W.QAbstractButton):
         p.setFont(f)
         p.setPen(txt)
         p.drawText(QtCore.QRectF(r.x(), r.y() + 2 * K, r.width(), 20 * K), QtCore.Qt.AlignCenter, BAND_KEYS[self.view])
+        if self.view == "3cm":                            # v0.56.0: x3 = TX on the 3rd harmonic (SETTINGS)
+            import harmonic
+            tag = "×3" if harmonic.CFG.get("mode") == "harmonic3" else "F"
+            f2 = QtGui.QFont(f)
+            f2.setPixelSize(round(9 * K))
+            p.setFont(f2)
+            box = QtCore.QRectF(r.right() - 20 * K, r.y() + 3 * K, 17 * K, 11 * K)
+            p.setPen(QtCore.Qt.NoPen)
+            p.setBrush(QtGui.QColor("#ff9a1f" if use else "#3a2a10"))
+            p.drawRoundedRect(box, 3, 3)
+            p.setPen(QtGui.QColor("#140c02"))
+            p.drawText(box, QtCore.Qt.AlignCenter, tag)
+            p.setFont(f)
+            p.setPen(txt)
         f.setPixelSize(round(10 * K))
         f.setBold(False)
         p.setFont(f)
@@ -90,7 +105,7 @@ class BandSelector(W.QWidget):
             k.clicked.connect(lambda _=False, v=v: self.band_chosen.emit(v))
             self.group.addButton(k)
             lay.addWidget(k)
-            if v == "6cm":
+            if v == "3cm":
                 lay.addSpacing(8)                          # the satellite transponders after the bands
             self.keys[v] = k
         self._sig = None
@@ -100,7 +115,8 @@ class BandSelector(W.QWidget):
             k.setChecked(v == view)
 
     def update_access(self, rx_kind, rx_name, tx_board, tx_name):
-        sig = (rx_kind, tx_board)
+        import harmonic
+        sig = (rx_kind, tx_board, harmonic.CFG.get("mode"))
         if sig == self._sig:
             return
         self._sig = sig

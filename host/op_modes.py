@@ -13,8 +13,9 @@ DATV_QO100, DATV_TROPO, SSTV, SSDV, CW, VOICE = "datv_qo100", "datv_tropo", "sst
 TLM = "tlm"                                       # v0.37.0: satellite telemetry (UmKA-1 GMSK USP)
 
 # key, label, default view, views where the mode works
-NARROW_VIEWS = ("qo100nb", "4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm")
-TROPO_VIEWS = ("70cm", "23cm", "13cm", "9cm", "6cm")
+NARROW_VIEWS = ("qo100nb", "4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm")
+# v0.56.0 (the user, 29/12): DVB-S2 on every terrestrial band, 4 m to 3 cm (3 cm on the 3rd harmonic)
+TROPO_VIEWS = ("4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm")
 TLM_VIEWS = ("70cm", "2m", "23cm", "13cm", "qo100nb")    # v0.45.1: + QO-100 NB (BPSK beacons)
 MODES = (
     (DATV_QO100, "DATV QO-100", "qo100", ("qo100",)),
@@ -44,7 +45,7 @@ SDR_MONITOR_MODES = (CW, VOICE, TLM)              # the RX DSP MONITOR is their 
 
 TOOLTIPS = {
     DATV_QO100: "DVB-S2 through QO-100: WB transponder, LNB, beacon; DATV TX and RX, TX PROGRAM · RX monitor",
-    DATV_TROPO: "DVB-S2 between two ground stations: 70 cm - 6 cm received directly (no LNB)",
+    DATV_TROPO: "DVB-S2 between two ground stations: 4 m - 6 cm received directly, 3 cm through the LNB",
     SSTV: "SSTV pictures: RX, TX, gallery; the receiver is the SSTV RX",
     SSDV: "SSDV pictures (RTTY / FSK) from the audio of the SSTV RX, TX, gallery",
     CW: "CW: TX with the LMX2595, the Pluto or the HackRF, CW RX, RX DSP MONITOR in CW",
@@ -82,7 +83,7 @@ def mode_for_view(view, current):
         return DATV_QO100
     if current == DATV_QO100 and view in TROPO_VIEWS:
         return DATV_TROPO                         # a DATV operator going to a terrestrial band
-    return VOICE                                  # NB, 4 m, 2 m, 9 cm from a DATV mode: narrow signals
+    return VOICE                                  # NB from a DATV mode: narrow signals
 
 
 def view_for(mode, current_view):

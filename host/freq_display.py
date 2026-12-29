@@ -77,6 +77,36 @@ class FreqDisplay(W.QFrame):
         self.setMinimumHeight(64)
         self.setSizePolicy(W.QSizePolicy.Fixed, W.QSizePolicy.Fixed)
         self.setFixedSize(470, 72)
+        self.tag = ""                                     # v0.56.0: e.g. "×3 HARMONIC" (3 cm), top right
+        self.pulse = False                                # v0.56.0: ON AIR breathing (DVB-S2 really on the air)
+        self.pulse_timer = QtCore.QTimer(self)
+        self.pulse_timer.setInterval(50)
+        self.pulse_timer.timeout.connect(self.update)
+
+    PULSE_S = 2.4                                         # one slow fade in and out
+
+    def set_tag(self, text):
+        if text != self.tag:
+            self.tag = text
+            self.update()
+
+    def set_pulse(self, on):
+        """v0.56.0 (the user, 29/12): in DVB-S2 the ON AIR badge fades slowly in and out while the signal is really
+        sent (transport stream reaching the transmitter); steady otherwise."""
+        on = bool(on)
+        if on != self.pulse:
+            self.pulse = on
+            self.pulse_t0 = time.monotonic()
+            (self.pulse_timer.start if on else self.pulse_timer.stop)()
+            self.update()
+
+    def pulse_level(self):
+        """0.18 .. 1.0, cosine fade."""
+        if not self.pulse:
+            return 1.0
+        import math
+        ph = (time.monotonic() - getattr(self, "pulse_t0", 0.0)) / self.PULSE_S * 2 * math.pi
+        return 0.18 + 0.82 * (0.5 + 0.5 * math.cos(ph))
 
     def set_state(self, mhz, sub="", badge="", badge_on=False, active=True, decimals=3):
         """decimals: 3 = kHz (DATV), 5 = 10 Hz (SSB / CW / SSTV receivers, v0.29.1)."""
@@ -217,13 +247,35 @@ class FreqDisplay(W.QFrame):
             p.setFont(bf)
             br = QtCore.QRectF(r.left() + 5, r.top() + r.height() * .64, label_w + 6, r.height() * .26)
             if self.badge_on:
+                k = self.pulse_level()
+                fill = QtGui.QColor(self.color)
+                fill.setAlphaF(k)
                 p.setPen(QtCore.Qt.NoPen)
-                p.setBrush(self.color)
+                p.setBrush(fill)
                 p.drawRoundedRect(br, 3, 3)
-                p.setPen(QtGui.QColor("#07090b"))
+                if self.pulse:                            # soft glow around the badge at the top of the fade
+                    glow = QtGui.QColor(self.color)
+                    glow.setAlphaF(0.35 * k)
+                    p.setPen(QtGui.QPen(glow, 3))
+                    p.setBrush(QtCore.Qt.NoBrush)
+                    p.drawRoundedRect(br.adjusted(-2, -2, 2, 2), 4, 4)
+                txt = QtGui.QColor("#07090b") if k > 0.5 else QtGui.QColor(self.color).lighter(130)
+                p.setPen(txt)
             else:
                 p.setPen(ghost.lighter(300))
             p.drawText(br, QtCore.Qt.AlignCenter, self.badge)
+        if self.tag:                                      # v0.56.0: ×3 HARMONIC on 3 cm
+            tf = QtGui.QFont("Sans Serif")
+            tf.setPixelSize(max(8, int(r.height() * .15)))
+            tf.setBold(True)
+            p.setFont(tf)
+            tw = QtGui.QFontMetricsF(tf).horizontalAdvance(self.tag) + 10
+            tr = QtCore.QRectF(r.left() + label_w + 18, r.top() + r.height() * .66, tw, r.height() * .24)
+            p.setPen(QtCore.Qt.NoPen)
+            p.setBrush(QtGui.QColor("#ff9a1f"))
+            p.drawRoundedRect(tr, 3, 3)
+            p.setPen(QtGui.QColor("#140c02"))
+            p.drawText(tr, QtCore.Qt.AlignCenter, self.tag)
         # digits, slanted like a radio display
         x0 = r.left() + 8 + label_w + 10
         unit_w = r.height() * .62

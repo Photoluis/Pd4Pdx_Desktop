@@ -181,6 +181,7 @@ class PreviewPanel(W.QWidget):
         vrow.addWidget(self.spectrum, 1)              # v0.52.0 (the user): only on the air, PTT off = hidden
         self.spectrum.hide()
         layout.addLayout(vrow)
+        self.vrow = vrow                              # v0.54.0: video over spectrum when the column is wide
         row = W.QHBoxLayout()
         self.enabled = W.QCheckBox("Show program during TX")
         self.enabled.setChecked(True)
@@ -850,6 +851,7 @@ class RxPanel(W.QWidget):
     spectrum = QtCore.pyqtSignal(float, float, object)      # center MHz, span Hz, dB (for the band spectrum)
     lock_changed = QtCore.pyqtSignal(bool)
     tuned = QtCore.pyqtSignal(float, int, bool)              # downlink MHz, SR, running
+    clicked_tune = QtCore.pyqtSignal(float, int)              # v0.54.0: a click on a signal (TX⇄RX SYNC)
 
     def __init__(self, parent=None, store=None):
         super().__init__(parent)
@@ -899,7 +901,7 @@ class RxPanel(W.QWidget):
             self.sr.setCurrentIndex(self.sr.findData(333000))
         self.view = SpectrumView()
         self.view.setObjectName("monitor")
-        self.view.clicked.connect(lambda f, sr: self.tune(f, sr))
+        self.view.clicked.connect(self.click_tune)
         self.view.setToolTip(T("Click a signal to centre the RX on it"))
         self.before_start = None
         self.busy_check = None                       # (key) -> why this receiver cannot start now (HackRF in TX)
@@ -918,7 +920,7 @@ class RxPanel(W.QWidget):
         self.side = SpectrumView()
         self.side.setObjectName("monitor")
         self.side.set_osd(False)
-        self.side.clicked.connect(lambda f, sr: self.tune(f, sr))
+        self.side.clicked.connect(self.click_tune)
         self.side.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Fixed)
         self.side.hide()
         vrow = W.QHBoxLayout()
@@ -926,6 +928,7 @@ class RxPanel(W.QWidget):
         vrow.addWidget(self.view, 1)
         vrow.addWidget(self.side, 1)
         layout.addLayout(vrow)
+        self.vrow = vrow                             # v0.54.0: video over spectrum when the column is wide
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(100)
         self.timer.timeout.connect(self.refresh)
@@ -1006,14 +1009,20 @@ class RxPanel(W.QWidget):
         row.addWidget(box, 1)
         layout.addLayout(row)
 
-    def set_sizes(self, video_height, square, cap=None):
+    def click_tune(self, f, sr):
+        """A click on a signal of the RX monitor spectrum: centre the RX there, then tell the main window (SYNC)."""
+        self.tune(f, sr)
+        self.clicked_tune.emit(float(f), int(sr))
+
+    def set_sizes(self, video_height, square, cap=None, side_height=None):
         square = max(square, self.player_box.sizeHint().height())     # the player controls always fit beside
         if cap is not None:                     # v0.38.3: never wider than the column (it made the dock grow)
             square = min(square, cap)
         if self.view.height() != video_height:
             self.view.setFixedHeight(video_height)
-        if self.side.height() != video_height:
-            self.side.setFixedHeight(video_height)
+        side_height = video_height if side_height is None else side_height   # v0.54.0: shorter under the picture
+        if self.side.height() != side_height:
+            self.side.setFixedHeight(side_height)
         for sq in (self.constellation, self.iq):
             if sq.width() != square or sq.height() != square:
                 sq.setFixedSize(square, square)
@@ -1317,7 +1326,7 @@ class RxPanel(W.QWidget):
             self.monwin.view.osd_toggled.connect(lambda on: self.store is not None and self.store.setValue("rx_ext_osd", on))
             self.monwin.closed.connect(self.window_closed)
             self.monwin.view.nudge.connect(self.nudge)
-            self.monwin.view.clicked.connect(lambda f, sr: self.tune(f, sr))
+            self.monwin.view.clicked.connect(self.click_tune)
             self.monwin.show()
         else:
             self.monwin.showNormal()
@@ -1457,7 +1466,7 @@ class RxPanel(W.QWidget):
         late += f"   TS {self.ts_rate:.0f} kb/s" if ts_live else "   TS —"
         if self.dec_restarts:
             late += f"   video ↻{self.dec_restarts}"
-        self.view.notice = self.empty_text(empty) if lock else ""
+        self.view.notice = self.empty_text(empty) if lock else getattr(self, "lnb_alert", "")
         waiting = lock and ts_live and not empty and dec is not None and now - self.view.frame_t > 4
         if not waiting:
             self.nopic_since = None
@@ -1500,29 +1509,81 @@ class RxPanel(W.QWidget):
 
 
 class MonitorColumn(W.QWidget):
-    """TX PROGRAM monitor over RX monitor; the two 16:9 videos and the two squares are sized to fill the column
-    width, scaled down together when the height is not enough (no empty space around the video)."""
+    """TX PROGRAM monitor and RX monitor; the two 16:9 videos and the two squares are sized to fill the column
+    width, scaled down together when the height is not enough (no empty space around the video).
+    v0.54.0 (the user, 29/12: "TX PROGRAM and RX monitor still cut in the main window"): docked in the main window
+    the column is wide and low (about 1180 x 810 at 2560 x 1440), so the two monitors stacked fought for the height
+    (TX tiny with PTT off, RX squeezed on the air, squares under the bottom below 1440). A wide column now shows
+    them SIDE BY SIDE (TX left, RX right), each with its video OVER its spectrum; a tall one (detached window) keeps
+    them stacked as before."""
+
+    WIDE_ON, WIDE_OFF = 1.30, 1.18                 # width / height ratio to go side by side, and back (hysteresis)
 
     def __init__(self, tx_panel, rx_panel, parent=None):
         super().__init__(parent)
         self.tx, self.rx = tx_panel, rx_panel
-        layout = W.QVBoxLayout(self)
+        self.wide = False
+        layout = W.QBoxLayout(W.QBoxLayout.TopToBottom, self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
+        self.cells = []
         for title, panel in (("TX PROGRAM monitor", tx_panel), ("RX monitor", rx_panel)):
+            cell = W.QWidget()
+            v = W.QVBoxLayout(cell)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(2)
             head = W.QLabel(T(title))
             head.setObjectName("monitorHead")
-            layout.addWidget(head)
-            layout.addWidget(panel)
-        layout.addStretch(1)
+            v.addWidget(head)
+            v.addWidget(panel)
+            v.addStretch(1)
+            layout.addWidget(cell, 1)
+            self.cells.append(cell)
+        self.set_wide(False)
+
+    def set_wide(self, on):
+        self.wide = bool(on)
+        lay = self.layout()
+        lay.setDirection(W.QBoxLayout.LeftToRight if on else W.QBoxLayout.TopToBottom)
+        lay.setSpacing(8 if on else 2)
+        # stacked: the cells keep their height and the space left goes under them; side by side: half width each
+        lay.setStretch(0, 1 if on else 0)
+        lay.setStretch(1, 1 if on else 0)
+        if not on and lay.count() == 2:
+            lay.addStretch(1)
+        elif on and lay.count() == 3:
+            lay.takeAt(2)
+        for p in (self.tx, self.rx):
+            p.vrow.setDirection(W.QBoxLayout.TopToBottom if on else W.QBoxLayout.LeftToRight)
+
+    def panel_min_width(self):
+        return max(self.tx.minimumSizeHint().width(), self.rx.minimumSizeHint().width())
+
+    def minimumSizeHint(self):
+        """The minimum of the stacked arrangement: a narrower dock goes back to stacked, it is never cut."""
+        h = super().minimumSizeHint()
+        return QtCore.QSize(self.panel_min_width(), h.height() if not self.wide else 120)
+
+    def want_wide(self, width, height):
+        if width < 2 * self.panel_min_width() + 24:
+            return False
+        ratio = width / max(1, height)
+        return ratio >= (self.WIDE_OFF if self.wide else self.WIDE_ON)
 
     def fit(self, width, height):
         """Size the videos and squares for the visible area (width x height of the dock), never for the column's
         own height: fixed heights would otherwise push the dock, and the window, past the bottom of the screen."""
+        wide = self.want_wide(width, height)
+        if wide != self.wide:
+            self.set_wide(wide)
+        if self.wide:
+            return self.fit_wide(width, height)
         w = max(160, width - 12)
         video, square = w * 9 // 16, min((w - 6) // 2, int(w * .30))
         square = min(square, max(48, (w - self.rx.player_box.sizeHint().width() - 48) // 2))
-        tx_video = (w - 4) // 2 * 9 // 16 if self.tx.spectrum.isVisible() else video   # video | TX spectrum
+        # v0.53.1: off the air the TX PROGRAM preview is half width too (it took the whole width when the TX
+        # spectrum was hidden in v0.52.0 and pushed the RX monitor and its PLAYER keys under the bottom)
+        tx_video = (w - 4) // 2 * 9 // 16
         if self.rx.side.isVisible():                                                   # RX video | RX spectrum
             video = (w - 4) // 2 * 9 // 16
         # v0.38.3: the two squares + the player column must fit the width: with a narrow column the squares, never
@@ -1532,7 +1593,7 @@ class MonitorColumn(W.QWidget):
         row = max(self.rx.constellation.height(), sq_min)
         fixed = self.tx.view.height() + self.rx.view.height() + row
         overhead = self.layout().sizeHint().height() - fixed
-        avail = height - overhead - 4
+        avail = height - overhead - 12
         # the RX video has priority: first the TX monitor gets smaller (down to 35 %), then the squares (40 %, not
         # below the player column), then the two videos together: the squares always stay inside the visible area
         tx_v, rx_v, sq = tx_video, video, max(square, sq_min)
@@ -1541,7 +1602,7 @@ class MonitorColumn(W.QWidget):
             if on_air:
                 rx_v = max(int(video * .35), avail - tx_v - sq)
             else:
-                tx_v = max(int(tx_video * .5), avail - rx_v - sq)
+                tx_v = max(int(tx_video * .3), avail - rx_v - sq)
                 if tx_v + rx_v + sq > avail:        # PTT off: TX preview spectrum still readable, RX gives some room
                     rx_v = max(int(video * .7), avail - tx_v - sq)
         if tx_v + rx_v + sq > avail:
@@ -1551,6 +1612,36 @@ class MonitorColumn(W.QWidget):
             tx_v, rx_v = int(tx_v * k), int(rx_v * k)
         self.tx.set_video_height(tx_v)
         self.rx.set_sizes(rx_v, min(sq, cap), cap)
+
+    def fit_wide(self, width, height):
+        """Side by side: each monitor in half the width, video over spectrum; each half fits the height alone."""
+        half = (width - 8) // 2
+        w = max(160, half - 12)                      # the panels have 6 px margins
+        video = w * 9 // 16
+        avail = height - 8
+        # TX: video (+ spectrum under it on the air) + tally, check box, info
+        n_tx = 2 if self.tx.spectrum.isVisible() else 1
+        tx_over = self.cells[0].sizeHint().height() - self.tx.view.height() * n_tx
+        tx_v = min(video, max(60, (avail - tx_over) // n_tx))
+        # RX: video (+ spectrum under it with a picture) + status + squares beside the player keys
+        n_rx = 2 if self.rx.side.isVisible() else 1
+        cap = max(48, (w - self.rx.player_box.sizeHint().width() - 48) // 2)
+        sq_min = min(self.rx.player_box.sizeHint().height(), cap)
+        square = min((w - 6) // 2, int(w * .30), cap)
+        row = max(self.rx.constellation.height(), sq_min)
+        rx_over = self.cells[1].sizeHint().height() - self.rx.view.height() - \
+            (self.rx.side.height() if n_rx == 2 else 0) - row
+        sq = max(square, sq_min)
+        rx_v, side_k = video, (1.0 if n_rx == 2 else 0.0)
+        need = lambda: int(rx_v * (1 + side_k)) + sq + rx_over
+        if need() > avail:                           # first the squares (down to the player column),
+            sq = max(sq_min, avail - int(rx_v * (1 + side_k)) - rx_over)
+        if need() > avail and side_k:                # then the spectrum under the picture (down to 40 %),
+            side_k = max(0.4, (avail - sq - rx_over) / max(1, rx_v) - 1)
+        if need() > avail:                           # then the picture
+            rx_v = max(60, int((avail - sq - rx_over) / (1 + side_k)))
+        self.tx.set_video_height(tx_v)
+        self.rx.set_sizes(rx_v, min(sq, cap), cap, side_height=max(40, int(rx_v * side_k)) if side_k else None)
 
 
 class MonitorScroll(W.QScrollArea):

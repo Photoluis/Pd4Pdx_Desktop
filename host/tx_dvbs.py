@@ -408,6 +408,8 @@ def build_parser():
     ap.add_argument("--hackrf", help="transmit with a HackRF One: 'hackrf' or file:PATH = IQ to a file, no RF")
     ap.add_argument("--hackrf-gain", type=float, default=-20.0, help="HackRF level [dB] below the maximum, 0 .. -47 (TX VGA)")
     ap.add_argument("--hackrf-amp", action="store_true", help="HackRF RF amplifier on (~+11 dB)")
+    ap.add_argument("--harmonic", type=int, default=1, choices=(1, 3),
+                    help="Pluto / HackRF: 3 = transmit on the 3rd harmonic (3 cm): SDR on freq / 3, pre-distorted")
     return ap
 
 
@@ -499,8 +501,9 @@ def resolve_any(a):
     name, low = ("HackRF", 1) if hackrf else ("Pluto", 70)
     if not 25000 <= a.baud <= 2000000:
         raise ValueError(f"{name}: symbol rate 25000..2000000 Bd")
-    if not low <= a.freq <= 6000:
-        raise ValueError(f"{name}: frequency {low}..6000 MHz")
+    harm = int(getattr(a, "harmonic", 1) or 1)
+    if not low <= a.freq / harm <= 6000:
+        raise ValueError(f"{name}: frequency {low}..6000 MHz" + (" (x 3 with --harmonic 3)" if harm > 1 else ""))
     if a.dvbs2:
         cap = dvbs2.ts_rate(a.baud, a.fec, a.frame, a.pilots, a.mod)
     else:
@@ -572,7 +575,8 @@ def main(argv=None):
                                                   a.fec, "hackrf" if a.hackrf else "pluto", gain)
             pluto.transmit(src, enc, a.mod if a.dvbs2 else "qpsk", a.fec, a.baud, a.freq, gain, uri,
                            a.seconds, os.environ.get("ESP32_DATV_STOP_FILE"),
-                           level_file=os.environ.get("ESP32_DATV_LEVEL_FILE"), spectrum=spec, make_tx=make_tx)
+                           level_file=os.environ.get("ESP32_DATV_LEVEL_FILE"), spectrum=spec, make_tx=make_tx,
+                           harmonic=int(getattr(a, "harmonic", 1) or 1))
         except KeyboardInterrupt:
             pass
         finally:

@@ -15,7 +15,9 @@
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
-版本 **0.53.0** · 完整文档见[英文 README](README.md)。
+**0.54-0.56 新功能**：4 m 至 3 cm 所有地面波段支持 DVB-S2（3 cm 也可用 Pluto/HackRF 的 **三次谐波**：必须加带通滤波器），TX PROGRAM 与 RX 监视并排显示，ON AIR 渐变闪烁，RX DSP MONITOR **降噪** NR 1/2/3，每个窗口的文字大小（Ctrl +/-/0），**SSTV QSO**（从收到的图像读取呼号，CQ / 带缩略图回复 / TNX QSO 73）和 **二维码** 图库，“LNB 关闭？”提示，WB 中 BATC 频谱始终开启，USB 连接的 Pluto 4.8 MS/s，修正连续信号的 S 表。
+
+版本 **0.56.3** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 

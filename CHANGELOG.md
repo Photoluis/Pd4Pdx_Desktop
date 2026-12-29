@@ -2,6 +2,47 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.56.3 — 29/12/2026
+
+- S-meter (RX DSP MONITOR, MISSION CONTROL, VOICE): the noise floor is now measured beside the passband (noise density in the ~48 kHz around the channel, other stations ignored) instead of following the channel level itself. Before, a continuous signal such as the QO-100 BPSK telemetry beacon or a carrier became "the noise" within seconds and the meter fell to S0 and stayed there.
+
+## v0.56.2 — 29/12/2026
+
+- ADALM-Pluto on the network link (ip:): the 4.8 MS/s wide reception of v0.55.0 used ~19 MB/s of the ~22 MB/s the link carries, and every ~10 s a block of samples was lost (short pause in the spectrum and the audio, SSTV no longer decoded: clock off by thousands of ppm). On ip: the receivers are back at 2.4 MS/s; the wide spectrum stays only with the USB link (usb:). The Pluto keeps 8 kernel buffers (~0.2 s) against short pauses.
+
+## v0.56.1 — 29/12/2026
+
+- DVB-S2 QO-100: the BATC online spectrum of the whole WB now stays on during the RX on the Pluto / RTL / HackRF, and comes back by itself whatever stopped it (a short BATC fault with the local scan in its place, a click on a signal while the local scan was running, PLAY pressed in between). Before, the spectrum could stay grey ("spectrum of N s ago") for the whole reception. Only a STOP pressed by you keeps it stopped, until the next RX START or band change.
+
+## v0.56.0 — 29/12/2026
+
+- **DVB-S2 on every terrestrial band, 4 m to 3 cm** (also TROPO): 4 m, 2 m and 9 cm no longer refuse DATV. In the small bands the SR is limited so that the signal fits: 4 m up to 333 kS, 2 m up to 1000 kS.
+- **3 cm band** (10000-10500 MHz, IARU R1 segments): new band key with the ×3 / F mark. RX through the LNB of the QO-100 (IF = frequency − LNB LO, e.g. 10368.2 → 618.2 MHz) with any receiver. TX: Settings > 3 cm band = **3rd harmonic** of the Pluto / HackRF (default) or fundamental. On the 3rd harmonic the SDR is tuned to f / 3 and sends the **cube root** of the signal (pre-distortion), so DVB-S2, SSB, FM, CW and SSTV come out right on the 3rd harmonic. The TX display shows **×3 HARMONIC**; the Settings warn that a band-pass filter is always needed on the output. Fundamental: no supported SDR reaches 10 GHz (the LMX2595 gives a CW carrier only), so DATV is refused there.
+- **ON AIR** on the TX display fades slowly in and out only in DVB-S2, and only while the signal is really transmitted.
+- **Noise reduction** of the received audio (SSB, CW, AM, FM, any band): NR OFF / 1 / 2 / 3 beside the volume of RX DSP MONITOR (FONIA, CW, satellites). Our own DSP: noise followed in each frequency bin, Wiener gain with a floor (−10 / −16 / −22 dB), 21 ms of delay. Measured on speech-like signals in noise: noise in the pauses −9 / −15 / −20 dB, S/N +7 to +9 dB. Only what you hear: the decoders keep the untouched audio.
+- **Text size of each window and panel**: Ctrl + / Ctrl − / Ctrl 0 on the window or panel under the mouse (mode page, RX DSP MONITOR, TX PROGRAM, Log, module windows), or View > Text size. Each one remembers its own size; Settings > Windows lists them and puts them all back to 100 %. Labels with a font of their own (big frequencies) grow too. It replaces the zoom per window of v0.51.0 (sizes kept).
+- **SSTV QSO** (TX tab): keys TEXTS / CQ / REPLY / TNX QSO 73. CQ = "CQ DE <your call>" + locator; REPLY = "<his call> DE <your call>" + "UR RSV 595" with **his picture beside his call**; TNX QSO 73 at the end. At every picture received his callsign is **read from the picture** with the OCR built into Windows (I/1, O/0 mix-ups corrected) and the REPLY is proposed on the TX picture. Nothing is transmitted until you press PLAY / PTT.
+- **QR codes on the TX picture**: import the pictures of your QR codes once with a name (QSL page, QRZ.com, web site...), tick the ones to send, choose corner and size.
+- Separated the RX / TX device tiles from the SATELLITE / ROTATOR / APRS keys (line and lighter text); new ROTATOR icon.
+- SSTV docked in the main window: QO-100 picture and sky plot smaller, the TX controls scroll: the window fits a 1440 screen. TELEMETRY page scrolls, band plan folded.
+- DVB-S2 QO-100: if BATC sees a signal where your receiver gets nothing, not even noise, a warning says the LNB may be off (bias-tee 18 V, cable).
+
+## v0.55.0 — 29/12/2026
+
+- **Wide spectrum with the ADALM-Pluto in the narrow modes**: the receivers of RX DSP MONITOR, SSTV / SSDV, HSmodem, satellites and APRS take the Pluto at 4.8 MS/s: about 3.8 MHz of spectrum around the frequency (before about 1 MHz at 2.4 MS/s). The NB view keeps its fine bins (~150 Hz). The band spectrum (PLAY) with the Pluto needs half the tunings in the wide views.
+- A narrow TX of the program on the same Pluto (SSB / FM / CW / SSTV / APRS) follows the 4.8 MS/s clock by itself (x2 interpolation, images under -70 dB): the RX goes on during the TX. If a TX at another clock is already on air (DVB-S2), the receiver stays at 2.4 MS/s.
+- Not in DVB-S2 with the Pluto as TX board (the DATV TX needs 2.4 MS/s). Settings > ADALM-Pluto: "Wide spectrum in the narrow modes" (on by default).
+
+## v0.54.0 — 29/12/2026
+
+- Monitor column docked in the main window: **TX PROGRAM and RX monitor side by side** (TX on the left, RX on the right), each with its picture over its spectrum. Before, stacked in a wide and low area, the TX preview became tiny with the PTT off and the RX was squeezed on the air. In a tall window (detached dock) they stay one over the other. When the height is short, the RX first shortens its spectrum under the picture (down to 40 %), then the picture.
+- **TX⇄RX SYNC**: a click on a signal of the RX monitor spectrum now moves the TX too (before only the band spectrum did). In DVB-S2 TROPO (bands received directly) the TX goes on the same frequency and SR as the RX, and a click on the TX band plan tunes the RX there. On the air the TX does not move: a line in the log says so.
+
+## v0.53.1 — 29/12/2026
+
+- QO100 WB key after the RX DSP MONITOR on the Pluto: the RX DL spectrum stayed dark except the A71A slice; now, with the spectrum on another device (BATC online, a second receiver, the SDRplay stream), PLAY starts again at once while the RX goes on.
+- TX PROGRAM monitor off the air at half width (it took the whole width and pushed the RX monitor, the squares and the PLAYER keys under the bottom of the window).
+
 ## v0.53.0 — 29/12/2026
 
 - Top bar: the RX tiles first, then the TX tiles, then three tool keys: **SATELLITE TRACKER** (Satellites window), **ROTATOR** (ROTATOR window) and **APRS** (TELEMETRY mode with the APRS / PACKET channels and MISSION CONTROL; nothing is started).

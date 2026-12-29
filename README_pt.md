@@ -15,7 +15,9 @@ Estação de radioamador DATV e banda estreita para PC (**Windows 10/11 e Linux*
 - **Modo operativo** (linha MODO): DATV QO-100, DATV TROPO (correspondente a partir do locator, GOTO do rotor, registo de QSO enviado para Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: um só modo de cada vez possui recetor, mostradores, espectro e PTT.
 - Interface em **12 idiomas** (Definições → Idioma).
 
-Versão **0.53.0** · A documentação completa está no [README em inglês](README.md).
+**Novidades 0.54-0.56**: DVB-S2 em todas as bandas terrestres de 4 m a 3 cm (3 cm também na **3.ª harmónica** com Pluto/HackRF: é preciso um filtro passa-banda), monitores TX PROGRAM e RX lado a lado, ON AIR com desvanecimento, **redução de ruído** NR 1/2/3 no RX DSP MONITOR, tamanho do texto por janela (Ctrl +/-/0), **QSO SSTV** (indicativo lido da imagem recebida, CQ / resposta com miniatura / TNX QSO 73) e galeria de **códigos QR**, aviso «LNB desligado?», espectro BATC sempre ativo no WB, Pluto a 4,8 MS/s por USB, S-meter corrigido em sinais contínuos.
+
+Versão **0.56.3** · A documentação completa está no [README em inglês](README.md).
 
 ## Satélites
 

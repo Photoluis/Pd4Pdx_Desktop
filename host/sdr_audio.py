@@ -147,6 +147,7 @@ class Demod:
         self.snr_db = 0.0
         self.squelched = False
         self.sq_hang = 0.0
+        self.ref_density = None                         # v0.56.3: noise per Hz beside the passband (linear)
 
     def set_mode(self, mode):
         self.mode = mode
@@ -181,17 +182,61 @@ class Demod:
     def set_squelch(self, db):
         self.squelch_db = max(0.0, float(db))
 
+    def passband(self):
+        """(low, high) Hz of the demodulated channel around the dial, and its width (for the noise in it)."""
+        if self.mode in ("USB", "LSB"):
+            lo, hi = self.low, self.low + self.ssb_width
+            return ((-hi, -lo) if self.mode == "LSB" else (lo, hi)), self.ssb_width
+        if self.mode == "AM":
+            return (-self.am_width / 2, self.am_width / 2), self.am_width
+        if self.fm_spacing:
+            w = 0.85 * self.fm_spacing
+            return (-w / 2, w / 2), w
+        return None, 0.8 * self.mid
+
+    REF_SEG = 512
+
+    def noise_ref(self, y, seconds):
+        """v0.56.3 (the user, 29/12: the S-meter of the QO-100 BPSK beacon fell to S0 after a few seconds): the floor
+        was followed on the channel level itself (falls at once, rises 1 dB/s), so a CONTINUOUS signal (beacon, carrier,
+        long over) became 'the noise' in ~10-20 s. Now the floor is the noise density measured BESIDE the passband in
+        the ~48 kHz baseband (Welch, 25th percentile of the bins: other stations nearby are ignored), times the width
+        of the channel filter."""
+        n = self.REF_SEG
+        if len(y) < n:
+            return
+        (pb, _w) = self.passband()
+        k = len(y) // n
+        seg = np.asarray(y[:k * n], np.complex64).reshape(k, n)
+        w = np.hanning(n).astype(np.float32)
+        P = (np.abs(np.fft.fft(seg * w, axis=1)) ** 2).mean(axis=0) / float(np.sum(w * w))
+        f = np.fft.fftfreq(n, 1.0 / self.mid)
+        use = np.abs(f) < 0.38 * self.mid
+        if pb is not None:
+            use &= (f < pb[0] - 500) | (f > pb[1] + 500)
+        else:
+            use &= np.abs(f) > 0.25 * self.mid
+        if use.sum() < 8:
+            return
+        dens = float(np.percentile(P[use], 25)) / 0.78 / self.mid     # 25th percentile of a k-average -> mean
+        if dens <= 0:
+            return
+        a = min(1.0, seconds / 2.0)
+        self.ref_density = dens if self.ref_density is None else self.ref_density + (dens - self.ref_density) * a
+
     def measure(self, z, seconds):
         """Level of the filtered channel and its floor (S-meter, squelch)."""
         if len(z) == 0:
             return
         lev = 10 * np.log10(float(np.mean(np.abs(z) ** 2)) + 1e-20)
         self.level_db = lev
-        if self.noise_db is None or lev < self.noise_db:
+        if self.ref_density is not None:
+            self.noise_db = 10 * np.log10(self.ref_density * self.passband()[1] + 1e-20)
+        elif self.noise_db is None or lev < self.noise_db:
             self.noise_db = lev
         else:
             self.noise_db = min(lev, self.noise_db + 1.0 * seconds)
-        self.snr_db = lev - self.noise_db
+        self.snr_db = max(0.0, lev - self.noise_db)
         if self.squelch_db <= 0:
             self.squelched = False
             return
@@ -212,6 +257,7 @@ class Demod:
             return np.zeros(0, np.float32)
         self.rms_iq = float(np.sqrt(np.mean(np.abs(y) ** 2)))
         seconds = len(y) / self.mid
+        self.noise_ref(y, seconds)
         if self.mode == "FM":
             if self.fm_if is not None:                    # v0.34.0: IF filter of the channel spacing
                 y = self.fm_if.run(y)
@@ -292,6 +338,11 @@ class SimIq:
         pass
 
 
+# v0.55.0: wide Pluto RX (4.8 MS/s, ~3.84 MHz) in the narrow modes. The main window says when it must not be used
+# (DATV with the Pluto as TX board: tx_dvbs.py runs in another process at 2.4 MS/s and cannot follow the clock)
+PLUTO_WIDE_OK = lambda: True
+
+
 def open_receiver(kind, dial_mhz, store=None, lo_mhz=None):
     """(source, hardware centre MHz) for a receiver; raises ValueError / IOError with a readable message.
     lo_mhz: LO of the window (0 = direct); None = the LNB LO of the Settings."""
@@ -316,8 +367,9 @@ def open_receiver(kind, dial_mhz, store=None, lo_mhz=None):
         if not pluto.RANGE_MHZ[0] <= f_if <= pluto.RANGE_MHZ[1]:
             raise ValueError(f"Pluto: {f_if:.3f} MHz outside 70..6000 MHz (LO {lo:g})")
         gain = setting("pluto_rx_gain", "auto")
+        wide = str(setting("pluto_wide", "true")).lower() == "true" and PLUTO_WIDE_OK()
         return pluto.PlutoRx(f_if * 1e6, 100e3, None if str(gain) == "auto" else float(gain),
-                             str(setting("pluto_uri", pluto.DEFAULT_URI))), centre
+                             str(setting("pluto_uri", pluto.DEFAULT_URI)), wide=wide), centre
     if kind == "hackrf":
         import rx_iq
         if not rx_iq.HACKRF_RANGE_MHZ[0] <= f_if <= rx_iq.HACKRF_RANGE_MHZ[1]:
@@ -454,14 +506,16 @@ class SdrAudio(threading.Thread):
     def wide_spectrum(self, x):
         """Spectrum of the whole hardware band (the flat 80 %), for the main window."""
         now = time.time()
-        if now - self.wide_t < WIDE_EVERY_S or len(x) < WIDE_NFFT:
+        # v0.55.0: the FFT grows with the rate (4.8 MS/s wide Pluto: 32768): the bins stay ~146 Hz for the NB view
+        nfft = WIDE_NFFT * max(1, int(round(self.src.rate / HW_RATE)))
+        if now - self.wide_t < WIDE_EVERY_S or len(x) < nfft:
             return
         self.wide_t = now
-        n = len(x) // WIDE_NFFT
-        seg = np.asarray(x[:n * WIDE_NFFT]).reshape(n, WIDE_NFFT) * np.hanning(WIDE_NFFT).astype(np.float32)
+        n = len(x) // nfft
+        seg = np.asarray(x[:n * nfft]).reshape(n, nfft) * np.hanning(nfft).astype(np.float32)
         p = np.fft.fftshift((np.abs(np.fft.fft(seg, axis=1)) ** 2).mean(axis=0)) + 1e-12
-        keep = int(WIDE_NFFT * 0.4)
-        c = WIDE_NFFT // 2
+        keep = int(nfft * 0.4)
+        c = nfft // 2
         db = 10 * np.log10(p[c - keep:c + keep])
         self.wide = (self.hw_centre, self.src.rate * 0.8, db.astype(np.float32))
 

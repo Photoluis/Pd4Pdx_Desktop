@@ -125,21 +125,30 @@ def _icon_sat(p, r):
 
 
 def _icon_rotator(p, r):
-    """Satellite rotator: mast, AZ/EL head and a dish pointing up, with the rotation arrow (v0.53.0)."""
-    cx, b = r.center().x(), r.bottom()
+    """v0.56.0 (the user did not like the old one): a Yagi seen at an angle on its mast, a rotator box and the
+    rotation arrow around the box."""
+    import math
     s = min(r.width(), r.height())
-    p.drawLine(QtCore.QPointF(cx, b), QtCore.QPointF(cx, b - s * .32))
-    p.drawLine(QtCore.QPointF(cx - s * .22, b), QtCore.QPointF(cx + s * .22, b))
-    head = QtCore.QRectF(cx - s * .13, b - s * .50, s * .26, s * .18)
-    p.drawRoundedRect(head, 2, 2)
-    p.save()
-    p.translate(cx, b - s * .55)
-    p.rotate(-30)
-    p.drawArc(QtCore.QRectF(-s * .30, -s * .30, s * .60, s * .34), 180 * 16, 180 * 16)
-    p.drawLine(QtCore.QPointF(0, -s * .13), QtCore.QPointF(0, -s * .36))
-    p.restore()
-    arc = QtCore.QRectF(cx - s * .36, b - s * .22, s * .72, s * .20)
-    p.drawArc(arc, 200 * 16, 140 * 16)
+    cx, b = r.center().x(), r.bottom()
+    box = QtCore.QRectF(cx - s * .12, b - s * .40, s * .24, s * .16)
+    p.drawLine(QtCore.QPointF(cx, b), QtCore.QPointF(cx, box.bottom()))                  # mast under the box
+    p.drawRoundedRect(box, 2, 2)                                                         # rotator
+    hub = QtCore.QPointF(cx, b - s * .70)
+    p.drawLine(QtCore.QPointF(cx, box.top()), hub)                                       # mast to the boom
+    ux, uy = math.cos(math.radians(-28)), math.sin(math.radians(-28))                    # boom direction
+    p.drawLine(QtCore.QPointF(hub.x() - ux * s * .40, hub.y() - uy * s * .40),
+               QtCore.QPointF(hub.x() + ux * s * .48, hub.y() + uy * s * .48))
+    nx, ny = -uy, ux
+    for t, h in ((-.30, .17), (.04, .14), (.36, .11)):                        # elements, shorter forward
+        x, y = hub.x() + ux * s * t, hub.y() + uy * s * t
+        p.drawLine(QtCore.QPointF(x - nx * s * h, y - ny * s * h), QtCore.QPointF(x + nx * s * h, y + ny * s * h))
+    ell = QtCore.QRectF(cx - s * .44, box.bottom() - s * .10, s * .88, s * .22)
+    p.drawArc(ell, 195 * 16, 145 * 16)                                                   # arrow in front of the box
+    ang = math.radians(340)
+    hx = ell.center().x() + ell.width() / 2 * math.cos(ang)
+    hy = ell.center().y() - ell.height() / 2 * math.sin(ang)
+    p.drawLine(QtCore.QPointF(hx, hy), QtCore.QPointF(hx - s * .05, hy - s * .11))
+    p.drawLine(QtCore.QPointF(hx, hy), QtCore.QPointF(hx - s * .13, hy + s * .03))
 
 
 def _icon_aprs(p, r):
@@ -232,12 +241,22 @@ class DeviceTile(W.QAbstractButton):
         else:
             bg = QtGui.QColor(self.colors["field"])
             pen = QtGui.QPen(self.colors["border"] if not self.underMouse() else self.colors["muted"], 1)
+            if self.side == "tool":                       # v0.56.0: a faint blue edge for the module keys
+                edge = QtGui.QColor(TOOL_COLOR)
+                edge.setAlpha(110 if not self.underMouse() else 200)
+                pen = QtGui.QPen(edge, 1)
         if dim:
             pen.setStyle(QtCore.Qt.DashLine)
         p.setPen(pen)
         p.setBrush(bg)
         p.drawRoundedRect(r, 7, 7)
-        fg = self.colors["muted"] if dim else (accent if self.isChecked() else self.colors["text"])
+        tool = self.side == "tool"
+        text = self.colors["text"]
+        if tool:                                          # v0.56.0: modules = text lightly tinted, apart from RX/TX
+            t, c = QtGui.QColor(text), QtGui.QColor(TOOL_COLOR)
+            text = QtGui.QColor((t.red() * 45 + c.red() * 55) // 100, (t.green() * 45 + c.green() * 55) // 100,
+                                (t.blue() * 45 + c.blue() * 55) // 100)
+        fg = self.colors["muted"] if dim else (accent if self.isChecked() else text)
         ipen = QtGui.QPen(fg, 1.6)
         ipen.setJoinStyle(QtCore.Qt.RoundJoin)
         p.setPen(ipen)
@@ -247,13 +266,16 @@ class DeviceTile(W.QAbstractButton):
         f = QtGui.QFont(self.font())
         f.setBold(True)
         p.setFont(f)
-        p.setPen(self.colors["muted"] if dim else self.colors["text"])
+        p.setPen(self.colors["muted"] if dim else text)
         text_r = QtCore.QRectF(icon_r.right() + 7, r.top() + 4, r.right() - icon_r.right() - 10, r.height() / 2 - 2)
         p.drawText(text_r, QtCore.Qt.AlignLeft | QtCore.Qt.AlignBottom,
                    QtGui.QFontMetrics(f).elidedText(self.name, QtCore.Qt.ElideRight, int(text_r.width())))
         sf = self.small_font()
         p.setFont(sf)
-        p.setPen(accent if self.isChecked() and not dim else self.colors["muted"])
+        sub = QtGui.QColor(text) if tool and not dim else self.colors["muted"]
+        if tool:
+            sub.setAlpha(170)
+        p.setPen(accent if self.isChecked() and not dim else sub)
         stat_r = QtCore.QRectF(text_r.left(), r.center().y() + 1, text_r.width(), r.height() / 2 - 4)
         p.drawText(stat_r, QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop,
                    QtGui.QFontMetrics(sf).elidedText(self.status, QtCore.Qt.ElideRight, int(stat_r.width())))

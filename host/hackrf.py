@@ -75,10 +75,14 @@ class HackrfSender(threading.Thread):
                 self.log("HackRF " + line.lower())
 
     def run(self):
-        f_lo = self.dial * 1e6 - sdr_tx.LO_OFFSET
+        import harmonic as H
+        h = H.factor(self.dial)                           # v0.56.0: 3 cm = f / 3 with cube-root samples
+        root = H.Root(h) if h > 1 else None
+        f_lo = (self.dial * 1e6 - sdr_tx.LO_OFFSET) / h
         n = int(sdr_tx.RATE * sdr_tx.BLOCK_S)
+        nxt = (lambda k: root.run(self.tones.next(k))) if root else self.tones.next
         try:
-            if not RANGE_MHZ[0] <= self.dial <= RANGE_MHZ[1]:
+            if not RANGE_MHZ[0] <= self.dial / h <= RANGE_MHZ[1]:
                 raise ValueError(f"HackRF: {self.dial:.3f} MHz outside 1..6000 MHz")
             file_out = self.uri.startswith("file:")
             self.log(f"HACKRF TX {self.dial:.6f} MHz (LO {f_lo / 1e6:.6f}), VGA {self.vga} dB, "
@@ -86,7 +90,7 @@ class HackrfSender(threading.Thread):
             if file_out:
                 with open(self.uri[5:], "wb") as f:
                     while self.running and not self.tones.done():
-                        f.write(self.tones.next(n).tobytes())
+                        f.write(nxt(n).astype(np.complex64).tobytes())
                         self.sent_s = self.tones.pos / sdr_tx.RATE
                 return
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -96,7 +100,7 @@ class HackrfSender(threading.Thread):
                                          creationflags=flags)
             threading.Thread(target=self._status, daemon=True).start()
             while self.running and not self.tones.done() and not self.error:
-                self.proc.stdin.write(to_int8(self.tones.next(n)))
+                self.proc.stdin.write(to_int8(nxt(n)))
                 self.sent_s = self.tones.pos / sdr_tx.RATE
                 if self.proc.poll() is not None:
                     self.error = self.error or "HackRF helper ended"
@@ -181,6 +185,8 @@ class HackrfTx:
         return None
 
     def write(self, x):
+        if getattr(self, "root", None) is not None:      # v0.56.0: 3 cm on the 3rd harmonic (harmonic.py)
+            x = self.root.run(x)
         self.pending = np.concatenate([self.pending, x]) if len(self.pending) else x
         while len(self.pending) >= self.block:
             blk, self.pending = self.pending[:self.block], self.pending[self.block:]

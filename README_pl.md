@@ -15,7 +15,9 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
-Wersja **0.53.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
+**Nowości 0.54-0.56**: DVB-S2 na wszystkich pasmach naziemnych od 4 m do 3 cm (3 cm także na **3. harmonicznej** z Pluto/HackRF: wymagany filtr pasmowy), monitory TX PROGRAM i RX obok siebie, ON AIR z wygaszaniem, **redukcja szumu** NR 1/2/3 w RX DSP MONITOR, rozmiar tekstu dla każdego okna (Ctrl +/-/0), **QSO SSTV** (znak odczytany z odebranego obrazu, CQ / odpowiedź z miniaturą / TNX QSO 73) i galeria **kodów QR**, ostrzeżenie „LNB wyłączony?”, widmo BATC zawsze włączone w WB, Pluto 4,8 MS/s przez USB, poprawiony S-metr przy sygnałach ciągłych.
+
+Wersja **0.56.3** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 

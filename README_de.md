@@ -15,7 +15,9 @@ Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**)
 - **Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.
 - Oberfläche in **12 Sprachen** (Einstellungen → Sprache).
 
-Version **0.53.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
+**Neu in 0.54-0.56**: DVB-S2 auf allen terrestrischen Bändern von 4 m bis 3 cm (3 cm auch über die **3. Harmonische** mit Pluto/HackRF: Bandpassfilter nötig), TX PROGRAM und RX-Monitor nebeneinander, ON AIR mit Überblendung, **Rauschminderung** NR 1/2/3 im RX DSP MONITOR, Textgröße je Fenster (Strg +/-/0), **SSTV-QSO** (Rufzeichen aus dem empfangenen Bild gelesen, CQ / Antwort mit Miniatur / TNX QSO 73) und **QR-Code**-Galerie, Warnung „LNB aus?“, BATC-Spektrum im WB immer an, Pluto mit 4,8 MS/s über USB, S-Meter bei Dauersignalen korrigiert.
+
+Version **0.56.3** · Die vollständige Dokumentation steht im [englischen README](README.md).
 
 ## Satelliten
 

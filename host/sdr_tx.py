@@ -61,7 +61,13 @@ class PlutoSender(threading.Thread):
 
     def run(self):
         try:
-            self.tx = pluto.PlutoTx(self.dial * 1e6 - LO_OFFSET, RATE, self.gain, self.uri)
+            import harmonic as H
+            h = H.factor(self.dial)                       # v0.56.0: 3 cm = f / 3 with cube-root samples
+            self.tx = pluto.PlutoTx((self.dial * 1e6 - LO_OFFSET) / h, RATE, self.gain, self.uri)
+            if h > 1:
+                self.tx.root = H.Root(h)
+                self.log(f"3rd HARMONIC: Pluto on {(self.dial * 1e6 - LO_OFFSET) / h / 1e6:.6f} MHz x {h}; "
+                         "band-pass filter required")
             self.log(f"PLUTO SSB TX {self.dial:.6f} MHz (LO {self.dial - LO_OFFSET / 1e6:.6f}), "
                      f"{self.tones.seconds():.0f} s, attenuation {self.gain:g} dB" +
                      (" — IQ file, no RF" if self.uri.startswith("file:") else ""))

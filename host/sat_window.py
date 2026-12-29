@@ -756,12 +756,23 @@ class SatWindow(W.QWidget):
         self.vol.setMaximumWidth(140)
         self.vol.valueChanged.connect(lambda v: (self.save_setting("satmon_vol", v),
                                                  self.live.out.setVolume(v / 100) if self.live.out else None))
+        # v0.56.0 (the user, 29/12): digital noise reduction of the audio to the speakers (denoise.py)
+        import denoise
+        self.nr = denoise.NoiseReducer(sdr_audio.FS, int(self.setting("rx_nr", 0)))
+        self.mnr = W.QComboBox()
+        for lv, label in denoise.LABELS.items():
+            self.mnr.addItem(label, lv)
+        self.mnr.setCurrentIndex(max(0, self.mnr.findData(self.nr.level)))
+        self.mnr.setToolTip(T("Noise reduction of the received audio (SSB, CW, AM, FM): 1 light, 2 medium, 3 strong. "
+                              "Only what you hear: the decoders get the untouched audio"))
+        self.mnr.currentIndexChanged.connect(lambda _i: (self.nr.set_level(self.mnr.currentData()),
+                                                         self.save_setting("rx_nr", self.mnr.currentData())))
         self.mstart = W.QPushButton("▶ START")
         self.mstart.setCheckable(True)
         self.mstart.setMinimumWidth(120)
         self.mstart.toggled.connect(self.toggle_monitor)
         for t, w in ((T("Receiver"), self.mrx), ("LO", self.mlo), (T("Mode"), self.mmode), ("", self.follow),
-                     (T("Volume"), self.vol), ("", self.mstart)):
+                     (T("Volume"), self.vol), ("", self.mnr), ("", self.mstart)):
             if t:
                 row.addWidget(W.QLabel(t))
             row.addWidget(w)
@@ -961,7 +972,10 @@ class SatWindow(W.QWidget):
             return
         a = m.take()
         if len(a):
-            self.live.write(a)
+            if m is not getattr(self, "_nr_mon", None):     # a new opening: learn the noise again
+                self._nr_mon = m
+                self.nr.reset()
+            self.live.write(self.nr.run(a))
         y = m.rf()
         if len(y):
             self.mrf.feed(y)

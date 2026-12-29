@@ -199,13 +199,28 @@ class PlutoSweep(PanoramaSweep):
     NAME = "Pluto"
     """The same sweep with the ADALM-Pluto (flat AD9361 passband, no DC spike after its tracking)."""
 
-    def __init__(self, lnb_lo_mhz, gain_db=None, uri=None, low=PAN_LOW, high=PAN_HIGH):
-        super().__init__(lnb_lo_mhz, gain_db, low=low, high=high)
+    def __init__(self, lnb_lo_mhz, gain_db=None, uri=None, low=PAN_LOW, high=PAN_HIGH, wide=False):
+        # v0.55.0: wide = 4.8 MS/s, +-1.9 MHz per tuning (3.2 MHz steps): half the tunings of a band; only views
+        # wider than 2 MHz (the NB view keeps its ~150 Hz bins at 2.4 MS/s)
+        self.wide = bool(wide) and high - low > 2.0
+        if self.wide:
+            super().__init__(lnb_lo_mhz, gain_db, rate=4.8e6, step_mhz=3.2, nfft=4096, half_mhz=1.9, low=low, high=high)
+        else:
+            super().__init__(lnb_lo_mhz, gain_db, low=low, high=high)
         self.uri = uri
 
     def open(self):
         import pluto
-        return pluto.PlutoRx((self.centers[0] - self.lo) * 1e6, 1500000, self.gain, self.uri or pluto.DEFAULT_URI)   # 2.4 MS/s
+        sdr = pluto.PlutoRx((self.centers[0] - self.lo) * 1e6, 1500000, self.gain, self.uri or pluto.DEFAULT_URI,
+                            wide=self.wide)
+        if self.wide and not sdr.wide:                 # a TX at another clock is on air: the normal 2.4 MS/s sweep
+            park = self.park_dl
+            fresh = PanoramaSweep(self.lo, self.gain, low=self.low, high=self.high)
+            self.rate, self.step, self.nfft, self.half = fresh.rate, fresh.step, fresh.nfft, fresh.half
+            self.centers, self.window, self.wide = fresh.centers, fresh.window, False
+            if park is not None:
+                self.park(park)
+        return sdr
 
     def measure(self, sdr, center):
         sdr.tune((center - self.lo) * 1e6)
@@ -393,6 +408,7 @@ class RxBandWidget(W.QWidget):
         self.rx_running = False
         self.sdr_marks = []                               # v0.26.2: SDR receivers (RX DSP MONITOR, SSTV...) and SSB TX
         self.message = T("The spectrum starts by itself (PLAY above) · click a signal to receive it")
+        self.lnb_alert = ""                               # v0.56.0: warning drawn over the spectrum (LNB off?)
         self.scan_src = ""                                # receiver of the sweep (RTL, Pluto, SIM)
         self.live_src = ""                                # receiver of the RX monitor
         self.water = None
@@ -817,6 +833,18 @@ class RxBandWidget(W.QWidget):
         if self.message:
             p.setPen(QtGui.QColor("#9fb4c2"))
             p.drawText(plot, QtCore.Qt.AlignCenter, self.message)
+        if getattr(self, "lnb_alert", ""):               # v0.56.0: the BATC sees it, our receiver does not
+            p.setFont(QtGui.QFont("Sans Serif", 10, QtGui.QFont.Bold))
+            fm = p.fontMetrics()
+            w = fm.horizontalAdvance(self.lnb_alert) + 24
+            box = QtCore.QRectF(plot.center().x() - w / 2, plot.top() + 18, w, fm.height() + 10)
+            p.setPen(QtGui.QPen(QtGui.QColor("#ff5a3c"), 1.5))
+            p.setBrush(QtGui.QColor(40, 10, 6, 225))
+            p.drawRoundedRect(box, 6, 6)
+            p.setPen(QtGui.QColor("#ffd0c0"))
+            p.drawText(box, QtCore.Qt.AlignCenter, self.lnb_alert)
+            p.setBrush(QtCore.Qt.NoBrush)
+            p.setFont(QtGui.QFont("Sans Serif", 9))
         if self.rx and self.low <= self.rx[0] <= self.high:
             p.setPen(QtGui.QColor("#37beff"))
             p.setFont(QtGui.QFont("Sans Serif", 8))

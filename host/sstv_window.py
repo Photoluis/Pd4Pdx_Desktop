@@ -9,6 +9,7 @@ Also runnable alone: python sstv_window.py [audio file]."""
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -1217,6 +1218,8 @@ class ExportDialog(W.QDialog):
 
 # ======================================================================================================== TX ======
 class TxTab(W.QWidget):
+    ocr_done = QtCore.pyqtSignal(str, list)               # v0.56.0: picture path, callsigns found
+
     def __init__(self, win):
         super().__init__()
         self.win = win
@@ -1280,6 +1283,7 @@ class TxTab(W.QWidget):
         self.where.addItem(T("bottom"), "bottom")
         self.where.setCurrentIndex(max(0, self.where.findData(win.setting("sstvtx_where", "top"))))
         form.addRow(T("Texts at"), self.where)
+        self.build_qso(form)                             # v0.56.0: SSTV QSO assistant + QR gallery
         self.duration = big(W.QLabel(""), 1.1)
         form.addRow(T("Duration"), self.duration)
         self.device = W.QComboBox()
@@ -1357,7 +1361,15 @@ class TxTab(W.QWidget):
         box = W.QWidget()
         box.setLayout(form)
         box.setMaximumWidth(520)
-        top.addWidget(box)
+        boxs = W.QScrollArea()                          # v0.56.0: the TX controls scroll in the main window
+        boxs.setWidget(box)
+        boxs.setWidgetResizable(True)
+        boxs.setFrameShape(W.QFrame.NoFrame)
+        boxs.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        boxs.setMaximumWidth(540)
+        boxs.setMinimumWidth(min(540, box.sizeHint().width() + 18))
+        boxs.setMinimumHeight(220)
+        top.addWidget(boxs)
         self.picture = Picture()
         top.addWidget(self.picture, 1)
         topw = W.QWidget()                              # v0.49.0: picture | TX list + TX AUTO | scopes
@@ -1369,10 +1381,10 @@ class TxTab(W.QWidget):
         vsplit.addWidget(topw)
         vsplit.addWidget(self.playlist)
         self.scope = AudioScope("#ff3426", "TX")
-        self.scope.setMinimumHeight(160)
+        self.scope.setMinimumHeight(110)
         self.rx_scope = AudioScope("#32ff6e", "RX")
         self.rx_scope.setToolTip(T("RX (audio of the RX tab: SDR, sound card or file)"))
-        self.rx_scope.setMinimumHeight(160)
+        self.rx_scope.setMinimumHeight(110)
         self.rx_scope.clear(T("Start the RX tab (for example the SDR on your downlink) to see here what comes back"))
         scopes = W.QSplitter(QtCore.Qt.Horizontal)
         scopes.addWidget(self.scope)
@@ -1563,18 +1575,24 @@ class TxTab(W.QWidget):
         src = self.source_image if self.source_image is not None else self.test_card(w, h)
         s = src.scaled(w, h, QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
         p.drawImage(QtCore.QPoint(0, 0), s, QtCore.QRect((s.width() - w) // 2, (s.height() - h) // 2, w, h))
-        lines = [t for t in (self.text1.text().strip(), self.text2.text().strip()) if t]
+        qso = self.qso_lines()
+        lines = [t for t in (qso if qso else (self.text1.text().strip(), self.text2.text().strip())) if t]
+        thumb = self.qso_thumb_rect(w, h)
+        room = (thumb.left() - w * .06) if thumb is not None else w * .92
         size = h * .11
-        y = h * .03 if self.where.currentData() == "top" else h - size * 1.25 * len(lines) - h * .03
+        y = h * .03 if self.where.currentData() == "top" or qso else h - size * 1.25 * len(lines) - h * .03
         for k, t in enumerate(lines):
             f = QtGui.QFont("Segoe UI")
             f.setPixelSize(int(size if k == 0 else size * .7))
             f.setBold(True)
+            while f.pixelSize() > 8 and QtGui.QFontMetricsF(f).horizontalAdvance(t) > room:
+                f.setPixelSize(f.pixelSize() - 1)          # v0.56.0: the call beside the thumbnail must fit
             path = QtGui.QPainterPath()
             path.addText(w * .04, y + f.pixelSize(), f, t)
             p.strokePath(path, QtGui.QPen(QtGui.QColor("black"), max(2, h / 90)))
             p.fillPath(path, QtGui.QColor("#ffff40" if k == 0 else "white"))
             y += f.pixelSize() * 1.25
+        self.paint_qso_extras(p, w, h, thumb)
         p.end()
         self.image = out
         self.picture.set_qimage(out)
@@ -1600,6 +1618,280 @@ class TxTab(W.QWidget):
         w_.save_setting("sstvtx_text2", self.text2.text())
         w_.save_setting("sstvtx_where", self.where.currentData())
         self.preview_spectrum()
+
+    # ---------------------------------------------------------------- v0.56.0: SSTV QSO assistant + QR gallery
+    def build_qso(self, form):
+        import sstv_qso as SQ
+        self.SQ = SQ
+        self.qso_step = "free"
+        self.his_thumb = None                            # QImage of his last picture
+        self.his_png = ""
+        box = W.QGroupBox(T("SSTV QSO"))
+        g = W.QGridLayout(box)
+        g.setContentsMargins(6, 4, 6, 4)
+        self.qso_keys = {}
+        keys = W.QHBoxLayout()
+        for st in SQ.STEPS:
+            b = W.QToolButton()
+            b.setText(T(SQ.STEP_LABELS[st]))
+            b.setCheckable(True)
+            b.setAutoExclusive(True)
+            b.setObjectName("modeKey")
+            b.setMinimumWidth(70)
+            b.clicked.connect(lambda _c=False, s=st: self.set_qso_step(s))
+            keys.addWidget(b)
+            self.qso_keys[st] = b
+        self.qso_keys["free"].setChecked(True)
+        self.qso_keys["free"].setToolTip(T("Your own Text 1 and Text 2"))
+        self.qso_keys["cq"].setToolTip(T("CQ DE <your call> + your locator"))
+        self.qso_keys["reply"].setToolTip(T("<his call> DE <your call> + UR RSV + his picture beside his call"))
+        self.qso_keys["final"].setToolTip(T("<his call> DE <your call> + TNX QSO 73"))
+        g.addLayout(keys, 0, 0, 1, 4)
+        self.his_call = W.QComboBox()
+        self.his_call.setEditable(True)
+        self.his_call.setInsertPolicy(W.QComboBox.NoInsert)
+        self.his_call.setMinimumWidth(120)
+        self.his_call.lineEdit().setPlaceholderText(T("his call"))
+        self.his_call.editTextChanged.connect(lambda _t: self.compose() if self.qso_step in ("reply", "final")
+                                              else None)
+        self.rsv = W.QLineEdit(str(self.win.setting("sstv_qso_rsv", SQ.DEFAULT_RSV)))
+        self.rsv.setMaximumWidth(56)
+        self.rsv.setToolTip(T("RSV report: readability 1-5, signal 1-9, video 1-5"))
+        self.rsv.textChanged.connect(lambda t: (self.win.save_setting("sstv_qso_rsv", t), self.compose()))
+        read = W.QPushButton(T("Read the call"))
+        read.setToolTip(T("Read the callsign from the last received picture (or the one chosen in the GALLERY) "
+                          "with the OCR of Windows"))
+        read.clicked.connect(lambda: self.read_his_call(self.pick_his_picture()))
+        g.addWidget(W.QLabel(T("Correspondent")), 1, 0)
+        g.addWidget(self.his_call, 1, 1)
+        g.addWidget(read, 1, 2)
+        g.addWidget(self.rsv, 1, 3)
+        self.use_thumb = W.QCheckBox(T("his picture beside his call"))
+        self.use_thumb.setChecked(str(self.win.setting("sstv_qso_thumb", "true")).lower() == "true")
+        self.use_thumb.toggled.connect(lambda on: (self.win.save_setting("sstv_qso_thumb", on), self.compose()))
+        self.auto_qso = W.QCheckBox(T("propose the REPLY at every picture received"))
+        self.auto_qso.setToolTip(T("Only the TX picture is prepared: nothing is transmitted until you press PLAY / PTT"))
+        self.auto_qso.setChecked(str(self.win.setting("sstv_qso_auto", "true")).lower() == "true")
+        self.auto_qso.toggled.connect(lambda on: self.win.save_setting("sstv_qso_auto", on))
+        g.addWidget(self.use_thumb, 2, 0, 1, 2)
+        g.addWidget(self.auto_qso, 2, 2, 1, 2)
+        self.qso_note = W.QLabel("")
+        self.qso_note.setWordWrap(True)
+        self.qso_note.setStyleSheet("color:#9fb4c2")
+        g.addWidget(self.qso_note, 3, 0, 1, 4)
+        form.addRow(box)
+        # QR gallery
+        qbox = W.QGroupBox(T("QR codes on the picture"))
+        q = W.QGridLayout(qbox)
+        q.setContentsMargins(6, 4, 6, 4)
+        self.qr = SQ.QrGallery()
+        self.qr_list = W.QListWidget()
+        self.qr_list.setViewMode(W.QListView.IconMode)
+        self.qr_list.setIconSize(QtCore.QSize(56, 56))
+        self.qr_list.setGridSize(QtCore.QSize(96, 92))
+        self.qr_list.setMovement(W.QListView.Static)
+        self.qr_list.setResizeMode(W.QListView.Adjust)
+        self.qr_list.setWordWrap(True)
+        self.qr_list.setFixedHeight(104)
+        self.qr_list.setObjectName("sstvGallery")
+        self.qr_list.itemChanged.connect(lambda _it: self.qr_changed())
+        self.qr_list.itemDoubleClicked.connect(self.rename_qr)
+        imp = W.QPushButton(T("Import QR…"))
+        imp.clicked.connect(self.import_qr)
+        rem = W.QPushButton(T("Remove"))
+        rem.clicked.connect(self.remove_qr)
+        self.qr_where = W.QComboBox()
+        for k, label in (("br", T("bottom right")), ("bl", T("bottom left")), ("tr", T("top right"))):
+            self.qr_where.addItem(label, k)
+        self.qr_where.setCurrentIndex(max(0, self.qr_where.findData(self.win.setting("sstv_qr_where", "br"))))
+        self.qr_where.currentIndexChanged.connect(lambda _i: (self.win.save_setting("sstv_qr_where",
+                                                                                    self.qr_where.currentData()),
+                                                              self.compose()))
+        self.qr_size = W.QSpinBox()
+        self.qr_size.setRange(15, 60)
+        self.qr_size.setSuffix(" %")
+        self.qr_size.setValue(int(self.win.setting("sstv_qr_size", 34)))
+        self.qr_size.setToolTip(T("Size of each QR code, % of the picture height (Robot 36 is 240 lines: "
+                                  "under ~30 % a dense QR is hard to read after the reception)"))
+        self.qr_size.valueChanged.connect(lambda v: (self.win.save_setting("sstv_qr_size", v), self.compose()))
+        q.addWidget(self.qr_list, 0, 0, 1, 4)
+        q.addWidget(imp, 1, 0)
+        q.addWidget(rem, 1, 1)
+        q.addWidget(self.qr_where, 1, 2)
+        q.addWidget(self.qr_size, 1, 3)
+        form.addRow(qbox)
+        self.fill_qr()
+        self.ocr_done.connect(self.ocr_result)
+
+    def my_call(self):
+        return str(self.win.setting("qrz", "") or "N0CALL").upper()
+
+    def my_loc(self):
+        return str(self.win.setting("locator", "") or "").upper()
+
+    def qso_lines(self):
+        if getattr(self, "qso_step", "free") == "free":
+            return None
+        return self.SQ.qso_texts(self.qso_step, self.my_call(), self.my_loc(), self.his_call.currentText().strip(),
+                                 self.rsv.text().strip())
+
+    def set_qso_step(self, step):
+        self.qso_step = step
+        self.qso_keys[step].setChecked(True)
+        self.text1.setEnabled(step == "free")
+        self.text2.setEnabled(step == "free")
+        self.compose()
+
+    def qso_thumb_rect(self, w, h):
+        if getattr(self, "qso_step", "free") not in ("reply", "final") or self.his_thumb is None \
+                or not self.use_thumb.isChecked() or self.his_thumb.isNull():
+            return None
+        tw = w * .36
+        th = tw * self.his_thumb.height() / max(1, self.his_thumb.width())
+        th = min(th, h * .45)
+        tw = th * self.his_thumb.width() / max(1, self.his_thumb.height())
+        return QtCore.QRectF(w - tw - w * .03, h * .03, tw, th)
+
+    def paint_qso_extras(self, p, w, h, thumb):
+        if thumb is not None:
+            p.drawImage(thumb, self.his_thumb)
+            p.setPen(QtGui.QPen(QtGui.QColor("#ffff40"), max(2, h / 120)))
+            p.setBrush(QtCore.Qt.NoBrush)
+            p.drawRect(thumb)
+        qrs = [self.qr.path(k) for k in self.checked_qr()]
+        if not qrs:
+            return
+        side = h * self.qr_size.value() / 100
+        pad = side * .08
+        where = self.qr_where.currentData()
+        for i, path in enumerate(qrs):
+            img = QtGui.QImage(str(path))
+            if img.isNull():
+                continue
+            k = i * (side + pad * 3)
+            x = w - w * .03 - side - k if where in ("br", "tr") else w * .03 + k
+            y = h * .03 if where == "tr" else h - h * .03 - side
+            if where == "tr" and thumb is not None:
+                y = thumb.bottom() + h * .03
+            r = QtCore.QRectF(x, y, side, side)
+            p.fillRect(r.adjusted(-pad, -pad, pad, pad), QtGui.QColor("white"))   # quiet zone
+            p.drawImage(r, img.scaled(int(side) * 2, int(side) * 2, QtCore.Qt.KeepAspectRatio,
+                                      QtCore.Qt.FastTransformation))
+
+    def pick_his_picture(self):
+        g = getattr(self.win, "gallery", None)
+        cur = getattr(g, "current", None) if g is not None else None
+        if self.win.tabs.currentWidget() is g and cur and cur.get("image_path"):
+            return cur["image_path"]
+        return self.his_png or (cur.get("image_path") if cur else "")
+
+    def qso_received(self, png):
+        """A picture received (RX tab): his thumbnail, OCR of his call, and the REPLY proposed if wanted."""
+        png = str(png)
+        img = QtGui.QImage(png)
+        if img.isNull():
+            return
+        self.his_png, self.his_thumb = png, img
+        self.read_his_call(png, auto=self.auto_qso.isChecked())
+
+    def read_his_call(self, png, auto=False):
+        if not png:
+            self.qso_note.setText(T("No received picture yet"))
+            return
+        img = QtGui.QImage(str(png))
+        if img.isNull():
+            return
+        self.his_png, self.his_thumb = str(png), img
+        self.qso_note.setText(T("Reading the call…"))
+        big_png = self.SQ.temp_png()                      # SSTV pictures are small: 3x for the OCR
+        img.scaled(img.width() * 3, img.height() * 3, QtCore.Qt.KeepAspectRatio,
+                   QtCore.Qt.SmoothTransformation).save(big_png)
+        own = self.my_call()
+        self._ocr_auto = auto
+
+        def work():
+            try:
+                calls = self.SQ.callsigns(self.SQ.ocr_lines(big_png), own)
+            finally:
+                try:
+                    os.remove(big_png)
+                except OSError:
+                    pass
+            self.ocr_done.emit(str(png), calls)
+        threading.Thread(target=work, daemon=True).start()
+
+    def ocr_result(self, png, calls):
+        if png != self.his_png:
+            return
+        self.his_call.blockSignals(True)
+        cur = self.his_call.currentText()
+        self.his_call.clear()
+        for c in calls:
+            self.his_call.addItem(c)
+        self.his_call.setEditText(calls[0] if calls else cur)
+        self.his_call.blockSignals(False)
+        self.qso_note.setText((T("Calls read in the picture: ") + ", ".join(calls)) if calls else
+                              T("No call read in the picture: write it by hand"))
+        if self._ocr_auto and calls:
+            self.set_qso_step("reply")
+        else:
+            self.compose()
+
+    def fill_qr(self):
+        checked = set(json.loads(str(self.win.setting("sstv_qr_checked", "[]")) or "[]"))
+        self.qr_list.blockSignals(True)
+        self.qr_list.clear()
+        for key, name in self.qr.list():
+            it = W.QListWidgetItem(QtGui.QIcon(str(self.qr.path(key))), name)
+            it.setData(QtCore.Qt.UserRole, key)
+            it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
+            it.setCheckState(QtCore.Qt.Checked if key in checked else QtCore.Qt.Unchecked)
+            it.setToolTip(name + "\n" + T("tick = on the picture · double click = rename"))
+            self.qr_list.addItem(it)
+        self.qr_list.blockSignals(False)
+
+    def checked_qr(self):
+        out = []
+        for i in range(self.qr_list.count()):
+            it = self.qr_list.item(i)
+            if it.checkState() == QtCore.Qt.Checked:
+                out.append(it.data(QtCore.Qt.UserRole))
+        return out
+
+    def qr_changed(self):
+        self.win.save_setting("sstv_qr_checked", json.dumps(self.checked_qr()))
+        self.compose()
+
+    def import_qr(self):
+        path, _f = W.QFileDialog.getOpenFileName(self, T("QR code picture"), "",
+                                                 T("Pictures") + " (*.png *.jpg *.jpeg *.bmp *.gif *.webp)")
+        if not path:
+            return
+        name, ok = W.QInputDialog.getText(self, T("QR code"), T("Name (what the QR code opens):"),
+                                          text=Path(path).stem)
+        if not ok:
+            return
+        try:
+            self.qr.add(path, name)
+        except (OSError, ValueError) as e:
+            W.QMessageBox.warning(self, T("QR code"), str(e))
+            return
+        self.fill_qr()
+
+    def rename_qr(self, it):
+        key = it.data(QtCore.Qt.UserRole)
+        name, ok = W.QInputDialog.getText(self, T("QR code"), T("Name (what the QR code opens):"), text=it.text())
+        if ok and name.strip():
+            self.qr.rename(key, name)
+            self.fill_qr()
+
+    def remove_qr(self):
+        it = self.qr_list.currentItem()
+        if it is None:
+            return
+        self.qr.remove(it.data(QtCore.Qt.UserRole))
+        self.fill_qr()
+        self.qr_changed()
 
     def make_audio(self):
         if self.audio is None:
@@ -1786,12 +2078,23 @@ class SstvWindow(W.QWidget):
         self.tabs.addTab(self.gallery, T("GALLERY"))
         self.tabs.setCurrentIndex(int(self.setting("sstv_tab", 0)))
         self.tabs.currentChanged.connect(lambda i: self.save_setting("sstv_tab", i))
+        # v0.56.0: only the tab shown sizes the window (the TX tab, hidden, kept the RX page 800 px tall in the main
+        # window: with the bars above, the window went past the bottom of a 1440 screen)
+        self.tabs.currentChanged.connect(self.size_tabs)
+        self.size_tabs(self.tabs.currentIndex())
         lay.addWidget(self.tabs)
         self.rx.saved.connect(lambda js: self.gallery.add(Path(js).with_suffix(".png")))
+        self.rx.saved.connect(lambda js: self.tx.qso_received(Path(js).with_suffix(".png")))   # v0.56.0: QSO
         self.gallery.load()
 
     def setting(self, key, default):
         return self.store.value(key, default) if self.store is not None else default
+
+    def size_tabs(self, index):
+        for i in range(self.tabs.count()):
+            pol = W.QSizePolicy.Preferred if i == index else W.QSizePolicy.Ignored
+            self.tabs.widget(i).setSizePolicy(pol, pol)
+        self.tabs.updateGeometry()
 
     def save_setting(self, key, value):
         if self.store is not None:

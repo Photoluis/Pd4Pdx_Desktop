@@ -15,7 +15,9 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-Versie **0.53.0** · De volledige documentatie staat in de [Engelse README](README.md).
+**Nieuw in 0.54-0.56**: DVB-S2 op alle terrestrische banden van 4 m tot 3 cm (3 cm ook via de **3e harmonische** met Pluto/HackRF: bandfilter verplicht), TX PROGRAM- en RX-monitor naast elkaar, ON AIR met vervaging, **ruisonderdrukking** NR 1/2/3 in de RX DSP MONITOR, tekstgrootte per venster (Ctrl +/-/0), **SSTV-QSO** (roepnaam gelezen uit het ontvangen beeld, CQ / antwoord met miniatuur / TNX QSO 73) en **QR-code**-galerij, waarschuwing „LNB uit?”, BATC-spectrum in WB altijd aan, Pluto op 4,8 MS/s via USB, S-meter gecorrigeerd bij continue signalen.
+
+Versie **0.56.3** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 

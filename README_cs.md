@@ -15,7 +15,9 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-Verze **0.53.0** · Úplná dokumentace je v [anglickém README](README.md).
+**Novinky 0.54-0.56**: DVB-S2 na všech pozemních pásmech od 4 m do 3 cm (3 cm také na **3. harmonické** s Pluto/HackRF: nutný pásmový filtr), monitory TX PROGRAM a RX vedle sebe, ON AIR s prolínáním, **potlačení šumu** NR 1/2/3 v RX DSP MONITOR, velikost textu pro každé okno (Ctrl +/-/0), **SSTV QSO** (značka přečtená z přijatého obrázku, CQ / odpověď s náhledem / TNX QSO 73) a galerie **QR kódů**, upozornění „LNB vypnutý?“, spektrum BATC ve WB vždy zapnuté, Pluto 4,8 MS/s přes USB, opravený S-metr u trvalých signálů.
+
+Verze **0.56.3** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 

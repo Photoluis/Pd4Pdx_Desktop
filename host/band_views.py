@@ -6,8 +6,11 @@ BOARD_BANDS = {
     "esp32c3": ((2300., 2450.),),
     "esp32s3": ((2300., 2450.),),
     "esp32c5": ((2300., 2450.), (5650., 5850.)),
-    "pluto": ((430., 440.), (1240., 1300.), (2300., 2450.), (5650., 5850.)),
-    "hackrf": ((430., 440.), (1240., 1300.), (2300., 2450.), (5650., 5850.)),
+    # v0.56.0 (the user, 29/12): DVB-S2 on every terrestrial band from 4 m to 3 cm (3 cm = 3rd harmonic, harmonic.py)
+    "pluto": ((70., 70.5), (144., 146.), (430., 440.), (1240., 1300.), (2300., 2450.), (3400., 3410.), (5650., 5850.),
+              (10000., 10500.)),
+    "hackrf": ((70., 70.5), (144., 146.), (430., 440.), (1240., 1300.), (2300., 2450.), (3400., 3410.),
+               (5650., 5850.), (10000., 10500.)),
 }
 BOARD_LABELS = {"esp32c3": "ESP32-C3 (SP8ESA firmware)", "esp32s3": "ESP32-S3 (ESP32_PDX_DATV firmware)",
                 "esp32c5": "ESP32-C5 (13 + 6 cm)", "pluto": "ADALM-Pluto (RX and TX)",
@@ -87,15 +90,15 @@ VIEWS = {
 # v0.28.0: the amateur bands from 70 MHz, received directly (no LNB). IARU Region 1 segments, indicative and
 # simplified: always check your national band plan and licence. narrow_only = no DATV there (RX DSP MONITOR only).
 VIEWS["4m"] = {
-    "title": "4 m · 70.000–70.500 MHz · narrow signals",
-    "low": 70.0, "high": 70.5, "tick": .05, "step": .0005, "narrow_only": True,
+    "title": "4 m · 70.000–70.500 MHz · click to set TX (DATV up to 333 kS)",
+    "low": 70.0, "high": 70.5, "tick": .05, "step": .0005,
     "segments": ((70.000, 70.090, "Beacons"), (70.090, 70.250, "CW · SSB"), (70.250, 70.294, "All modes"),
                  (70.294, 70.500, "FM")),
     "markers": ((70.200, "SSB 70.200"), (70.450, "FM 70.450")),
 }
 VIEWS["2m"] = {
-    "title": "2 m · 144–146 MHz · narrow signals",
-    "low": 144.0, "high": 146.0, "tick": .2, "step": .0005, "narrow_only": True,
+    "title": "2 m · 144–146 MHz · click to set TX (DATV up to 1000 kS)",
+    "low": 144.0, "high": 146.0, "tick": .2, "step": .0005,
     "segments": ((144.000, 144.110, "CW · EME"), (144.110, 144.150, "CW · digital"), (144.150, 144.400, "SSB · CW"),
                  (144.400, 144.490, "Beacons"), (144.500, 144.794, "All modes"), (144.794, 144.990, "Digital · APRS"),
                  (144.990, 145.194, "FM repeater inputs"), (145.194, 145.594, "FM simplex"),
@@ -121,11 +124,19 @@ VIEWS["23cm"] = {
     "markers": ((1296.050, "CW"), (1296.200, "SSB")),
 }
 VIEWS["9cm"] = {
-    "title": "9 cm · 3400–3410 MHz · narrow signals",
-    "low": 3400.0, "high": 3410.0, "tick": 1.0, "step": .0005, "narrow_only": True,
+    "title": "9 cm · 3400–3410 MHz · click to set TX",
+    "low": 3400.0, "high": 3410.0, "tick": 1.0, "step": .0005,
     "segments": ((3400.0, 3400.1, "CW · EME"), (3400.1, 3400.4, "SSB"), (3400.4, 3401.0, "Beacons"),
                  (3401.0, 3410.0, "All modes")),
     "markers": ((3400.100, "SSB"),),
+}
+VIEWS["3cm"] = {                               # v0.56.0: received through the LNB, TX on the 3rd harmonic or fundamental
+    "title": "3 cm · 10000–10500 MHz · RX through the LNB · TX 3rd harmonic or fundamental (SETTINGS)",
+    "low": 10000.0, "high": 10500.0, "tick": 50.0, "step": .0005,
+    "segments": ((10000.0, 10150.0, "All modes · ATV"), (10150.0, 10250.0, "All modes"),
+                 (10250.0, 10350.0, "ATV · DATV"), (10350.0, 10368.0, "All modes"), (10368.0, 10370.0, "Narrow · EME"),
+                 (10370.0, 10450.0, "All modes · DATV"), (10450.0, 10500.0, "Satellite")),
+    "markers": ((10368.2, "10368 narrow · beacons"),),
 }
 
 # QO-100 NB transponder (AMSAT-DL bandplan, indicative): uplink 2400.000-2400.500, downlink = uplink + 8089.5 MHz.
@@ -160,13 +171,15 @@ VIEWS["qo100nb"] = {
 VIEW_BEACON = {"13cm": 2375.0, "6cm": 5750.0}
 # ranges of the QO-100 views (WB: the channel grid of tx_bandplan_widget)
 VIEW_RANGE = {"qo100": (2401.0, 2410.0), "qo100nb": (2400.0, 2400.5), "13cm": (2300.0, 2450.0), "6cm": (5650.0, 5850.0)}
-for _k in ("4m", "2m", "70cm", "23cm", "9cm"):
+for _k in ("4m", "2m", "70cm", "23cm", "9cm", "3cm"):
     VIEW_RANGE[_k] = (VIEWS[_k]["low"], VIEWS[_k]["high"])
 
 # v0.28.0: band selector order, key labels, and what each device covers (MHz)
-BAND_ORDER = ("4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "qo100", "qo100nb")
+BAND_ORDER = ("4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "qo100", "qo100nb")
 BAND_KEYS = {"4m": "4 m", "2m": "2 m", "70cm": "70 cm", "23cm": "23 cm", "13cm": "13 cm", "9cm": "9 cm",
-             "6cm": "6 cm", "qo100": "QO100 WB", "qo100nb": "QO100 NB"}
+             "6cm": "6 cm", "3cm": "3 cm", "qo100": "QO100 WB", "qo100nb": "QO100 NB"}
+LNB_VIEWS = ("qo100", "qo100nb", "3cm")     # v0.56.0: received through the LNB (3 cm: IF = f - LNB LO, 10368 -> 618)
+DATV_MAX_SR = {"4m": 333000, "2m": 1000000}  # the occupied band (SR x 1.35) must stay inside these small bands
 QO100_VIEWS = ("qo100", "qo100nb")          # received through the LNB (downlink 10 GHz), uplink 2400-2410
 QO100_UPLINK = (2400.0, 2410.0)
 RX_RANGES = {"rtl": ((24.0, 1766.0),), "pluto": ((70.0, 6000.0),), "sdrplay": ((0.001, 2000.0),),
@@ -193,6 +206,9 @@ def band_access(view, rx_kind, tx_board):
         rx_r = rx_r + tx_r                       # the TX SDR can receive there too
     if view in QO100_VIEWS:
         return bool(rx_r), covers(tx_r, *QO100_UPLINK)
+    if view == "3cm":                            # RX through the LNB; TX on the 3rd harmonic (Pluto / HackRF)
+        import harmonic
+        return bool(rx_r), tx_board in ("pluto", "hackrf") and harmonic.CFG.get("mode") == "harmonic3"
     low, high = VIEW_RANGE[view]
     return covers(rx_r, low, high), covers(tx_r, low, high)
 
@@ -219,7 +235,7 @@ def view_for_frequency(freq, current):
     low, high = VIEW_RANGE.get(current, (0, 0))
     if low <= freq <= high:
         return current
-    for view in ("13cm", "6cm", "70cm", "23cm", "2m", "4m", "9cm"):
+    for view in ("13cm", "6cm", "70cm", "23cm", "2m", "4m", "9cm", "3cm"):
         low, high = VIEW_RANGE[view]
         if low <= freq <= high:
             return view

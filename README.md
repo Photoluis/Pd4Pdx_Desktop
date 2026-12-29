@@ -24,7 +24,14 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.53.0**.
+**New in 0.54-0.56**: DVB-S2 on every terrestrial band from 4 m to 3 cm; the **3 cm band** directly or as the
+**3rd harmonic** of a Pluto / HackRF (Settings → 3 cm band; a band-pass filter is mandatory); TX PROGRAM and RX
+monitor side by side; ON AIR fading while the signal is really on the air; **noise reduction** NR 1/2/3 in the RX DSP
+MONITOR; text size of every window and panel (Ctrl + / - / 0, View → Text size); **SSTV QSO** (callsign read from the
+received picture, CQ / reply with his thumbnail / TNX QSO 73) and a **QR code gallery**; "LNB off?" warning; BATC
+spectrum always on in the WB; Pluto at 4.8 MS/s on the USB link; S-meter right on continuous signals (beacons).
+
+Version **0.56.3**.
 
 ## Main window
 
@@ -132,7 +139,8 @@ AFSK 1200 with the Pluto or the HackRF on the frequency listened to; an IQ file 
 - **Sound cards**: one for the program sounds, one for the radio audio (Settings > Sounds).
 - **QRZ.com**: your QRZ.com account (Settings > QRZ.com, password encrypted on this PC) for the callsign lookup; the
   TROPO page fills the locator of the correspondent.
-- **Zoom of each window**: Ctrl + / Ctrl - / Ctrl 0 on the active window, remembered per window.
+- **Text size of each window and panel**: Ctrl + / Ctrl - / Ctrl 0 under the mouse, View → Text size, Settings →
+  Windows; remembered per window, panel and mode page.
 - **Voice DSP** (VOICE TX): equaliser profiles (DX, ragchew, contest, FM repeater), noise gate and compressor depth.
 
 ### QO-100 NB SDR receiver (SSB - CW)
