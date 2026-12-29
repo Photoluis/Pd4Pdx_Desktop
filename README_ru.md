@@ -55,6 +55,8 @@ Prosistel D (Wi-Fi или USB, только азимут) или Combi-Track (AZ
 |---|---|---|
 | ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
 
+![SSTV QSO](docs/img/sstv_qso.png)
+
 Приём со звуковой карты, из файла или с SDR (Martin, Scottie, Robot, PD; VIS до 0 дБ, также без VIS), галерея с телеметрией, передача через звуковую карту, Pluto или HackRF в SSB; во время передачи видна текущая строка (SSTV) или пакет (SSDV).
 
 | MISSION CONTROL · UmKA-1 | APRS |

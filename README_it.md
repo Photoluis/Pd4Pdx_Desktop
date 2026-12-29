@@ -55,6 +55,8 @@ Un clic sullo spettro NB ascolta lì in USB, LSB, CW o FM attraverso l'LNB.
 |---|---|---|
 | ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
 
+![SSTV QSO](docs/img/sstv_qso.png)
+
 RX dalla scheda audio, da file o da un SDR (Martin, Scottie, Robot, PD; VIS fino a 0 dB, anche senza VIS), galleria con telemetria, TX su scheda audio, Pluto o HackRF in SSB; durante l'invio si vede la riga (SSTV) o il pacchetto (SSDV) in aria.
 
 | MISSION CONTROL · UmKA-1 | APRS |

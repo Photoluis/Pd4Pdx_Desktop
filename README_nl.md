@@ -55,6 +55,8 @@ Een klik in het NB-spectrum luistert daar in USB, LSB, CW of FM via de LNB.
 |---|---|---|
 | ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
 
+![SSTV QSO](docs/img/sstv_qso.png)
+
 RX van geluidskaart, bestand of SDR (Martin, Scottie, Robot, PD; VIS tot 0 dB, ook zonder VIS), galerij met telemetrie, TX via geluidskaart, Pluto of HackRF in SSB; tijdens het zenden ziet u de lijn (SSTV) of het pakket (SSDV) in de lucht.
 
 | MISSION CONTROL · UmKA-1 | APRS |

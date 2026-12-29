@@ -55,6 +55,8 @@ Kliknutím do spektra NB posloucháte na tom místě v USB, LSB, CW nebo FM pře
 |---|---|---|
 | ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
 
+![SSTV QSO](docs/img/sstv_qso.png)
+
 RX ze zvukové karty, souboru nebo SDR (Martin, Scottie, Robot, PD; VIS do 0 dB, i bez VIS), galerie s telemetrií, TX zvukovou kartou, Pluto nebo HackRF v SSB; při vysílání se zobrazuje aktuální řádek (SSTV) nebo paket (SSDV).
 
 | MISSION CONTROL · UmKA-1 | APRS |

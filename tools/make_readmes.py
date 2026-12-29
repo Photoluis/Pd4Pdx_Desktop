@@ -298,6 +298,8 @@ def page(code):
 |---|---|---|
 | ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
 
+![SSTV QSO](docs/img/sstv_qso.png)
+
 {t['sstv']}
 
 | MISSION CONTROL · UmKA-1 | APRS |

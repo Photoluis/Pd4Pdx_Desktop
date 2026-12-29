@@ -167,6 +167,12 @@ LNB, with the same spectrum, waterfall and fine tuning.
 |---|---|---|
 | ![SSTV RX](docs/img/sstv_rx.png) | ![SSTV TX](docs/img/sstv_tx.png) | ![Gallery](docs/img/sstv_gallery.png) |
 
+![SSTV QSO](docs/img/sstv_qso.png)
+
+**SSTV QSO** (TX tab): keys TEXTS / CQ / REPLY / TNX QSO 73. A received picture is read with the Windows OCR:
+his callsign goes into *Correspondent*, REPLY writes "HIS DE MY" + "UR RSV 595" with his picture as a thumbnail;
+the ticked **QR codes** of the gallery (QRZ page, website…) are drawn in the corner of the picture.
+
 ### SSDV over RTTY
 - **RX**: RTTY 50-1200 baud with automatic tones, SSDV packets with CRC and Reed-Solomon, JPEG rebuilt while it
   arrives, map of the missing packets, `$$` telemetry lines.
