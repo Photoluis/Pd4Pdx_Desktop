@@ -1,9 +1,9 @@
-"""Satellites window (Tools -> Satellites): list, passes, transmitters with Doppler, antenna rotator, MONITOR SDR with
+"""Satellites window (Tools -> Satellites): list, passes, transmitters with Doppler, antenna rotator, RX DSP MONITOR with
 signal following and the SSTV AUTO TRACKING PROGRAM (as the Pd4Pdx EXP v0120-v0125).
 
 - SATELLITES: the 49 satellites of the Pd4Pdx list, search / mode / band filters, AZ EL now, next AOS; for the chosen
-  one: position, Doppler, next passes and transmitters (SatNOGS DB). Double click on a transmitter = MONITOR SDR.
-- MONITOR SDR: receiver (RTL, Pluto, SDRplay, HackRF, SIM) on the downlink + Doppler of the satellite, demodulator
+  one: position, Doppler, next passes and transmitters (SatNOGS DB). Double click on a transmitter = RX DSP MONITOR.
+- RX DSP MONITOR: receiver (RTL, Pluto, SDRplay, HackRF, SIM) on the downlink + Doppler of the satellite, demodulator
   from the transmitter (FM / USB / LSB / CW), FOLLOW SIGNAL: the strongest signal in a window around the predicted
   frequency (+-6 kHz FM, +-3 kHz SSB/CW) is followed (lock >= 6 dB over the floor, lost below 4 dB) - can be off.
 - ROTATOR: Prosistel D (Wi-Fi or USB, azimuth only) or Combi-Track (AZ + EL); TRACKING follows the chosen satellite
@@ -24,6 +24,10 @@ from qt import enum_int
 from qt import QtWidgets as W
 
 import rotor as R
+import rotor_motion as RM
+
+RM_TEXT = {"STALLED": "STALLED: the axis does not start", "BLOCKED": "BLOCKED before the target",
+           "SLOW": "SLOW: much slower than usual"}
 import sat_track as S
 import satellites
 import rotator_view as RV
@@ -112,7 +116,7 @@ class BackgroundPage(W.QWidget):
 class SatWindow(W.QWidget):
     def __init__(self, store=None, sounds=None, open_sstv=None, parent=None, monitor_host=None):
         super().__init__(parent)
-        # v0.27.0: monitor_host = callable of the main window that shows its MONITOR SDR panel: the monitor page
+        # v0.27.0: monitor_host = callable of the main window that shows its RX DSP MONITOR panel: the monitor page
         # (self.monitor_page) lives there, resizable and detachable, not in a tab of this window
         self.monitor_host = monitor_host
         self.row_host = None                       # v0.45.2: callable(sat, row) of the main window
@@ -132,6 +136,9 @@ class SatWindow(W.QWidget):
         self.rf_acc = []
         self.auto = None
         self.rview = None                            # v0.38.0: ROTATOR window
+        self.motion = RM.Motion()                    # v0.53.0: speed, direction, alarms of the rotator
+        self.motion_alarm = None                     # (axis, alarm, time) of the last alarm raised
+        self.log_hook = None                         # the main window's log
         self.sel_passes, self.sel_track = [], []
         lay = W.QVBoxLayout(self)
         top = W.QHBoxLayout()
@@ -153,7 +160,7 @@ class SatWindow(W.QWidget):
         self.tabs.addTab(self.build_sats(), T("SATELLITES"))
         self.monitor_page = self.build_monitor()
         if monitor_host is None:
-            self.tabs.addTab(self.monitor_page, "MONITOR SDR")
+            self.tabs.addTab(self.monitor_page, "RX DSP MONITOR")
         self.tabs.addTab(self.build_rotor(), T("ROTATOR"))
         self.tabs.addTab(self.build_auto(), "SSTV AUTO")
         lay.addWidget(self.tabs, 1)
@@ -166,6 +173,9 @@ class SatWindow(W.QWidget):
         self.mon_timer = QtCore.QTimer(self)
         self.mon_timer.setInterval(100)
         self.mon_timer.timeout.connect(self.mon_poll)
+        self.motion_timer = QtCore.QTimer(self)
+        self.motion_timer.setInterval(250)
+        self.motion_timer.timeout.connect(self.motion_poll)
         self.refresh_passes()
         translate_tree(self)
         self.status_data()
@@ -322,7 +332,7 @@ class SatWindow(W.QWidget):
         self.ptable.itemSelectionChanged.connect(lambda: self.show_pass(self.ptable.currentRow()))
         right.addWidget(W.QLabel(T("Next passes")))
         right.addWidget(self.ptable)
-        right.addWidget(W.QLabel(T("Transmitters (double click: MONITOR SDR on the downlink with Doppler)")))
+        right.addWidget(W.QLabel(T("Transmitters (double click: RX DSP MONITOR on the downlink with Doppler)")))
         self.ttable = W.QTableWidget(0, 5)
         self.ttable.setHorizontalHeaderLabels([T("Type"), T("Mode"), "UL MHz", "DL MHz", T("DL now (Doppler)")])
         self.ttable.setSelectionBehavior(W.QAbstractItemView.SelectRows)
@@ -333,7 +343,7 @@ class SatWindow(W.QWidget):
         self.ttable.setMinimumHeight(140)
         right.addWidget(self.ttable, 2)
         keys = W.QHBoxLayout()
-        self.mon_key = W.QPushButton("📡 MONITOR SDR")
+        self.mon_key = W.QPushButton("📡 RX DSP MONITOR")
         self.mon_key.clicked.connect(self.monitor_key)
         self.trk_key = W.QPushButton(T("TRACKING (rotator)"))
         self.trk_key.setCheckable(True)
@@ -713,7 +723,7 @@ class SatWindow(W.QWidget):
                 d = -st["rate_kms"] * 1000 / S.C * dl * 1e6
                 self.ttable.item(i, 4).setText(f"{dl + d / 1e6:.4f}  ({d / 1000:+.2f} kHz)")
 
-    # --- MONITOR SDR tab ----------------------------------------------------------------------------------------
+    # --- RX DSP MONITOR tab ----------------------------------------------------------------------------------------
     def build_monitor(self):
         page = W.QWidget()
         lay = W.QVBoxLayout(page)
@@ -775,7 +785,7 @@ class SatWindow(W.QWidget):
         return page
 
     def listen_tx(self, name, match, mode=None, dl=None):
-        """v0.37.0: MONITOR SDR on a transmitter of a satellite whose mode contains `match` (telemetry page);
+        """v0.37.0: RX DSP MONITOR on a transmitter of a satellite whose mode contains `match` (telemetry page);
         True if found. v0.40.0: `dl` (MHz) picks the transmitter on that downlink."""
         rows = self.sat_rows(name)
         for i, row in enumerate(rows):
@@ -904,7 +914,7 @@ class SatWindow(W.QWidget):
         band = (CW_TONE - RfScope.CW_BW / 2, CW_TONE + RfScope.CW_BW / 2) if mode == "CW" else (300.0, 3000.0)
         try:
             self.mon = sdr_audio.SdrAudio(self.mrx.currentData(), self.target_dial(), dmode, self.store, band=band,
-                                          lo_mhz=self.mlo.value(), owner="MONITOR SDR")
+                                          lo_mhz=self.mlo.value(), owner="RX DSP MONITOR")
         except Exception as e:
             self.mon = None
             self.mstate.setText(f"SDR: {e}")
@@ -1107,7 +1117,13 @@ class SatWindow(W.QWidget):
                     self.rlog.setText(T("Choose a rotator"))
                 return
             self.rconnect.setText(T("DISCONNECT"))
+            self.motion = RM.Motion(az_wraps=not getattr(self.rot, "combi", False))
+            self.motion_alarm = None
+            self.motion_timer.start()
         else:
+            self.motion_timer.stop()
+            self.motion.stop()
+            self.motion_alarm = None
             self.rconnect.setText(T("CONNECT"))
             self.rpos.setText(T("not connected"))
             if self.trk_key.isChecked():
@@ -1121,6 +1137,9 @@ class SatWindow(W.QWidget):
         self.rlog.setText(f"GOTO AZ {az:.1f}" + (f" EL {el:.1f}" if self.rot.has_el and el is not None else "") +
                           ("" if ok else " · " + self.rot.error))
         self.last_goto = time.time()
+        if ok:
+            self.motion.goto(time.time(), az, el if self.rot.has_el else None, self.rot.az,
+                             self.rot.el if self.rot.has_el else None)
         return ok
 
     def rotor_stop(self):
@@ -1129,6 +1148,32 @@ class SatWindow(W.QWidget):
         if self.rot is not None:
             self.rot.stop()
             self.rlog.setText("STOP")
+        self.motion.stop()
+        self.motion_alarm = None
+
+    # --- v0.53.0: motion of the rotator and its alarms ---------------------------------------------------------
+    def alarm_mode(self):
+        m = str(self.setting("rot_alarms", "on")).lower()
+        return m if m in ("on", "quiet", "off") else "on"
+
+    def motion_poll(self):
+        r = self.rot
+        if r is None or not getattr(r, "online", False) or r.az is None:
+            return
+        for axis, alarm in self.motion.feed(time.time(), r.az, r.el if r.has_el else None):
+            self.rotor_alarm(axis, alarm)
+
+    def rotor_alarm(self, axis, alarm):
+        """STALLED / BLOCKED / SLOW of an axis: text in the ROTATOR tab and window, sound (ON), nothing (OFF)."""
+        mode = self.alarm_mode()
+        if mode == "off":
+            return
+        self.motion_alarm = (axis, alarm, time.time())
+        self.rlog.setText(f"⚠ {axis} {T(RM_TEXT[alarm])}")
+        if mode == "on":
+            self.sound("rot_alarm")
+        if self.log_hook is not None:
+            self.log_hook(f"{T('ROTATOR')} {axis}: {T(RM_TEXT[alarm])}")
 
     def toggle_tracking(self, on, name=None):
         if on:

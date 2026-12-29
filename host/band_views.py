@@ -85,7 +85,7 @@ VIEWS = {
     },
 }
 # v0.28.0: the amateur bands from 70 MHz, received directly (no LNB). IARU Region 1 segments, indicative and
-# simplified: always check your national band plan and licence. narrow_only = no DATV there (MONITOR SDR only).
+# simplified: always check your national band plan and licence. narrow_only = no DATV there (RX DSP MONITOR only).
 VIEWS["4m"] = {
     "title": "4 m · 70.000–70.500 MHz · narrow signals",
     "low": 70.0, "high": 70.5, "tick": .05, "step": .0005, "narrow_only": True,

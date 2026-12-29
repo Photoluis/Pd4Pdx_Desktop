@@ -11,11 +11,11 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 - **DATV TX** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** ボード、**ADALM-Pluto**、**HackRF One**。
 - **DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。
 - **狭帯域**：SSTV 送受信、RTTY による SSDV、CW デコーダ、CW 送信（LMX2595、Pluto、HackRF）、HSmodem 画像、**QO-100 NB SDR 受信機**（SSB / CW）。
-- **衛星**：49 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **MONITOR SDR**、**SSTV AUTO** プログラム。
+- **衛星**：49 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **RX DSP MONITOR**、**SSTV AUTO** プログラム。
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
-バージョン **0.51.0** · 完全なドキュメントは[英語の README](README.md) にあります。
+バージョン **0.53.0** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 
@@ -23,9 +23,9 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 
 検索とモード・バンドのフィルター付き一覧、あなたのロケーターでの現在の AZ/EL と次の AOS。選んだ衛星の位置、ドップラー、次のパス、ドップラー補正済みダウンリンク付きの送信機。*軌道要素と送信機を更新* で CelesTrak の軌道要素と SatNOGS の送信機を取得します。
 
-### MONITOR SDR
+### RX DSP MONITOR
 
-![MONITOR SDR](docs/img/monitor_sdr.png)
+![RX DSP MONITOR](docs/img/monitor_sdr.png)
 
 送信機をダブルクリックすると、受信機がドップラー補正と適切な復調（FM、USB、LSB、CW）でダウンリンクに同調します。**信号追従** は予測周波数の ±6 kHz（FM）または ±3 kHz（SSB/CW）内の最も強い信号を保持します。スペクトラムをクリックで再同調、ホイールで微調整。
 

@@ -11,11 +11,11 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **DATV TX** DVB-S / DVB-S2 s deskami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** nebo **HackRF One**.
 - **DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).
 - **Úzké pásmo**: SSTV RX/TX, SSDV přes RTTY, dekodér CW, CW TX (LMX2595, Pluto, HackRF), obrázky HSmodem, **přijímač SDR QO-100 NB** (SSB / CW).
-- **Družice**: přelety a Doppler 49 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel D, Combi-Track), **MONITOR SDR** sledující signál, program **SSTV AUTO**.
+- **Družice**: přelety a Doppler 49 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel D, Combi-Track), **RX DSP MONITOR** sledující signál, program **SSTV AUTO**.
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-Verze **0.51.0** · Úplná dokumentace je v [anglickém README](README.md).
+Verze **0.53.0** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 
@@ -23,9 +23,9 @@ Verze **0.51.0** · Úplná dokumentace je v [anglickém README](README.md).
 
 Seznam s hledáním a filtry podle provozu a pásma, AZ/EL nyní a další AOS pro váš lokátor; pro zvolenou družici poloha, Doppler, další přelety a vysílače s downlinkem opraveným o Doppler. *Aktualizovat elementy a vysílače* stáhne elementy CelesTrak a vysílače SatNOGS.
 
-### MONITOR SDR
+### RX DSP MONITOR
 
-![MONITOR SDR](docs/img/monitor_sdr.png)
+![RX DSP MONITOR](docs/img/monitor_sdr.png)
 
 Dvojklik na vysílač: přijímač se naladí na downlink s Dopplerem a správným demodulátorem (FM, USB, LSB, CW). **Sledovat signál** drží nejsilnější signál v okně ±6 kHz (FM) nebo ±3 kHz (SSB/CW). Kliknutím do spektra přeladíte, kolečkem jemně dolaďujete.
 

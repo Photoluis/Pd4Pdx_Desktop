@@ -11,11 +11,11 @@ Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**)
 - **DATV TX** DVB-S / DVB-S2 mit **ESP32-C3 / S3 / C5**, **ADALM-Pluto** oder **HackRF One**.
 - **DATV RX** DVB-S2 mit **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** oder **HackRF One** (QO-100-WB-Spektrum, Klick zum Abstimmen).
 - **Schmalband**: SSTV RX/TX, SSDV über RTTY, CW-Dekoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-Bilder, **QO-100-NB-SDR-Empfänger** (SSB / CW).
-- **Satelliten**: Überflüge und Doppler von 49 Satelliten, ihre Sender (SatNOGS DB), **Rotor** (Prosistel D, Combi-Track), **MONITOR SDR** mit Signalverfolgung, Programm **SSTV AUTO**.
+- **Satelliten**: Überflüge und Doppler von 49 Satelliten, ihre Sender (SatNOGS DB), **Rotor** (Prosistel D, Combi-Track), **RX DSP MONITOR** mit Signalverfolgung, Programm **SSTV AUTO**.
 - **Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.
 - Oberfläche in **12 Sprachen** (Einstellungen → Sprache).
 
-Version **0.51.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
+Version **0.53.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
 
 ## Satelliten
 
@@ -23,9 +23,9 @@ Version **0.51.0** · Die vollständige Dokumentation steht im [englischen READM
 
 Liste mit Suche und Filtern nach Betriebsart und Band, AZ/EL jetzt und nächster AOS für Ihren Locator; für den gewählten Satelliten Position, Doppler, nächste Überflüge und Sender mit Doppler-korrigiertem Downlink. *Bahnelemente und Sender aktualisieren* lädt CelesTrak-Elemente und SatNOGS-Sender.
 
-### MONITOR SDR
+### RX DSP MONITOR
 
-![MONITOR SDR](docs/img/monitor_sdr.png)
+![RX DSP MONITOR](docs/img/monitor_sdr.png)
 
 Doppelklick auf einen Sender: der Empfänger geht mit Doppler und passendem Demodulator (FM, USB, LSB, CW) auf den Downlink. **Signal folgen** hält das stärkste Signal innerhalb ±6 kHz (FM) bzw. ±3 kHz (SSB/CW). Klick ins Spektrum zum Abstimmen, Mausrad für die Feinabstimmung.
 

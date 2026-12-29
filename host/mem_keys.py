@@ -326,15 +326,20 @@ class MemoryKeys(W.QWidget):
 class UtcClock(W.QLabel):
     """UTC time, large, refreshed on the second."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, big=False):
         super().__init__(parent)
         self.setObjectName("utcClock")
+        self.big = big
+        self._t = ""
         f = self.font()
         f.setPixelSize(22)
         f.setBold(True)
         self.setFont(f)
         self.setStyleSheet("color:#ffd23c")
         self.setAlignment(QtCore.Qt.AlignCenter)
+        if big:                                       # v0.52.0: in the display row, 72 px tall; fixed size = the
+            self.setFixedSize(230, 72)                # text changing every second never relayouts the window
+            self.setTextFormat(QtCore.Qt.RichText)
         self.setToolTip(T("UTC time (for the satellite passes and the logs)"))
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -343,5 +348,11 @@ class UtcClock(W.QLabel):
 
     def tick(self):
         t = time.strftime("%H:%M:%S", time.gmtime())
-        if t != self.text().split(" ")[0]:
+        if t == self._t:
+            return
+        self._t = t
+        if self.big:
+            self.setText(f"<div style='font-size:38px;font-weight:bold;line-height:100%'>{t}</div>"
+                         "<div style='font-size:13px;color:#9fb4c2'>UTC</div>")
+        else:
             self.setText(t + " UTC")

@@ -36,6 +36,7 @@ import boards
 from audio_meter import AudioMeter
 from rx_band import RxBandWidget, PanoramaSweep, PlutoSweep, SdrplayWide, HackrfWide, SimSweep, DL_OFFSET
 import batc_wb
+import pluto
 import sdr_audio
 import i18n
 from i18n import T
@@ -55,7 +56,7 @@ ZOOM_CHOICES = (70, 80, 90, 100, 110,   # v0.47.5: 70-90 % for screens narrower 
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.51.0"
+EDITION_VERSION = "0.53.0"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -438,6 +439,10 @@ class MainWindow(W.QMainWindow):
         top_layout.setSpacing(6)
         menu = self.menuBar().addMenu(T("Settings"))
         menu.addAction(T("Settings") + "…", self.open_settings)
+        menu.addSeparator()
+        menu.addAction(T("Export settings") + "…", self.export_settings)
+        menu.addAction(T("Import settings") + "…", self.import_settings)
+        menu.addSeparator()
         menu.addAction(T("Credits and license") + "…", self.show_credits)
         self.view_menu = self.menuBar().addMenu(T("View"))
         tools = self.menuBar().addMenu(T("Tools"))
@@ -447,7 +452,7 @@ class MainWindow(W.QMainWindow):
         tools.addAction(T("SSTV (RX · TX · gallery)") + "…", self.open_sstv)
         tools.addAction(T("HSmodem (DJ0ABR) · NB pictures") + "…", self.open_hsmodem)
         tools.addSeparator()
-        tools.addAction(T("Satellites (tracking · rotator · MONITOR SDR · SSTV AUTO)") + "…", self.open_sats)
+        tools.addAction(T("Satellites (tracking · rotator · RX DSP MONITOR · SSTV AUTO)") + "…", self.open_sats)
         tools.addAction(T("Satellite images (load · credits)") + "…", lambda: self.open_sat_images())
         tools.addAction(T("QO-100 NB SDR receiver (SSB · CW)") + "…", lambda: self.listen_nb(10489.750))
         tools.addSeparator()
@@ -469,7 +474,18 @@ class MainWindow(W.QMainWindow):
         self.qrz_label.setObjectName("qrz")
         heading.addWidget(self.qrz_label)
         heading.addSpacing(14)
-        # TX group (who transmits) and RX group (who receives): independent, they can work at the same time
+        # RX group (who receives) and TX group (who transmits): independent, they can work at the same time.
+        # v0.53.0 (the user, 29/12): RX first, then TX, then the tool keys (SATELLITE TRACKER, ROTATOR, APRS)
+        heading.addWidget(SideLabel("RX", RX_COLOR))
+        self.rx_keys = W.QButtonGroup(self)
+        self.rx_keys.setExclusive(True)
+        for key, name in (("rtl", "RTL"), ("pluto", "PLUTO"), ("sdrplay", "SDRplay"), ("hackrf", "HACKRF"), ("sim", "SIM")):
+            b = DeviceTile(key, name, "rx")
+            b.clicked.connect(lambda _=False, k=key: self.choose_rx(k))
+            self.rx_keys.addButton(b)
+            heading.addWidget(b)
+            b.source = key
+        heading.addSpacing(16)
         heading.addWidget(SideLabel("TX", TX_COLOR))
         self.board_keys = W.QButtonGroup(self)
         self.board_keys.setExclusive(True)
@@ -482,15 +498,19 @@ class MainWindow(W.QMainWindow):
             b.board = key
         # v0.25.0: the HackRF One is a DATV TX board like the Pluto (tx_dvbs.py --hackrf); CW/SSTV from the Tools menu
         heading.addSpacing(16)
-        heading.addWidget(SideLabel("RX", RX_COLOR))
-        self.rx_keys = W.QButtonGroup(self)
-        self.rx_keys.setExclusive(True)
-        for key, name in (("rtl", "RTL"), ("pluto", "PLUTO"), ("sdrplay", "SDRplay"), ("hackrf", "HACKRF"), ("sim", "SIM")):
-            b = DeviceTile(key, name, "rx")
-            b.clicked.connect(lambda _=False, k=key: self.choose_rx(k))
-            self.rx_keys.addButton(b)
+        self.tool_keys = {}
+        for key, name, sub, tip, fn in (
+                ("sat", "SATELLITE", "TRACKER", "Satellites: list, passes, transmitters, tracking, SSTV AUTO",
+                 self.open_sats),
+                ("rotator", "ROTATOR", T("motion"), "ROTATOR window: sky, passes, speed of the axes and alarms",
+                 self.open_rotator),
+                ("aprs", "APRS", "PACKET", "MISSION CONTROL with APRS / PACKET (TELEMETRY mode)", self.open_aprs)):
+            b = DeviceTile(key, name, "tool")
+            b.setCheckable(False)
+            b.set_state(sub, tip=T(tip))
+            b.clicked.connect(fn)
             heading.addWidget(b)
-            b.source = key
+            self.tool_keys[key] = b
         heading.addSpacing(6)
         self.ports_button = W.QToolButton()
         self.ports_button.setObjectName("portsButton")
@@ -552,12 +572,8 @@ class MainWindow(W.QMainWindow):
             f.setBold(True)
             b.setFont(f)
         self.stop_button.hide()                  # one PTT key (10/12); kept for the code paths that use it
-        freq_row.addWidget(self.start_button)
-        freq_row.addSpacing(10)
-        freq_row.addWidget(self.tx_display)
-        freq_row.addSpacing(16)
-        freq_row.addWidget(self.play_button)
-        freq_row.addSpacing(16)
+        # v0.52.0 (the user, 29/12): RX on the left (display, RX START, SYNC / SWAP), then PLAY, then the TX on the
+        # right (PTT, display), the MODE keys and a large UTC clock
         freq_row.addWidget(self.rx_display)
         freq_row.addSpacing(10)
         freq_row.addWidget(self.rx_start_button)
@@ -591,9 +607,34 @@ class MainWindow(W.QMainWindow):
         self.mem_keys.recall.connect(self.mem_recall)
         band_row.addWidget(self.mem_keys)
         band_row.addStretch(1)
-        self.utc_clock = UtcClock()                 # v0.27.0; v0.47.3: at the end of the MODE row
-        freq_row.addSpacing(16)
+        self.utc_clock = UtcClock(big=True)         # v0.27.0; v0.52.0: large, at the end of the display row
         freq_row.addLayout(modes)
+        freq_row.addSpacing(16)
+        freq_row.addWidget(self.play_button)
+        freq_row.addSpacing(16)
+        freq_row.addWidget(self.start_button)
+        freq_row.addSpacing(10)
+        freq_row.addWidget(self.tx_display)
+        freq_row.addSpacing(12)
+        # v0.52.0: OPERATING MODE keys (one DVB-S2 key for DATV QO-100 and DATV TROPO: the band decides which)
+        mode_grid = W.QGridLayout()
+        mode_grid.setHorizontalSpacing(6)
+        mode_grid.setVerticalSpacing(4)
+        self.mode_keys = {}
+        for i, (label, keys) in enumerate(op_modes.KEY_GROUPS):
+            b = W.QToolButton()
+            b.setObjectName("modeKey")
+            b.setCheckable(True)
+            b.setText(T(label))
+            b.setToolTip("\n".join(T(op_modes.TOOLTIPS[k]) for k in keys))
+            b.setFixedSize(132, 34)
+            b.clicked.connect(lambda _c, ks=keys: self.mode_key_clicked(ks))
+            mode_grid.addWidget(b, i // 3, i % 3)
+            for k in keys:
+                self.mode_keys[k] = b
+        freq_row.addLayout(mode_grid)
+        freq_row.addSpacing(12)
+        freq_row.addWidget(self.utc_clock)
         freq_row.addStretch(1)
         block = W.QVBoxLayout()
         block.setSpacing(6)
@@ -607,28 +648,14 @@ class MainWindow(W.QMainWindow):
         # v0.30.0: OPERATING MODE row
         mode_row = W.QHBoxLayout()
         mode_row.setSpacing(6)
-        # v0.47.4: MODE keys under the displays, left edge = PTT (no 'MODE' label in front)
-        self.mode_keys = {}
-        for key in op_modes.KEYS:
-            b = W.QToolButton()
-            b.setObjectName("modeKey")
-            b.setCheckable(True)
-            b.setText(T(op_modes.LABELS[key]))
-            b.setToolTip(T(op_modes.TOOLTIPS[key]))
-            b.setFixedHeight(30)
-            b.setMinimumWidth(128)
-            b.clicked.connect(lambda _c, k=key: self.set_mode(k))
-            mode_row.addWidget(b)
-            self.mode_keys[key] = b
+        # v0.52.0: the MODE keys moved to the display row; here the mode note and the SPLIT note
         self.mode_note = W.QLabel("")
         self.mode_note.setObjectName("monitorInfo")
-        mode_row.addSpacing(12)
         mode_row.addWidget(self.mode_note, 1)
         self.split_label = W.QLabel("")              # v0.47.3: SPLIT · TX 23 cm · RX 13 cm
         self.split_label.setStyleSheet("color:#ffd23c;font-weight:bold;padding:0 10px")
         self.split_label.hide()
         mode_row.addWidget(self.split_label)
-        mode_row.addWidget(self.utc_clock)
         block.addLayout(mode_row)
         self.display_timer = QtCore.QTimer(self)
         self.display_timer.timeout.connect(self.update_displays)
@@ -838,13 +865,13 @@ class MainWindow(W.QMainWindow):
         self.preview_guard = DatvOnlyDock(self, self.preview_dock)
         QtCore.QTimer.singleShot(400, self.size_monitor_dock)
         self.preview_button.clicked.connect(lambda: (self.preview_dock.show(), self.preview_dock.raise_()))
-        # v0.27.0: MONITOR SDR in the main window (it was a tab of the Satellites window): resizable, detachable;
+        # v0.27.0: RX DSP MONITOR in the main window (it was a tab of the Satellites window): resizable, detachable;
         # its page and logic stay in sat_window.SatWindow (created hidden when first needed)
-        self.sdr_dock = W.QDockWidget("MONITOR SDR", self)
+        self.sdr_dock = W.QDockWidget("RX DSP MONITOR", self)
         self.sdr_dock.setObjectName("sdrDock")
-        hint = W.QLabel(T("MONITOR SDR: click the QO-100 NB spectrum, or double click a transmitter in Satellites"))
+        hint = W.QLabel(T("RX DSP MONITOR: click the QO-100 NB spectrum, or double click a transmitter in Satellites"))
         hint.setAlignment(QtCore.Qt.AlignCenter)
-        # v0.29.0: page 0 = MONITOR SDR, page 1 = RF spectrum of a module (SSTV) that has the reception
+        # v0.29.0: page 0 = RX DSP MONITOR, page 1 = RF spectrum of a module (SSTV) that has the reception
         import source_info
         self.sdr_stack = W.QStackedWidget()
         self.sdr_stack.addWidget(hint)
@@ -870,7 +897,7 @@ class MainWindow(W.QMainWindow):
         self.mode_dock.hide()
         # View menu: log, monitor, information over the RX video
         for dock, label in ((self.log_dock, "Log"), (self.preview_dock, "TX PROGRAM · RX monitor"),
-                            (self.sdr_dock, "MONITOR SDR")):
+                            (self.sdr_dock, "RX DSP MONITOR")):
             act = dock.toggleViewAction()
             act.setText(T(label))
             self.view_menu.addAction(act)
@@ -932,7 +959,7 @@ class MainWindow(W.QMainWindow):
         self.pan_watch.setInterval(500)
         self.pan_watch.timeout.connect(self.watch_pan)
         self.pan_watch.start()
-        # v0.26.2: SDR windows (MONITOR SDR, SSTV, HSmodem) on the spectrum: tuning markers, and with the same
+        # v0.26.2: SDR windows (RX DSP MONITOR, SSTV, HSmodem) on the spectrum: tuning markers, and with the same
         # device as the spectrum its sweep stops (it was retuning the SDR = audio and spectrum in pieces) and the
         # SDR's own band is shown live instead
         sdr_audio.OPEN_HOOKS.append(self.sdr_opening)
@@ -1048,7 +1075,7 @@ class MainWindow(W.QMainWindow):
             self.log_line(T("Level: with the ESP32 boards the new level is used at the next PTT"))
 
     def pluto_uri(self):
-        return str(self.store.value("pluto_uri", "ip:192.168.3.1")) if self.store else "ip:192.168.3.1"
+        return str(self.store.value("pluto_uri", pluto.DEFAULT_URI)) if self.store else pluto.DEFAULT_URI
 
     def pluto_in_use(self):
         """v0.26.2: our own receivers stream from the Pluto (it is there): no extra libiio context every 5 s."""
@@ -1154,13 +1181,13 @@ class MainWindow(W.QMainWindow):
     SHARED_TUNERS = ("rtl", "pluto", "hackrf")          # one tuner: sweep or SDR receiver, never both
 
     def sdr_holder(self, source):
-        """The SDR receiver (MONITOR SDR, SSTV, HSmodem) that holds this one-tuner device, or None."""
+        """The SDR receiver (RX DSP MONITOR, SSTV, HSmodem) that holds this one-tuner device, or None."""
         if source not in self.SHARED_TUNERS:
             return None
         return next((a for a in sdr_audio.active() if a.kind == source), None)
 
     # v0.29.0 (26/12, the user): a module (SSTV RX / TX, SSDV, HSmodem) that receives or transmits with an SDR takes
-    # the reception of the main window over: shared reception performs badly. DATV RX, MONITOR SDR and the
+    # the reception of the main window over: shared reception performs badly. DATV RX, RX DSP MONITOR and the
     # spectrum PLAY stop; PLAY comes back when the module ends; the main spectrum shows the module's band.
     MODULE_OWNERS = ("SSTV", "SSDV", "HSmodem", "SSTV TX")
 
@@ -1202,7 +1229,7 @@ class MainWindow(W.QMainWindow):
         w = getattr(self, "sat_win", None)
         if w is not None and w.mon is not None:
             w.close_monitor()
-            stopped.append("MONITOR SDR")
+            stopped.append("RX DSP MONITOR")
         if self.sweep is not None:
             self.stop_scan()
             self.pan_resume = True                        # PLAY again when the module ends
@@ -1228,7 +1255,7 @@ class MainWindow(W.QMainWindow):
             self.set_spectrum(view)
 
     def show_module_panel(self):
-        """The module's RF spectrum in the MONITOR SDR area of the main window (SSTV RX feeds it)."""
+        """The module's RF spectrum in the RX DSP MONITOR area of the main window (SSTV RX feeds it)."""
         owner = getattr(self, "module_owner", None)
         if owner != "SSTV" or getattr(self.sstv_win, "rf_host", None) is None:
             return
@@ -1243,10 +1270,10 @@ class MainWindow(W.QMainWindow):
     def hide_module_panel(self):
         self.module_panel.detach()
         self.sdr_stack.setCurrentIndex(0)
-        self.sdr_dock.setWindowTitle("MONITOR SDR")
+        self.sdr_dock.setWindowTitle("RX DSP MONITOR")
         w = getattr(self, "sat_win", None)
         if self.spectrum_view == "qo100" and (w is None or w.mon is None):
-            self.sdr_dock.hide()                          # (as apply_view_layout: no MONITOR SDR in the WB)
+            self.sdr_dock.hide()                          # (as apply_view_layout: no RX DSP MONITOR in the WB)
 
     def module_tune(self, mhz):
         """Click on the module spectrum in the main window: the module tunes there."""
@@ -1364,7 +1391,7 @@ class MainWindow(W.QMainWindow):
                                         bool(st) and str(st.value("hackrf_rx_amp", "false")).lower() == "true", **rng)
             elif source == "sdrplay" and self.rx_band.direct():
                 raise ValueError(T("SDRplay: the wide spectrum is for the QO-100 only; in this band use the RTL, "
-                                   "the Pluto or the HackRF (the MONITOR SDR can still use the SDRplay)"))
+                                   "the Pluto or the HackRF (the RX DSP MONITOR can still use the SDRplay)"))
             elif source == "sdrplay":
                 gain = self.store.value("sdrplay_gain", "auto") if self.store else "auto"
                 self.sweep = SdrplayWide(self.pan_lo(),
@@ -1863,12 +1890,12 @@ class MainWindow(W.QMainWindow):
         return self.cw_win
 
     def monitor_sdr(self):
-        """v0.33.0: the SdrAudio of the MONITOR SDR (None when it is off): the CW decoder reads its audio."""
+        """v0.33.0: the SdrAudio of the RX DSP MONITOR (None when it is off): the CW decoder reads its audio."""
         w = getattr(self, "sat_win", None)
         return None if w is None else w.mon
 
     def cw_carrier(self):
-        """v0.33.0: the CW carrier the MONITOR SDR listens to (nominal MHz, without the Doppler), None if not
+        """v0.33.0: the CW carrier the RX DSP MONITOR listens to (nominal MHz, without the Doppler), None if not
         listening in CW."""
         w = getattr(self, "sat_win", None)
         if w is None or w.mon_row is None or w.mmode.currentData() != "CW":
@@ -1882,7 +1909,7 @@ class MainWindow(W.QMainWindow):
         cw = getattr(self, "cw_win", None)
         if cw is None:
             return
-        mon_on = self.monitor_sdr() is not None           # the MONITOR SDR just started: the decoder starts too
+        mon_on = self.monitor_sdr() is not None           # the RX DSP MONITOR just started: the decoder starts too
         if mon_on and not getattr(self, "_cw_mon_was", False):
             dec = getattr(self, "cw_rx_win", None)
             if dec is not None and not dec.start_button.isChecked():
@@ -1906,7 +1933,7 @@ class MainWindow(W.QMainWindow):
 
     def voice_sync(self):
         """v0.35.0 (FONIA mode): the TX tile Pluto / HackRF is the voice transmitter (when the tile changes), and with
-        TX⇄RX SYNC on the voice TX follows the MONITOR SDR (direct bands: the same frequency; QO-100 NB: uplink)."""
+        TX⇄RX SYNC on the voice TX follows the RX DSP MONITOR (direct bands: the same frequency; QO-100 NB: uplink)."""
         v = getattr(self, "voice", None)
         if v is None or v.on_air():
             return
@@ -1963,12 +1990,13 @@ class MainWindow(W.QMainWindow):
         return self.sstv_win
 
     def ensure_sats(self):
-        """The Satellites window (hidden until asked) owns the MONITOR SDR logic; its page goes in the dock."""
+        """The Satellites window (hidden until asked) owns the RX DSP MONITOR logic; its page goes in the dock."""
         import sat_window
         if getattr(self, "sat_win", None) is None:
             self.sat_win = sat_window.SatWindow(self.store, getattr(self, "sounds", None), self.sstv_for_auto,
                                                 monitor_host=self.show_sdr_dock)
             self.sat_win.row_host = self.sat_row_mode            # v0.45.2
+            self.sat_win.log_hook = self.log_line                 # v0.53.0: rotator alarms in the log
             self.sat_win.mrx.currentIndexChanged.connect(lambda _i: self.monitor_rx_changed())   # v0.45.3
             self.sat_win.resize(1500, 900)
             i18n.translate_tree(self.sat_win.monitor_page)
@@ -1980,7 +2008,7 @@ class MainWindow(W.QMainWindow):
         return self.sat_win
 
     def show_sdr_dock(self):
-        """Asked by the Satellites window (MONITOR SDR): the MONITOR SDR is the receiver of FONIA and CW (v0.30.0)."""
+        """Asked by the Satellites window (RX DSP MONITOR): the RX DSP MONITOR is the receiver of FONIA and CW (v0.30.0)."""
         self.ensure_sats()
         if self.op_mode not in op_modes.SDR_MONITOR_MODES:
             w = self.sat_win
@@ -2029,6 +2057,27 @@ class MainWindow(W.QMainWindow):
         self.sat_win.raise_()
         return self.sat_win
 
+    def open_rotator(self):
+        """v0.53.0: header key ROTATOR = the ROTATOR window (satellite chosen or tracked, speed of the axes, alarms)."""
+        return self.ensure_sats().open_rotator_view()
+
+    def open_aprs(self):
+        """v0.53.0: header key APRS = TELEMETRY mode with the terrestrial APRS / PACKET channels and MISSION CONTROL.
+        The channel stays the one used last if it is already APRS / PACKET; nothing is started."""
+        import packet_tlm
+        if self.op_mode != op_modes.TLM and not self.set_mode(op_modes.TLM):
+            return None
+        if getattr(self, "tlm", None) is None:
+            self.show_mode_page(op_modes.TLM)
+        tl = self.tlm
+        if tl.sat.currentData() != packet_tlm.TERRESTRIAL:
+            if tl.running():
+                tl.stop()
+            tl.sat.setCurrentIndex(max(0, tl.sat.findData(packet_tlm.TERRESTRIAL)))
+        if self.tlm_detached():
+            self.show_tlm_full()
+        return tl
+
     def sstv_for_auto(self):
         self.open_sstv()
         return self.sstv_win
@@ -2047,7 +2096,7 @@ class MainWindow(W.QMainWindow):
         old = float(self.store.value("lnb_lo", 9750.0)) if self.store else 9750.0
         # v0.28.3: the error is measured on the spectrum on screen, built with ITS LO: the scan (LNB LO of the
         # Settings) or, while an SDR window holds the receiver, that window's LO (before, only the Settings LO
-        # was corrected: the MONITOR SDR spectrum never moved and every ALIGN added the same error again)
+        # was corrected: the RX DSP MONITOR spectrum never moved and every ALIGN added the same error again)
         holder = self.sdr_holder(self.pan_device()) if self.sweep is None else None
         used = float(getattr(holder, "lo_mhz", old)) if holder is not None else old
         # shown DL = IF + LO used, IF = RF - real LO  ->  shown error = LO used - real LO  ->  real LO = used - err
@@ -2062,7 +2111,7 @@ class MainWindow(W.QMainWindow):
         self.align_hold_until = time.time() + 3.0
         sw = getattr(self, "sat_win", None)
         if sw is not None and sw.mon is not None and sw.mlo.value() > 6000:
-            sw.manual -= err * 1e6                        # v0.28.4: the MONITOR SDR stays on the same signal
+            sw.manual -= err * 1e6                        # v0.28.4: the RX DSP MONITOR stays on the same signal
         for win, attr in ((getattr(self, "sat_win", None), "mlo"),
                           (getattr(getattr(self, "sstv_win", None), "rx", None), "lo")):
             box = getattr(win, attr, None) if win is not None else None
@@ -2074,7 +2123,7 @@ class MainWindow(W.QMainWindow):
             self.rx_band.scan.setChecked(True)
 
     def listen_nb(self, dl_mhz):
-        """QO-100 NB: the SDR receiver of the Satellites window (MONITOR SDR) in USB on dl_mhz, LO of the LNB.
+        """QO-100 NB: the SDR receiver of the Satellites window (RX DSP MONITOR) in USB on dl_mhz, LO of the LNB.
         v0.28.0: in the other bands directly (LO 0), on the chosen receiver that reaches the frequency."""
         if self.spectrum_view not in ("qo100", "qo100nb") and dl_mhz < 6000:
             return self.listen_band(dl_mhz)
@@ -2107,7 +2156,7 @@ class MainWindow(W.QMainWindow):
         w.listen(mhz, mode, f"{label} · {T(seg)}" if seg else label, 0.0)
 
     def tlm_listen(self, mhz, label="APRS / PACKET"):
-        """v0.40.0: TELEMETRY on a terrestrial channel: MONITOR SDR in FM (wide enough for 9600) on the chosen
+        """v0.40.0: TELEMETRY on a terrestrial channel: RX DSP MONITOR in FM (wide enough for 9600) on the chosen
         receiver that reaches mhz, no LNB. False if none."""
         w = self.ensure_sats()
         kind = self.direct_device(mhz - 0.001, mhz + 0.001)
@@ -2124,7 +2173,7 @@ class MainWindow(W.QMainWindow):
 
     def sat_row_mode(self, sat, row):
         """v0.45.2: a transmitter double clicked in SATELLITES: the OPERATING MODE follows its type. Returns True
-        when the reception was taken over here (telemetry decoder, SSTV RX, DATV), False = MONITOR SDR goes on."""
+        when the reception was taken over here (telemetry decoder, SSTV RX, DATV), False = RX DSP MONITOR goes on."""
         import sat_track as S
         dl = S.centre(row[3], row[4])
         mode = op_modes.mode_of_tx(row[0], row[5], row[6], dl)
@@ -2149,7 +2198,7 @@ class MainWindow(W.QMainWindow):
         if mode == op_modes.TLM:
             p = getattr(self, "tlm", None)
             if p is not None and p.select_source(sat, dl):
-                p.start()                                 # decoder + MONITOR SDR with Doppler
+                p.start()                                 # decoder + RX DSP MONITOR with Doppler
                 return True
         return False
 
@@ -2372,8 +2421,8 @@ class MainWindow(W.QMainWindow):
         P["rx"].addRow(T("External player UDP port"), extp)
         # ADALM-Pluto (RX and TX) and SDRplay (RX)
         puri = W.QLineEdit(self.pluto_uri())
-        puri.setToolTip("ip:192.168.3.1 · usb: (libiio)")
-        puri.editingFinished.connect(lambda: (store.setValue("pluto_uri", puri.text().strip() or "ip:192.168.3.1"),
+        puri.setToolTip(f"{pluto.DEFAULT_URI} · usb: (libiio) · " + T("factory address") + f" {pluto.FACTORY_URI}")
+        puri.editingFinished.connect(lambda: (store.setValue("pluto_uri", puri.text().strip() or pluto.DEFAULT_URI),
                                               self.probe_pluto()))
         P["pluto"].addRow(T("Address"), puri)
         section(P["pluto"], T("Reception (RX)"))
@@ -2468,7 +2517,7 @@ class MainWindow(W.QMainWindow):
         import qt_audio
         outs = [d.deviceName() for d in qt_audio.QAudioDeviceInfo.availableDevices(qt_audio.QAudio.AudioOutput)]
         for role, label, tip in (("sounds", T("Program sounds"), T("TIC, DING, tones of the events")),
-                                 ("radio", T("Radio audio"), T("DATV RX audio, SDR monitor, SSTV / CW listening"))):
+                                 ("radio", T("Radio audio"), T("DATV RX audio, RX DSP monitor, SSTV / CW listening"))):
             cb = W.QComboBox()
             cb.addItem(T("System default"), "")
             for o in outs:
@@ -2668,7 +2717,7 @@ class MainWindow(W.QMainWindow):
         rx = self.rx_panel
         running = rx.running()
         # v0.29.1 (26/12, the user): the displays show the receiver / transmitter that is really working. An SDR
-        # receiver of a tool (SSTV, SSDV, HSmodem) or of the MONITOR SDR tunes the device to its own frequency:
+        # receiver of a tool (SSTV, SSDV, HSmodem) or of the RX DSP MONITOR tunes the device to its own frequency:
         # the RX display shows that one (dial as on the air, 10 Hz), not the DATV RX field.
         mtx = self.module_tx_kind()
         self.mode_keys_state(running)
@@ -2713,7 +2762,7 @@ class MainWindow(W.QMainWindow):
                 self.cw_carrier() is not None:            # v0.33.0: the CW carrier, not the dial 700 Hz below
             dev = {"rtl": "RTL", "pluto": "PLUTO", "sdrplay": "SDRplay", "hackrf": "HACKRF", "sim": "SIM"}.get(
                 sdr.kind, str(sdr.kind).upper())
-            self.rx_display.set_state(self.cw_carrier(), " · ".join(("CW", dev, "MONITOR SDR")), "RX", True, True,
+            self.rx_display.set_state(self.cw_carrier(), " · ".join(("CW", dev, "RX DSP MONITOR")), "RX", True, True,
                                       decimals=5)
         elif sdr is not None:
             dev = {"rtl": "RTL", "pluto": "PLUTO", "sdrplay": "SDRplay", "hackrf": "HACKRF", "sim": "SIM"}.get(
@@ -2736,7 +2785,7 @@ class MainWindow(W.QMainWindow):
 
     def display_step(self, side, d):
         """v0.41.0: a digit of a display moved (wheel / click on the drum): d MHz on the frequency that display
-        shows in the operating mode. RX: the MONITOR SDR / SSTV RX / DATV RX field (a DATV RX restarts after a
+        shows in the operating mode. RX: the RX DSP MONITOR / SSTV RX / DATV RX field (a DATV RX restarts after a
         pause, as the fine tuning of the monitor window)."""
         def spin(w):
             w.setValue(round(w.value() + d, 6))
@@ -2878,7 +2927,7 @@ class MainWindow(W.QMainWindow):
         self.refresh_boards(force=True)
 
     def follow_rx_tile(self, key, log=False):
-        """v0.45.3: the RX tile is the receiver of the mode in use too (MONITOR SDR of TELEMETRY / CW / VOICE, SSTV
+        """v0.45.3: the RX tile is the receiver of the mode in use too (RX DSP MONITOR of TELEMETRY / CW / VOICE, SSTV
         RX of SSTV / SSDV): a reception in progress stops and starts again on the new receiver."""
         import sdr_audio
         if key not in sdr_audio.RECEIVERS:
@@ -2889,7 +2938,7 @@ class MainWindow(W.QMainWindow):
                 was = self.sat_win.mon is not None
                 m.setCurrentIndex(max(0, m.findData(key)))     # saved; a running monitor reopens on it
                 if log and was:
-                    self.log_line(T("MONITOR SDR moved to {r}").format(r=m.currentText()))
+                    self.log_line(T("RX DSP MONITOR moved to {r}").format(r=m.currentText()))
                 return True
         if self.op_mode in op_modes.PICTURE_MODES and getattr(self, "sstv_win", None) is not None:
             rx = self.sstv_win.rx
@@ -2906,7 +2955,7 @@ class MainWindow(W.QMainWindow):
         return False
 
     def monitor_rx_changed(self):
-        """v0.45.3: receiver chosen in the MONITOR SDR panel = the RX tile follows (same receiver everywhere)."""
+        """v0.45.3: receiver chosen in the RX DSP MONITOR panel = the RX tile follows (same receiver everywhere)."""
         key = self.sat_win.mrx.currentData()
         if self.op_mode in op_modes.SDR_MONITOR_MODES and self.rx_panel.source.currentData() != key:
             i = self.rx_panel.source.findData(key)
@@ -2919,6 +2968,8 @@ class MainWindow(W.QMainWindow):
             if group is not None:
                 for b in group.buttons():
                     b.set_colors(c)
+        for b in getattr(self, "tool_keys", {}).values():        # v0.53.0
+            b.set_colors(c)
 
     def build_ports_menu(self):
         self.refresh_boards(force=True)
@@ -2969,6 +3020,57 @@ class MainWindow(W.QMainWindow):
             self.log_line(f"{device}: {T(BOARD_LABELS[chip])} ({p.serial})")
         else:
             self.log_line(f"{device}: {T('not identified')}: {error}")
+
+    def export_settings(self):
+        """v0.51.1: every setting (and the TX profile) in one file, to move the station to another PC."""
+        import settings_io
+        if not self.store:
+            return
+        self.save_preferences()
+        name = f"Pd4Pdx_Desktop_settings_{time.strftime('%Y%m%d')}.json"
+        start = os.path.join(str(self.store.value("settings_export_dir", Path.home() / "Documents")), name)
+        path, _ = W.QFileDialog.getSaveFileName(self, T("Export settings"), start, "JSON (*.json)")
+        if not path:
+            return
+        try:
+            n = settings_io.export_settings(self.store, path, EDITION_VERSION, {"pluto_uri": self.pluto_uri()})
+        except OSError as e:
+            self.show_error(str(e))
+            return
+        self.store.setValue("settings_export_dir", os.path.dirname(path))
+        self.log_line(f"{T('Settings exported')}: {n} · {path}")
+        W.QMessageBox.information(self, T("Export settings"), f"{T('Settings exported')}: {n}\n{path}\n\n" + T(
+            "Passwords are not in the file (QRZ.com account and IP cameras stay on this PC)."))
+
+    def import_settings(self):
+        import settings_io
+        if not self.store:
+            return
+        path, _ = W.QFileDialog.getOpenFileName(self, T("Import settings"),
+                                                str(self.store.value("settings_export_dir", Path.home() / "Documents")),
+                                                "JSON (*.json)")
+        if not path:
+            return
+        try:
+            doc = settings_io.read_export(path)
+        except (OSError, ValueError) as e:
+            self.show_error(f"{T('Import settings')}: {e}")
+            return
+        ask = W.QMessageBox.question(self, T("Import settings"), "\n".join([
+            f"{len(doc['settings'])} {T('settings')} · v{doc.get('program', '?')} · {doc.get('saved_utc', '')} UTC",
+            "", T("The settings of this PC will be replaced. Window places stay those of this PC."),
+            T("They are applied at the next start: restart now?")]),
+            W.QMessageBox.Yes | W.QMessageBox.No | W.QMessageBox.Cancel)
+        if ask == W.QMessageBox.Cancel:
+            return
+        try:
+            settings_io.queue_import(path)
+        except (OSError, ValueError) as e:
+            self.show_error(str(e))
+            return
+        self.log_line(f"{T('Settings imported')}: {path} · {T('applied at the next start')}")
+        if ask == W.QMessageBox.Yes:
+            self.restart_gui()
 
     def show_credits(self):
         W.QMessageBox.about(self, T("Credits and license"),
@@ -3217,7 +3319,7 @@ class MainWindow(W.QMainWindow):
     def apply_view_layout(self):
         """v0.30.0: the panels follow the OPERATING MODE (before v0.30.0 they followed the band view):
         DATV = TX / Source + TX PROGRAM · RX monitor; SSTV / SSDV / CW = their page (+ RF spectrum of the receiver);
-        FONIA = MONITOR SDR."""
+        FONIA = RX DSP MONITOR."""
         if not hasattr(self, "mode_dock"):
             return
         mode = self.op_mode
@@ -3253,7 +3355,7 @@ class MainWindow(W.QMainWindow):
         if mode in op_modes.PICTURE_MODES or mode in op_modes.SDR_MONITOR_MODES:
             self.show_mode_page(mode)
             if mode in op_modes.SDR_MONITOR_MODES:
-                self.raw_sdr_dock()                         # CW / FONIA: the MONITOR SDR above the mode page
+                self.raw_sdr_dock()                         # CW / FONIA: the RX DSP MONITOR above the mode page
             else:                                           # v0.49.0: SSTV / SSDV have their own spectrum
                 self.sdr_dock.hide()
         else:
@@ -3306,11 +3408,47 @@ class MainWindow(W.QMainWindow):
             if not self.set_mode(mode, view=view):
                 self.band_selector.set_current(self.spectrum_view) if hasattr(self.band_selector, "set_current") \
                     else None
+                self.update_split_note()
+                return
             self.update_split_note()
+            QtCore.QTimer.singleShot(0, lambda: self.band_rx_start(view))
             return
         self.split_bands = False                      # v0.47.3: a band key = TX and RX on that band
         self.set_spectrum(view)
         self.update_split_note()
+        QtCore.QTimer.singleShot(0, lambda: self.band_rx_start(view))
+
+    def band_rx_center(self, view):
+        """v0.52.0: the RX frequency a band key starts on: the centre of the band (downlink for QO-100). The WB in
+        DVB-S2: the A71A beacon (the centre of the transponder is a free channel, the DATV RX would find nothing)."""
+        if view == "qo100nb":
+            return 10489.75
+        if view == "qo100":
+            return 10491.5 if self.op_mode in op_modes.DATV_MODES else 10495.0
+        low, high = band_views.VIEW_RANGE.get(view, (None, None))
+        if low is None:
+            return None
+        return round((low + high) / 2, 4)
+
+    def band_rx_start(self, view):
+        """v0.52.0 (the user, 29/12): a band key starts the receiver of the mode at the centre of the band.
+        TELEMETRY: its decoder needs a source chosen in its page, so not started here."""
+        if view != self.spectrum_view or self.op_mode == op_modes.TLM:
+            return
+        f = self.band_rx_center(view)
+        if f is None:
+            return
+        if self.op_mode in op_modes.DATV_MODES:
+            rx = self.rx_panel
+            sr = 1500000 if view == "qo100" else int(rx.sr.currentData() or 333000)   # A71A = 1500 kS
+            rx.tune(f, sr, start=True)
+        elif view in ("qo100", "qo100nb"):
+            self.listen_nb(f)
+        else:
+            self.listen_band(f)
+        if self.op_mode == op_modes.CW and self.mode_rx_running(False):
+            self.mode_rx_start(True)                      # + the CW decoder on the monitor audio
+        self.update_displays()
 
     def set_mode(self, mode, view=None):
         """Change the OPERATING MODE: the reception of the old mode stops; refused while something transmits."""
@@ -3371,7 +3509,7 @@ class MainWindow(W.QMainWindow):
         w = getattr(self, "sat_win", None)
         if w is not None and w.mon is not None and (new not in op_modes.SDR_MONITOR_MODES or new != old):
             w.close_monitor()
-            out.append("MONITOR SDR")
+            out.append("RX DSP MONITOR")
         cw = getattr(self, "cw_rx_win", None)
         if cw is not None and new != op_modes.CW and cw.start_button.isChecked():
             cw.start_button.setChecked(False)
@@ -3434,9 +3572,18 @@ class MainWindow(W.QMainWindow):
         finally:
             self._fitting_rx = False
 
+    def mode_key_clicked(self, keys):
+        """v0.52.0: a MODE key; the DVB-S2 key chooses QO-100 or TROPO from the band in use."""
+        if len(keys) > 1:
+            if self.op_mode in keys:
+                return self.mark_mode()
+            return self.set_mode(op_modes.datv_mode_for_view(self.spectrum_view))
+        return self.set_mode(keys[0])
+
     def mark_mode(self):
-        for k, b in getattr(self, "mode_keys", {}).items():
-            b.setChecked(k == self.op_mode)
+        keys = getattr(self, "mode_keys", {})
+        for b in set(keys.values()):
+            b.setChecked(any(k == self.op_mode for k, kb in keys.items() if kb is b))
         notes = {op_modes.DATV_QO100: "", op_modes.DATV_TROPO: T("no LNB: the RX receives the band directly"),
                  op_modes.SSTV: "", op_modes.SSDV: "", op_modes.CW: "",
                  op_modes.VOICE: "", op_modes.TLM: T("receive only")}
@@ -3591,7 +3738,7 @@ class MainWindow(W.QMainWindow):
 
     def make_voice_page(self):
         """v0.34.0: FONIA page = demodulator FM / AM / USB / LSB, filter, AGC, squelch, step, S-meter of the
-        MONITOR SDR (which stays above it with its spectrum)."""
+        RX DSP MONITOR (which stays above it with its spectrum)."""
         import voice_panel
         self.voice = voice_panel.VoicePanel(self.store, self.ensure_sats, sounds=getattr(self, "sounds", None),
                                             log=self.log_line)
@@ -3600,7 +3747,7 @@ class MainWindow(W.QMainWindow):
         return self.voice
 
     def make_tlm_page(self):
-        """v0.37.0: TELEMETRY page = UmKA-1 GMSK USP decoder on the MONITOR SDR (values, frames, console, picture)."""
+        """v0.37.0: TELEMETRY page = UmKA-1 GMSK USP decoder on the RX DSP MONITOR (values, frames, console, picture)."""
         import tlm_panel
         self.tlm = tlm_panel.TelemetryPanel(self.store, self.ensure_sats, log=self.log_line, band_host=self.tlm_listen,
                                             sounds=getattr(self, "sounds", None), view_host=self.tlm_view)
@@ -3704,7 +3851,7 @@ class MainWindow(W.QMainWindow):
         win.show()
 
     def raw_sdr_dock(self):
-        """The MONITOR SDR dock shown without changing the mode."""
+        """The RX DSP MONITOR dock shown without changing the mode."""
         self.ensure_sats()
         self.sdr_dock.show()
         self.sdr_dock.raise_()
@@ -3729,7 +3876,7 @@ class MainWindow(W.QMainWindow):
             if on and w.mmode.currentData() != "CW" and m == op_modes.CW:
                 w.mmode.setCurrentIndex(max(0, w.mmode.findData("CW")))
             w.mstart.setChecked(on)
-            if m == op_modes.CW:                          # v0.33.0: the CW decoder on the MONITOR SDR audio
+            if m == op_modes.CW:                          # v0.33.0: the CW decoder on the RX DSP MONITOR audio
                 self.ensure_cw()
                 dec = self.cw_rx_win
                 if on and not dec.start_button.isChecked():
@@ -3765,7 +3912,7 @@ class MainWindow(W.QMainWindow):
         self.update_displays()
 
     def fill_sdr_dock(self):
-        """NB view: the MONITOR SDR takes the height left by the hidden DATV panels (the log keeps its own)."""
+        """NB view: the RX DSP MONITOR takes the height left by the hidden DATV panels (the log keeps its own)."""
         if not ((self.sdr_dock.isVisible() and not self.sdr_dock.isFloating()) or
                 (self.mode_dock.isVisible() and not self.mode_dock.isFloating())):
             return
@@ -3777,7 +3924,7 @@ class MainWindow(W.QMainWindow):
             both = self.sdr_dock.isVisible() and self.mode_dock.isVisible() and not self.mode_dock.isFloating()
             fixed = None                                    # v0.34.0: FONIA page = its own height, the rest
             if both and self.op_mode == op_modes.VOICE and getattr(self, "voice", None) is not None:
-                fixed = min(free // 2, self.voice.sizeHint().height() + 40)     # to the MONITOR SDR spectrum
+                fixed = min(free // 2, self.voice.sizeHint().height() + 40)     # to the RX DSP MONITOR spectrum
             if self.sdr_dock.isVisible() and not self.sdr_dock.isFloating():
                 docks.append(self.sdr_dock)
                 sizes.append((free - fixed if fixed else int(free * .38)) if both else free)
@@ -3997,13 +4144,13 @@ class MainWindow(W.QMainWindow):
         test.clicked.connect(do_test)
 
     def mem_recall_picture(self, m):
-        """SSTV / SSDV mode: the memory tunes the SSTV RX (never a second receiver: the MONITOR SDR is stopped) and
+        """SSTV / SSDV mode: the memory tunes the SSTV RX (never a second receiver: the RX DSP MONITOR is stopped) and
         the SSTV TX; with TX⇄RX SYNC the TX goes on the RX frequency (QO-100 NB: its uplink)."""
         pic = m.get("pic") or {}
         sw = self.ensure_sstv()
         if "dial" in pic:
             dial, mode, lo = float(pic["dial"]), pic.get("mode") or "USB", float(pic.get("lo", 0.0) or 0.0)
-        else:                                            # a memory of the MONITOR SDR (before v0.50.1)
+        else:                                            # a memory of the RX DSP MONITOR (before v0.50.1)
             dial, mode = float(m["sdr"]), m.get("mode", "USB")
             lnb = float(self.store.value("lnb_lo", 9750.0)) if self.store else 9750.0
             lo = lnb if dial > 10000 else float(m.get("lo", 0.0) or 0.0)
@@ -4603,6 +4750,14 @@ def main():
             W.QMessageBox.information(None, "Pd4Pdx Desktop", T(
                 "Pd4Pdx Desktop is already open. Two copies together retune the same receivers and transmitters."))
         return 0
+    import settings_io
+    try:
+        imported = settings_io.apply_pending(store)  # v0.51.1: settings imported from another PC (after the
+    except (OSError, ValueError) as e:               # old copy closed, so it cannot write its own values back)
+        imported = None
+        print("settings import failed:", e, file=sys.stderr)
+    if imported:
+        i18n.set_language(str(store.value("lang", system_lang)))
     crash_log = install_crash_guard()
     install_stall_watch(app, crash_log)
     icon = Path(__file__).with_name("pd4pdx_desktop.ico")

@@ -1,13 +1,13 @@
 """FONIA (voice) page of the main window, v0.34.0 (phase 5 of the operating modes, RX only).
 
-The receiver is the MONITOR SDR of the Satellites window (shown above this page with its channel spectrum): this
+The receiver is the RX DSP MONITOR of the Satellites window (shown above this page with its channel spectrum): this
 page chooses its demodulator FM / AM / USB / LSB, the filter width of each mode, the AGC speed, the squelch and the
 tuning step, and shows an S-meter (level of the filtered channel and S/N over the floor followed by the meter).
-The settings are applied to the MONITOR SDR only in the FONIA mode (MainWindow sets sat_win.mon_setup).
+The settings are applied to the RX DSP MONITOR only in the FONIA mode (MainWindow sets sat_win.mon_setup).
 v0.35.0 TX: microphone (any input device) -> voice_tx (USB / LSB / AM / FM with CTCSS) -> ADALM-Pluto, HackRF One
 or an IQ file (test, no RF). PTT here or on the display row; Pluto / HackRF only after a confirmation (Yes / Yes until
 I close the program / No); time-out timer; the receiver audio is muted while transmitting (except QO-100, where you
-listen to your own downlink with headphones), the HackRF (half duplex) stops its MONITOR SDR first."""
+listen to your own downlink with headphones), the HackRF (half duplex) stops its RX DSP MONITOR first."""
 import os
 import tempfile
 import time
@@ -613,7 +613,7 @@ class VoicePanel(W.QWidget):
             hz = sdr_audio.DEFAULT_FILTER[mode]
         return hz if hz in allowed else sdr_audio.DEFAULT_FILTER[mode]
 
-    # --- the MONITOR SDR ---------------------------------------------------------------------------------------
+    # --- the RX DSP MONITOR ---------------------------------------------------------------------------------------
     def sats(self):
         return self.sats_host() if self.sats_host is not None else None
 
@@ -622,7 +622,7 @@ class VoicePanel(W.QWidget):
         return w.mon if w is not None else None
 
     def apply(self, mon):
-        """Called by the Satellites window after every opening of the MONITOR SDR in the FONIA mode."""
+        """Called by the Satellites window after every opening of the RX DSP MONITOR in the FONIA mode."""
         mode = mon.mode
         if mode in sdr_audio.FILTERS:
             mon.set_filter(self.filter_hz(mode), mode)

@@ -1,6 +1,6 @@
 """TELEMETRY page of the main window (v0.37.0): UmKA-1 (RS40S) GMSK 9600 / 4800 USP telemetry.
 
-Receiver = the MONITOR SDR on the UmKA-1 telemetry downlink (437.625 MHz, Doppler from the orbit), read through an
+Receiver = the RX DSP MONITOR on the UmKA-1 telemetry downlink (437.625 MHz, Doppler from the orbit), read through an
 IQ tap of its channel: FM discriminator -> usp.GmskBits -> usp.Deframer -> umka_tlm.Sink (CSV log and pictures).
 A recording (FM audio, e.g. a SatNOGS .ogg) can be decoded too. Receive only."""
 import os
@@ -168,12 +168,12 @@ class BigMapWindow(W.QWidget):
 
 
 class TelemetryPanel(W.QWidget):
-    """Satellite + mode, RX START / STOP (MONITOR SDR), decode a recording, values, frame log, console, picture."""
+    """Satellite + mode, RX START / STOP (RX DSP MONITOR), decode a recording, values, frame log, console, picture."""
 
     def __init__(self, store=None, sats_host=None, log=None, sounds=None, parent=None, band_host=None, txs=None,
                  view_host=None):
         super().__init__(parent)
-        self.band_host = band_host                      # v0.40.0: MONITOR SDR on a free frequency (terrestrial)
+        self.band_host = band_host                      # v0.40.0: RX DSP MONITOR on a free frequency (terrestrial)
         self.cat = catalogue(txs)
         self.stations = packet_tlm.Stations()
         self.lines = []
@@ -420,7 +420,7 @@ class TelemetryPanel(W.QWidget):
         self.start() if on else self.stop()
 
     def start(self):
-        """MONITOR SDR on the telemetry downlink (FM, Doppler), then the decoder on its IQ."""
+        """RX DSP MONITOR on the telemetry downlink (FM, Doppler), then the decoder on its IQ."""
         self.stop()
         w = self.sats_host() if self.sats_host else None
         if w is None:
@@ -480,7 +480,7 @@ class TelemetryPanel(W.QWidget):
         self.pic_info.setText("")
 
     def attach(self, sdr):
-        """Decoder on the IQ of this receiver (again when the MONITOR SDR reopens)."""
+        """Decoder on the IQ of this receiver (again when the RX DSP MONITOR reopens)."""
         if self.worker is not None:
             self.worker.stop()
         self.sdr = sdr
@@ -539,14 +539,14 @@ class TelemetryPanel(W.QWidget):
         w = self.worker
         if w is None:
             return
-        if self.sdr is not None and self.sats_host:            # the MONITOR SDR reopened (retune, new receiver)
+        if self.sdr is not None and self.sats_host:            # the RX DSP MONITOR reopened (retune, new receiver)
             sw = self.sats_host()
             if sw is not None and sw.mon is not None and sw.mon is not self.sdr:
                 self.attach(sw.mon)
                 return
             if sw is not None and sw.mon is None:
                 self.stop(close_monitor=False)
-                self.state.setText(T("MONITOR SDR stopped"))
+                self.state.setText(T("RX DSP MONITOR stopped"))
                 return
         level = None
         while True:

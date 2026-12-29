@@ -387,7 +387,7 @@ class SdrAudio(threading.Thread):
         self.kind, self.store = kind, store
         self.owner, self.mode, self.band = owner, mode, band
         self.view_half_hz = 15e3                      # half span shown by the window (RfScope 30 kHz)
-        self.follow_half_hz = None                    # MONITOR SDR: window where the signal is followed
+        self.follow_half_hz = None                    # RX DSP MONITOR: window where the signal is followed
         self.wide, self.wide_t = None, 0.0            # (hw centre MHz, span Hz, dB) of the whole hardware band
         for hook in list(OPEN_HOOKS):
             try:

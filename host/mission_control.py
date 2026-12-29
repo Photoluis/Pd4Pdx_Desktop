@@ -493,7 +493,7 @@ class TrendTile(Tile):
 
 
 class SMeterTile(Tile):
-    """v0.51.0: S-meter of the receiver (MONITOR SDR): S/N over the noise floor as S units (6 dB each, S9 = 54 dB
+    """v0.51.0: S-meter of the receiver (RX DSP MONITOR): S/N over the noise floor as S units (6 dB each, S9 = 54 dB
     over S0 is not calibrated: the scale is the S/N, 0..60 dB), peak hold 3 s, level in dBFS. Values: _SM = (dBFS,
     S/N dB, squelch closed) or None."""
     TITLE = "S-meter"

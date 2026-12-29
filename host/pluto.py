@@ -17,7 +17,28 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB_DIR = os.path.join(os.path.dirname(HERE), "sdr", "libiio")
-DEFAULT_URI = "ip:192.168.3.1"
+FACTORY_URI = "ip:192.168.2.1"      # Analog Devices default (config.txt: ipaddr = 192.168.2.1)
+
+
+def local_default_uri():
+    """A station's own Pluto address, kept outside the program: env PD4PDX_PLUTO_URI, or the first line of
+    %LOCALAPPDATA%\\Pd4Pdx_Desktop\\pluto_default.txt (~/.config/pd4pdx_desktop on Linux). "192.168.x.y" means ip:."""
+    uri = os.environ.get("PD4PDX_PLUTO_URI", "").strip()
+    if not uri:
+        base = os.environ.get("LOCALAPPDATA")
+        path = (os.path.join(base, "Pd4Pdx_Desktop", "pluto_default.txt") if base
+                else os.path.join(os.path.expanduser("~"), ".config", "pd4pdx_desktop", "pluto_default.txt"))
+        try:
+            with open(path, encoding="utf-8") as f:
+                uri = (f.readline() or "").strip()
+        except OSError:
+            uri = ""
+    if uri and ":" not in uri:
+        uri = "ip:" + uri
+    return uri or None
+
+
+DEFAULT_URI = local_default_uri() or FACTORY_URI
 RANGE_MHZ = (70.0, 6000.0)          # AD9363 with the extended range (Pluto firmware ad9364 mode); stock: 325..3800
 MIN_RATE = 2.1e6                     # without the FIR decimation the AD9361 does not go below 2.083 MS/s
 _iio = None

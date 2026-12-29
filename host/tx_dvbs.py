@@ -403,7 +403,7 @@ def build_parser():
     ap.add_argument("--no-cal", action="store_true")
     ap.add_argument("--station", help="ESP32-C5: antenna and relay sequencer, 'ant on en k5tx d1 d2 d3 d4 hang g1 g2 g3 g4 g5' (kept by the board)")
     ap.add_argument("--port")
-    ap.add_argument("--pluto", help="transmit with an ADALM-Pluto instead of the ESP32: URI (ip:192.168.3.1, usb:...) or file:PATH = IQ to a file, no RF")
+    ap.add_argument("--pluto", help="transmit with an ADALM-Pluto instead of the ESP32: URI (ip:192.168.2.1, usb:...) or file:PATH = IQ to a file, no RF")
     ap.add_argument("--pluto-gain", type=float, default=-20.0, help="Pluto TX attenuation [dB], 0 .. -89.75")
     ap.add_argument("--hackrf", help="transmit with a HackRF One: 'hackrf' or file:PATH = IQ to a file, no RF")
     ap.add_argument("--hackrf-gain", type=float, default=-20.0, help="HackRF level [dB] below the maximum, 0 .. -47 (TX VGA)")

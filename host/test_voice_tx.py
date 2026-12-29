@@ -148,7 +148,7 @@ class VoiceTxTests(unittest.TestCase):
         self.assertGreater(20 * np.log10(deep / light), 12)
 
     def test_round_trip_with_our_receiver(self):
-        """USB IQ -> our SSB demodulator (as the MONITOR SDR): the tone comes back."""
+        """USB IQ -> our SSB demodulator (as the RX DSP MONITOR): the tone comes back."""
         x = iq_of("USB", tone(1200, 2))
         d = sdr_audio.Demod(RATE, "USB")
         d.offset_hz = OFF

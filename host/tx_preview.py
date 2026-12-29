@@ -178,7 +178,8 @@ class PreviewPanel(W.QWidget):
         vrow.addWidget(self.view, 1)
         self.spectrum = TxSpectrumView()
         self.spectrum.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Fixed)
-        vrow.addWidget(self.spectrum, 1)              # always shown (12/12): PTT off = preview of the settings
+        vrow.addWidget(self.spectrum, 1)              # v0.52.0 (the user): only on the air, PTT off = hidden
+        self.spectrum.hide()
         layout.addLayout(vrow)
         row = W.QHBoxLayout()
         self.enabled = W.QCheckBox("Show program during TX")
@@ -249,6 +250,7 @@ class PreviewPanel(W.QWidget):
             self.spectrum.start(port)
         else:
             self.spectrum.stop()
+        self.spectrum.setVisible(bool(port))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

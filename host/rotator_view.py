@@ -436,6 +436,144 @@ class ElevProfile(W.QWidget):
         p.end()
 
 
+ALARM_WORDS = {"STALLED": "STALLED", "BLOCKED": "BLOCKED", "SLOW": "SLOW"}
+
+
+class MotionPanel(W.QWidget):
+    """v0.53.0: motion of the rotator. Left: one row per axis (direction arrow, angular speed, target and time to
+    arrive, alarm flashing red); right: angular speed of AZ (cyan) and EL (green) over the last CHART_S seconds,
+    signed (+ = CW / UP)."""
+
+    CHART_S = 120.0
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.motion, self.rot, self.mode = None, None, "on"
+        self.setMinimumHeight(150)
+
+    def set_data(self, motion, rot, mode):
+        self.motion, self.rot, self.mode = motion, rot, mode
+        self.update()
+
+    def paintEvent(self, _e):
+        import time as _time
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
+        w, h = self.width(), self.height()
+        fs = max(11.0, min(20.0, h / 9))
+        m, rot = self.motion, self.rot
+        online = rot is not None and getattr(rot, "online", False) and rot.az is not None
+        if m is None or not online:
+            p.setFont(font(fs * 1.2))
+            p.setPen(QtGui.QColor(C["muted"]))
+            p.drawText(self.rect(), QtCore.Qt.AlignCenter, T("ROTATOR not connected"))
+            p.end()
+            return
+        now = _time.time()
+        axes = [(m.az, rot.az, C["cyan"])]
+        if getattr(rot, "has_el", False) and rot.el is not None:
+            axes.append((m.el, rot.el, C["green"]))
+        lw = w * 0.42
+        rh = h / len(axes)
+        blink = int(now * 2) % 2 == 0
+        for i, (ax, pos, col) in enumerate(axes):
+            r = QtCore.QRectF(4, i * rh + 3, lw - 8, rh - 6)
+            alert = ax.alert if self.mode != "off" else ""
+            if alert:
+                p.setPen(QtCore.Qt.NoPen)
+                p.setBrush(QtGui.QColor("#7a0d0d" if blink else "#3a0808"))
+                p.drawRoundedRect(r, 6, 6)
+            # direction icon
+            ic = QtCore.QRectF(r.left() + 6, r.top() + 6, min(r.height() - 12, 70), min(r.height() - 12, 70))
+            self.draw_dir(p, ic, ax, QtGui.QColor(C["red"] if alert else col))
+            tx = ic.right() + 12
+            p.setPen(QtGui.QColor(C["muted"]))
+            p.setFont(font(fs, True))
+            p.drawText(QtCore.QRectF(tx, r.top(), r.right() - tx, rh * 0.3), QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
+                       f"{ax.name} {pos:.1f}°")
+            p.setPen(QtGui.QColor(C["red"] if alert else col))
+            p.setFont(font(fs * 1.7, True))
+            p.drawText(QtCore.QRectF(tx, r.top() + rh * 0.26, r.right() - tx, rh * 0.38),
+                       QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, f"{abs(ax.speed):.2f} °/s")
+            p.setFont(font(fs))
+            if alert:
+                line = "⚠ " + T(ALARM_WORDS[alert])
+                p.setPen(QtGui.QColor("#ffd0d0"))
+            elif ax.move is not None:
+                eta = ax.eta(pos)
+                line = f"→ {ax.move['target']:.1f}°" + (f"   {T('IN')} {fmt_hms(eta)}" if eta is not None else "")
+                p.setPen(QtGui.QColor(C["yellow"]))
+            else:
+                line = T("standing") if not ax.direction() else T("moving")
+                p.setPen(QtGui.QColor(C["muted"]))
+            p.drawText(QtCore.QRectF(tx, r.top() + rh * 0.62, r.right() - tx, rh * 0.32),
+                       QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, line)
+        # chart
+        box = QtCore.QRectF(lw + fs * 2.6, fs * 0.6, w - lw - fs * 3.2, h - fs * 2.2)
+        p.setPen(QtGui.QPen(QtGui.QColor(C["grid"]), 1))
+        p.setBrush(QtCore.Qt.NoBrush)
+        p.drawRect(box)
+        peak = max([abs(v) for ax, _p, _c in axes for _t, v in ax.curve] + [1.0]) * 1.15
+        y0 = box.center().y()
+        p.drawLine(QtCore.QPointF(box.left(), y0), QtCore.QPointF(box.right(), y0))
+        p.setFont(font(fs * 0.8))
+        p.setPen(QtGui.QColor(C["muted"]))
+        for v, y in ((peak, box.top()), (0, y0), (-peak, box.bottom())):
+            p.drawText(QtCore.QRectF(lw, y - fs * 0.6, fs * 2.4, fs * 1.2), QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter,
+                       f"{v:+.1f}" if v else "0")
+        p.drawText(QtCore.QRectF(box.left(), box.bottom() + 2, box.width(), fs * 1.3),
+                   QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, f"−{int(self.CHART_S)} s")
+        p.drawText(QtCore.QRectF(box.left(), box.bottom() + 2, box.width(), fs * 1.3),
+                   QtCore.Qt.AlignCenter, T("ANGULAR SPEED °/s  (+ CW / UP)"))
+        p.drawText(QtCore.QRectF(box.left(), box.bottom() + 2, box.width(), fs * 1.3),
+                   QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter, T("now"))
+        for ax, _pos, col in axes:
+            pts = [(t, v) for t, v in ax.curve if now - t <= self.CHART_S]
+            if len(pts) < 2:
+                continue
+            path = QtGui.QPainterPath()
+            for k, (t, v) in enumerate(pts):
+                x = box.right() - (now - t) / self.CHART_S * box.width()
+                y = y0 - v / peak * box.height() / 2
+                path.moveTo(x, y) if k == 0 else path.lineTo(x, y)
+            p.setPen(QtGui.QPen(QtGui.QColor(col), 2))
+            p.drawPath(path)
+        p.end()
+
+    @staticmethod
+    def draw_dir(p, r, ax, col):
+        """AZ: circular arrow CW / CCW; EL: triangle up / down; standing: a hollow square (stop)."""
+        d = ax.direction()
+        p.setPen(QtGui.QPen(col, 3))
+        p.setBrush(QtCore.Qt.NoBrush)
+        c = r.center()
+        rr = r.width() * 0.36
+        if not d:
+            s = r.width() * 0.22
+            p.drawRect(QtCore.QRectF(c.x() - s, c.y() - s, 2 * s, 2 * s))
+            return
+        if ax.name == "AZ":
+            arc = QtCore.QRectF(c.x() - rr, c.y() - rr, 2 * rr, 2 * rr)
+            p.drawArc(arc, 120 * 16, (-300 if d == "CW" else 300) * 16)
+            end = math.radians(120 - 300 if d == "CW" else 120 + 300)
+            ex, ey = c.x() + rr * math.cos(end), c.y() - rr * math.sin(end)
+            tang = end - math.pi / 2 if d == "CW" else end + math.pi / 2     # direction of travel at the end
+            tip = QtCore.QPointF(ex + rr * 0.5 * math.cos(tang), ey - rr * 0.5 * math.sin(tang))
+            a1 = QtCore.QPointF(ex + rr * 0.35 * math.cos(tang + 2.4), ey - rr * 0.35 * math.sin(tang + 2.4))
+            a2 = QtCore.QPointF(ex + rr * 0.35 * math.cos(tang - 2.4), ey - rr * 0.35 * math.sin(tang - 2.4))
+            p.setBrush(col)
+            p.drawPolygon(QtGui.QPolygonF([tip, a1, a2]))
+        else:
+            s = rr
+            pts = ([QtCore.QPointF(c.x(), c.y() - s), QtCore.QPointF(c.x() - s, c.y() + s * 0.7),
+                    QtCore.QPointF(c.x() + s, c.y() + s * 0.7)] if d == "UP" else
+                   [QtCore.QPointF(c.x(), c.y() + s), QtCore.QPointF(c.x() - s, c.y() - s * 0.7),
+                    QtCore.QPointF(c.x() + s, c.y() - s * 0.7)])
+            p.setBrush(col)
+            p.drawPolygon(QtGui.QPolygonF(pts))
+
+
 class RotatorView(W.QWidget):
     """The window. sat_window = the SatWindow (observer, elements, rotator, chosen satellite)."""
 
@@ -552,6 +690,25 @@ class RotatorView(W.QWidget):
         lc.addStretch(1)
         sky.addLayout(lc, 6)
         right.addLayout(sky, 6)
+        # v0.53.0: motion of the rotator (speed chart, direction, alarms)
+        mh = W.QHBoxLayout()
+        self.m_title = W.QLabel(T("ROTATOR MOTION"))
+        self.m_title.setFont(font(20, True))
+        self.m_title.setStyleSheet(f"color: {C['cyan']}")
+        self.alarms = W.QComboBox()
+        for k, t in (("on", T("ALARMS ON (sound)")), ("quiet", T("ALARMS ON screen only")), ("off", T("ALARMS OFF"))):
+            self.alarms.addItem(t, k)
+        self.alarms.setCurrentIndex(max(0, self.alarms.findData(str(self.setting("rot_alarms", "on")).lower())))
+        self.alarms.currentIndexChanged.connect(lambda _i: self.save_setting("rot_alarms", self.alarms.currentData()))
+        self.alarms.setToolTip(T("STALLED: a GOTO and the axis does not start within 6 s · BLOCKED: it stops before "
+                                 "the target for 6 s · SLOW: under half of the speed it usually has (learned from the "
+                                 "last moves). Each alarm once per GOTO, as the Pd4Pdx on the Raspberry"))
+        mh.addWidget(self.m_title)
+        mh.addStretch(1)
+        mh.addWidget(self.alarms)
+        right.addLayout(mh)
+        self.motion_panel = MotionPanel()
+        right.addWidget(self.motion_panel, 4)
         mid.addLayout(right, 47)
         lay.addLayout(mid, 62)
         line = W.QFrame()
@@ -733,6 +890,7 @@ class RotatorView(W.QWidget):
         self.t_label.setText((("SIM " + fmt_offset(self.offset) + "  ") if sim else "LIVE  ") +
                              t.strftime("%d/%m %H:%M:%S"))
         self.t_label.setStyleSheet(f"color: {C['yellow'] if sim else C['green']}")
+        self.motion_panel.set_data(getattr(self.sw, "motion", None), self.sw.rot, self.alarms.currentData())
         if self.body is None or not getattr(self.sw, "obs_ok", False):
             self.map.sat = None
             self.map.orbits, self.map.past = [], []

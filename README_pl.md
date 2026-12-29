@@ -11,11 +11,11 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 - **DATV TX** DVB-S / DVB-S2 z płytkami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** lub **HackRF One**.
 - **DATV RX** DVB-S2 z **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** lub **HackRF One** (widmo QO-100 WB, kliknij, aby dostroić).
 - **Wąskie pasmo**: SSTV RX/TX, SSDV przez RTTY, dekoder CW, CW TX (LMX2595, Pluto, HackRF), obrazy HSmodem, **odbiornik SDR QO-100 NB** (SSB / CW).
-- **Satelity**: przeloty i Doppler 49 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **MONITOR SDR** śledzący sygnał, program **SSTV AUTO**.
+- **Satelity**: przeloty i Doppler 49 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **RX DSP MONITOR** śledzący sygnał, program **SSTV AUTO**.
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
-Wersja **0.51.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
+Wersja **0.53.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 
@@ -23,9 +23,9 @@ Wersja **0.51.0** · Pełna dokumentacja jest w [README po angielsku](README.md)
 
 Lista z wyszukiwaniem i filtrami trybu i pasma, AZ/EL teraz i najbliższy AOS dla Twojego lokatora; dla wybranego satelity pozycja, Doppler, najbliższe przeloty i nadajniki z downlinkiem skorygowanym o Doppler. *Aktualizuj elementy i nadajniki* pobiera elementy CelesTrak i nadajniki SatNOGS.
 
-### MONITOR SDR
+### RX DSP MONITOR
 
-![MONITOR SDR](docs/img/monitor_sdr.png)
+![RX DSP MONITOR](docs/img/monitor_sdr.png)
 
 Dwuklik na nadajniku: odbiornik przechodzi na downlink z Dopplerem i właściwym demodulatorem (FM, USB, LSB, CW). **Śledź sygnał** trzyma najsilniejszy sygnał w oknie ±6 kHz (FM) lub ±3 kHz (SSB/CW). Kliknij widmo, aby przestroić, kółko do dostrajania.
 

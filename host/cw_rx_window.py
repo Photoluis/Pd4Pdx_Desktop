@@ -40,7 +40,7 @@ class CwRxWindow(W.QWidget):
         super().__init__(parent, QtCore.Qt.Window)
         self.setWindowTitle("CW RX · decoder")
         self.store = store
-        # v0.33.0: sdr_provider() -> the SdrAudio of the MONITOR SDR (CW mode of the main window) or None
+        # v0.33.0: sdr_provider() -> the SdrAudio of the RX DSP MONITOR (CW mode of the main window) or None
         self.sdr_provider = sdr_provider
         self.tap_sdr = self.tap = self.resampler = None
         self.sdr_on = False
@@ -53,7 +53,7 @@ class CwRxWindow(W.QWidget):
         row = W.QHBoxLayout()
         self.source = W.QComboBox()
         if sdr_provider is not None:
-            self.source.addItem("MONITOR SDR (CW)", "sdr")
+            self.source.addItem("RX DSP MONITOR (CW)", "sdr")
         for dev in M.QAudioDeviceInfo.availableDevices(M.QAudio.AudioInput):
             self.source.addItem(dev.deviceName(), dev)
         self.source.addItem("WAV file…", "file")
@@ -115,7 +115,7 @@ class CwRxWindow(W.QWidget):
             self.sdr_on = True
             self.attach_sdr()
             if self.tap is None:
-                self.text.appendPlainText("[MONITOR SDR off: RX START]")
+                self.text.appendPlainText("[RX DSP MONITOR off: RX START]")
         elif wav_path or src == "file":
             path = wav_path or W.QFileDialog.getOpenFileName(self, "WAV", "", "WAV (*.wav)",
                                                              options=W.QFileDialog.DontUseNativeDialog)[0]
@@ -180,7 +180,7 @@ class CwRxWindow(W.QWidget):
         return x
 
     def attach_sdr(self):
-        """Reads the audio of the MONITOR SDR; it follows the monitor when it is reopened (new tuning)."""
+        """Reads the audio of the RX DSP MONITOR; it follows the monitor when it is reopened (new tuning)."""
         cur = self.sdr_provider() if self.sdr_provider else None
         if cur is self.tap_sdr and (cur is None or cur.running):
             return

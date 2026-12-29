@@ -83,7 +83,7 @@ class UspTests(unittest.TestCase):
 
 class ChainTests(unittest.TestCase):
     def test_iq_chain_with_offset(self):
-        """FM IQ of a GMSK signal 3 kHz off the dial, as from the MONITOR SDR tap, through the telemetry chain."""
+        """FM IQ of a GMSK signal 3 kHz off the dial, as from the RX DSP MONITOR tap, through the telemetry chain."""
         import tlm_panel
         frames = real_frames()
         bits = np.concatenate([np.zeros(300, np.uint8)] +

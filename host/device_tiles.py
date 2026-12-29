@@ -10,6 +10,7 @@ from qt import QtCore, QtGui, QtWidgets as W
 
 TX_COLOR = QtGui.QColor("#e0313b")
 RX_COLOR = QtGui.QColor("#22c55e")
+TOOL_COLOR = QtGui.QColor("#37beff")             # v0.53.0: tool keys (satellites, rotator, APRS)
 
 
 def _icon_esp(p, r):
@@ -103,8 +104,62 @@ def _icon_hackrf(p, r):
                       1.4, 1.4)
 
 
+def _icon_sat(p, r):
+    """Satellite: body with two solar panels and a dish (v0.53.0)."""
+    c = r.center()
+    s = min(r.width(), r.height())
+    p.save()
+    p.translate(c)
+    p.rotate(-35)
+    body = QtCore.QRectF(-s * .12, -s * .16, s * .24, s * .32)
+    p.drawRect(body)
+    for sign in (-1, 1):
+        x0 = sign * s * .12
+        x1 = sign * s * .48
+        panel = QtCore.QRectF(min(x0, x1) + (s * .04 if sign > 0 else 0), -s * .11, abs(x1 - x0) - s * .04, s * .22)
+        p.drawRect(panel)
+        p.drawLine(QtCore.QPointF(panel.center().x(), panel.top()), QtCore.QPointF(panel.center().x(), panel.bottom()))
+    p.drawLine(QtCore.QPointF(0, -s * .16), QtCore.QPointF(0, -s * .26))
+    p.drawArc(QtCore.QRectF(-s * .12, -s * .40, s * .24, s * .16), 180 * 16, 180 * 16)
+    p.restore()
+
+
+def _icon_rotator(p, r):
+    """Satellite rotator: mast, AZ/EL head and a dish pointing up, with the rotation arrow (v0.53.0)."""
+    cx, b = r.center().x(), r.bottom()
+    s = min(r.width(), r.height())
+    p.drawLine(QtCore.QPointF(cx, b), QtCore.QPointF(cx, b - s * .32))
+    p.drawLine(QtCore.QPointF(cx - s * .22, b), QtCore.QPointF(cx + s * .22, b))
+    head = QtCore.QRectF(cx - s * .13, b - s * .50, s * .26, s * .18)
+    p.drawRoundedRect(head, 2, 2)
+    p.save()
+    p.translate(cx, b - s * .55)
+    p.rotate(-30)
+    p.drawArc(QtCore.QRectF(-s * .30, -s * .30, s * .60, s * .34), 180 * 16, 180 * 16)
+    p.drawLine(QtCore.QPointF(0, -s * .13), QtCore.QPointF(0, -s * .36))
+    p.restore()
+    arc = QtCore.QRectF(cx - s * .36, b - s * .22, s * .72, s * .20)
+    p.drawArc(arc, 200 * 16, 140 * 16)
+
+
+def _icon_aprs(p, r):
+    """APRS: a map pin with radio waves (v0.53.0)."""
+    s = min(r.width(), r.height())
+    cx, cy = r.center().x() - s * .12, r.center().y() - s * .06
+    path = QtGui.QPainterPath()
+    path.moveTo(cx, cy + s * .40)
+    path.cubicTo(cx - s * .30, cy + s * .02, cx - s * .22, cy - s * .32, cx, cy - s * .32)
+    path.cubicTo(cx + s * .22, cy - s * .32, cx + s * .30, cy + s * .02, cx, cy + s * .40)
+    p.drawPath(path)
+    p.drawEllipse(QtCore.QPointF(cx, cy - s * .08), s * .08, s * .08)
+    for k in (1, 2):
+        rr = s * (.14 + .12 * k)
+        p.drawArc(QtCore.QRectF(cx + s * .18 - rr, cy - s * .30 - rr, 2 * rr, 2 * rr), -20 * 16, 70 * 16)
+
+
 ICONS = {"esp32c3": _icon_esp, "esp32s3": _icon_esp, "esp32c5": _icon_esp, "pluto": _icon_pluto, "rtl": _icon_rtl,
-         "sdrplay": _icon_sdrplay, "sim": _icon_sim, "hackrf": _icon_hackrf}
+         "sdrplay": _icon_sdrplay, "sim": _icon_sim, "hackrf": _icon_hackrf, "sat": _icon_sat,
+         "rotator": _icon_rotator, "aprs": _icon_aprs}
 
 
 class DeviceTile(W.QAbstractButton):
@@ -168,7 +223,7 @@ class DeviceTile(W.QAbstractButton):
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
         r = QtCore.QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        accent = TX_COLOR if self.side == "tx" else RX_COLOR
+        accent = TX_COLOR if self.side == "tx" else RX_COLOR if self.side == "rx" else TOOL_COLOR
         dim = self.absent or self.busy
         if self.isChecked():
             bg = QtGui.QColor(accent)

@@ -4,8 +4,8 @@ One mode at a time owns the receiver, the displays, the spectrum, RX START and t
   DATV QO-100  - DVB-S2 through QO-100 (WB transponder, LNB)
   DATV TROPO   - DVB-S2 between two ground stations (bands received directly, no LNB)
   SSTV, SSDV   - pictures (SSTV window: RX SSTV / RX SSDV / TX / gallery)
-  CW           - CW TX (LMX2595 / Pluto / HackRF) and CW RX, MONITOR SDR in CW
-  FONIA        - voice FM / AM / SSB with the MONITOR SDR (TX in a later phase)
+  CW           - CW TX (LMX2595 / Pluto / HackRF) and CW RX, RX DSP MONITOR in CW
+  FONIA        - voice FM / AM / SSB with the RX DSP MONITOR (TX in a later phase)
 Changing mode stops the reception of the previous one; with a transmission on the air the change is refused.
 This file holds only the table and the rules (no Qt): the main window applies them."""
 
@@ -31,15 +31,24 @@ DEFAULT_VIEW = {m[0]: m[2] for m in MODES}
 VIEWS_OF = {m[0]: m[3] for m in MODES}
 DATV_MODES = (DATV_QO100, DATV_TROPO)
 PICTURE_MODES = (SSTV, SSDV)
-SDR_MONITOR_MODES = (CW, VOICE, TLM)              # the MONITOR SDR is their receiver
+# v0.52.0 (the user, 29/12): the keys of the main window. One DVB-S2 key for the two DATV modes: the band chosen
+# decides (QO-100 WB = through the satellite with the LNB, 70 cm - 6 cm = TROPO, received directly)
+KEY_GROUPS = (("DVB-S2", DATV_MODES), ("SSTV", (SSTV,)), ("SSDV", (SSDV,)), ("CW", (CW,)),
+              (LABELS[VOICE], (VOICE,)), ("TELEMETRY", (TLM,)))
+
+
+def datv_mode_for_view(view):
+    """v0.52.0: the DVB-S2 key: TROPO on a terrestrial DATV band, QO-100 elsewhere (WB view)."""
+    return DATV_TROPO if view in TROPO_VIEWS else DATV_QO100
+SDR_MONITOR_MODES = (CW, VOICE, TLM)              # the RX DSP MONITOR is their receiver
 
 TOOLTIPS = {
     DATV_QO100: "DVB-S2 through QO-100: WB transponder, LNB, beacon; DATV TX and RX, TX PROGRAM · RX monitor",
     DATV_TROPO: "DVB-S2 between two ground stations: 70 cm - 6 cm received directly (no LNB)",
     SSTV: "SSTV pictures: RX, TX, gallery; the receiver is the SSTV RX",
     SSDV: "SSDV pictures (RTTY / FSK) from the audio of the SSTV RX, TX, gallery",
-    CW: "CW: TX with the LMX2595, the Pluto or the HackRF, CW RX, MONITOR SDR in CW",
-    VOICE: "Voice FM / AM / SSB with the MONITOR SDR (TX in a later phase)",
+    CW: "CW: TX with the LMX2595, the Pluto or the HackRF, CW RX, RX DSP MONITOR in CW",
+    VOICE: "Voice FM / AM / SSB with the RX DSP MONITOR (TX in a later phase)",
     TLM: "Telemetry and packet: UmKA-1 (USP), AX.25 satellites (AFSK 1200, G3RUH 9600) with Doppler, terrestrial "
          "APRS / packet (tropo); MISSION CONTROL window; receive only",
 }

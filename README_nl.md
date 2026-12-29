@@ -11,11 +11,11 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **DATV TX** DVB-S / DVB-S2 met **ESP32-C3 / S3 / C5**-borden, **ADALM-Pluto** of **HackRF One**.
 - **DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).
 - **Smalband**: SSTV RX/TX, SSDV via RTTY, CW-decoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-beelden, **QO-100 NB SDR-ontvanger** (SSB / CW).
-- **Satellieten**: overgangen en Doppler van 49 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **MONITOR SDR** die het signaal volgt, programma **SSTV AUTO**.
+- **Satellieten**: overgangen en Doppler van 49 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **RX DSP MONITOR** die het signaal volgt, programma **SSTV AUTO**.
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-Versie **0.51.0** · De volledige documentatie staat in de [Engelse README](README.md).
+Versie **0.53.0** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 
@@ -23,9 +23,9 @@ Versie **0.51.0** · De volledige documentatie staat in de [Engelse README](READ
 
 Lijst met zoeken en filters op modus en band, AZ/EL nu en volgende AOS voor uw locator; voor de gekozen satelliet positie, Doppler, volgende overgangen en zenders met de voor Doppler gecorrigeerde downlink. *Elementen en zenders bijwerken* haalt CelesTrak-elementen en SatNOGS-zenders op.
 
-### MONITOR SDR
+### RX DSP MONITOR
 
-![MONITOR SDR](docs/img/monitor_sdr.png)
+![RX DSP MONITOR](docs/img/monitor_sdr.png)
 
 Dubbelklik op een zender: de ontvanger gaat naar de downlink met Doppler en de juiste demodulator (FM, USB, LSB, CW). **Signaal volgen** houdt het sterkste signaal binnen ±6 kHz (FM) of ±3 kHz (SSB/CW). Klik in het spectrum om af te stemmen, scrollwiel voor fijnafstemming.
 

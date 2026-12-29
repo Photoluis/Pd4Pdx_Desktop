@@ -1,5 +1,5 @@
 """AO-40 format telemetry chain (v0.42.0): FUNcube (AO-73, JO-97: DBPSK 1200, AO-40 FEC) and the QO-100 / AO-40
-PSK beacon (Manchester DBPSK 400: uncoded 512-byte blocks with CRC + FEC blocks). Complex IQ of the MONITOR SDR
+PSK beacon (Manchester DBPSK 400: uncoded 512-byte blocks with CRC + FEC blocks). Complex IQ of the RX DSP MONITOR
 channel or a recording (real audio, the signal anywhere in it). No Qt. Receive only.
 
 The first seconds are kept to measure the carrier (line of z^2) and the symbol rate (line of |z|^2: recordings are

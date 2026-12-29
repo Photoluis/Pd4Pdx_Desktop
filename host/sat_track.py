@@ -1,6 +1,6 @@
 """Satellite tracking for Pd4Pdx Desktop: transmitters, passes, Doppler, signal following, SSTV AUTO plan.
 
-The same logic as the Pd4Pdx EXP v0121-v0125 (sattrack.py, SAT MONITOR SDR, SSTV AUTO TRACKING PROGRAM), with the
+The same logic as the Pd4Pdx EXP v0121-v0125 (sattrack.py, SAT RX DSP MONITOR, SSTV AUTO TRACKING PROGRAM), with the
 PyEphem SGP4 propagator. Elements come from satellites.read_tle() (CelesTrak, OMM -> TLE).
 
 Transmitters: host/sat_tx.conf (SatNOGS DB + Pd4Pdx additions), refreshed from https://db.satnogs.org into the user

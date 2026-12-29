@@ -445,8 +445,8 @@ IT = {
     "Received (UTC)": "Ricevuta (UTC)", "Lines": "Righe", "Sound card clock": "Orologio della scheda audio",
     "not recorded": "non registrato", "Picture": "Immagine",
     "below the horizon": "sotto l'orizzonte",
-    "The RF spectrum of this receiver is in the main window (MONITOR SDR area)":
-        "Lo spettro RF di questo ricevitore e' nella finestra principale (area MONITOR SDR)",
+    "The RF spectrum of this receiver is in the main window (RX DSP MONITOR area)":
+        "Lo spettro RF di questo ricevitore e' nella finestra principale (area RX DSP MONITOR)",
     "Direct reception": "Ricezione diretta", "Band": "Banda",
     "outside the amateur bands of the band plan": "fuori dalle bande radioamatoriali del band plan",
     "Satellite": "Satellite", "geostationary": "geostazionario", "Transponder": "Transponder",
@@ -659,7 +659,7 @@ IT = {
     'Time shown: from 12 hours ago to 12 hours ahead (the rotator always uses the real time)': "Tempo mostrato: da 12 ore fa a 12 ore avanti (il rotore usa sempre l'ora vera)",
     'ROTATOR window (map, sky, passes, time)': 'Finestra ROTORE (mappa, cielo, passaggi, tempo)',
     'TELEMETRY': 'TELEMETRIA',
-    'Satellite telemetry: UmKA-1 GMSK 9600 / 4800 (USP) with the MONITOR SDR and Doppler; receive only': 'Telemetria dei satelliti: UmKA-1 GMSK 9600 / 4800 (USP) con il MONITOR SDR e il Doppler; solo ricezione',
+    'Satellite telemetry: UmKA-1 GMSK 9600 / 4800 (USP) with the RX DSP MONITOR and Doppler; receive only': 'Telemetria dei satelliti: UmKA-1 GMSK 9600 / 4800 (USP) con il RX DSP MONITOR e il Doppler; solo ricezione',
     'receive only': 'solo ricezione',
     'TELEMETRY: receive only, nothing to transmit': 'TELEMETRIA: solo ricezione, nulla da trasmettere',
     'Decode a recording': 'Decodifica una registrazione',
@@ -707,7 +707,7 @@ IT = {
     'Recording': 'Registrazione',
     'Decoding': 'Decodifica',
     'frames': 'trame',
-    'MONITOR SDR stopped': 'MONITOR SDR fermo',
+    'RX DSP MONITOR stopped': 'RX DSP MONITOR fermo',
     'Recording decoded': 'Registrazione decodificata',
     'with telemetry': 'con telemetria',
     'last frame': 'ultima trama',
@@ -784,10 +784,10 @@ IT = {
         "Immagini SSTV: RX, TX, galleria; il ricevitore e' l'RX SSTV",
     "SSDV pictures (RTTY / FSK) from the audio of the SSTV RX, TX, gallery":
         "Immagini SSDV (RTTY / FSK) dall'audio dell'RX SSTV, TX, galleria",
-    "CW: TX with the LMX2595, the Pluto or the HackRF, CW RX, MONITOR SDR in CW":
-        "CW: TX con LMX2595, Pluto o HackRF, CW RX, MONITOR SDR in CW",
-    "Voice FM / AM / SSB with the MONITOR SDR (TX in a later phase)":
-        "Fonia FM / AM / SSB con il MONITOR SDR (TX in una fase successiva)",
+    "CW: TX with the LMX2595, the Pluto or the HackRF, CW RX, RX DSP MONITOR in CW":
+        "CW: TX con LMX2595, Pluto o HackRF, CW RX, RX DSP MONITOR in CW",
+    "Voice FM / AM / SSB with the RX DSP MONITOR (TX in a later phase)":
+        "Fonia FM / AM / SSB con il RX DSP MONITOR (TX in una fase successiva)",
     "yes: no VIS, the lines received are the end of the picture":
         "si': senza VIS, le righe ricevute sono la fine dell'immagine",
     "Delete this picture, its audio and its telemetry?": "Eliminare questa immagine, il suo audio e la telemetria?",
@@ -803,7 +803,7 @@ IT = {
         "Rotella o ←/→: sintonia fine 10 kHz (Ctrl 1 kHz, Shift 100 kHz) · clic su un segnale: sintonizza",
     "the station sends a damaged or undecodable video": "la stazione trasmette un video corrotto o non decodificabile",
     "not connected or not identified (🔌 menu)": "non collegata o non identificata (menu 🔌)",
-    # v0.26.0: satellites, rotator, MONITOR SDR, SSTV AUTO, NB SDR
+    # v0.26.0: satellites, rotator, RX DSP MONITOR, SSTV AUTO, NB SDR
     "in": "tra",
     "RX": "RX",
     "VLC": "VLC",
@@ -853,9 +853,9 @@ IT = {
     'This is the upper beacon (10490.000): align the LNB here': "Questo è il beacon alto (10490,000): allinea l'LNB qui",
     'no chosen receiver reaches it': 'nessun ricevitore scelto ci arriva',
     'the chosen TX board does not reach it': 'la scheda TX scelta non ci arriva',
-    'click: listen with the MONITOR SDR': 'clic: ascolta con il MONITOR SDR',
+    'click: listen with the RX DSP MONITOR': 'clic: ascolta con il RX DSP MONITOR',
     'No chosen receiver reaches {f:.4f} MHz (RX tiles, or the Pluto / HackRF as TX)': 'Nessun ricevitore scelto arriva a {f:.4f} MHz (tessere RX, o Pluto / HackRF come TX)',
-    'SDRplay: the wide spectrum is for the QO-100 only; in this band use the RTL, the Pluto or the HackRF (the MONITOR SDR can still use the SDRplay)': 'SDRplay: lo spettro largo è solo per il QO-100; in questa banda usa RTL, Pluto o HackRF (il MONITOR SDR può usare la SDRplay)',
+    'SDRplay: the wide spectrum is for the QO-100 only; in this band use the RTL, the Pluto or the HackRF (the RX DSP MONITOR can still use the SDRplay)': 'SDRplay: lo spettro largo è solo per il QO-100; in questa banda usa RTL, Pluto o HackRF (il RX DSP MONITOR può usare la SDRplay)',
     '4 m · 70.000–70.500 MHz · narrow signals': '4 m · 70,000–70,500 MHz · segnali stretti',
     '2 m · 144–146 MHz · narrow signals': '2 m · 144–146 MHz · segnali stretti',
     '70 cm · 430–440 MHz · click to set TX': '70 cm · 430–440 MHz · clic per la TX',
@@ -877,8 +877,8 @@ IT = {
     "stored": "salvata",
     "Memory recalled": "Memoria richiamata",
     "UTC time (for the satellite passes and the logs)": "Ora UTC (per i passaggi dei satelliti e i log)",
-    "MONITOR SDR: click the QO-100 NB spectrum, or double click a transmitter in Satellites":
-        "MONITOR SDR: clic sullo spettro QO-100 NB, o doppio clic su un trasmettitore in Satelliti",
+    "RX DSP MONITOR: click the QO-100 NB spectrum, or double click a transmitter in Satellites":
+        "RX DSP MONITOR: clic sullo spettro QO-100 NB, o doppio clic su un trasmettitore in Satelliti",
     "Align the LNB on the NB BPSK beacon (10489.750): found by itself.\nManual: Shift + click on the beacon in the spectrum.":
         "Allinea l'LNB sul beacon BPSK del NB (10489,750): lo trova da solo.\nA mano: Shift + clic sul beacon nello spettro.",
     "NB beacon not found (spectrum running? +-30 kHz, 6 dB)": "Beacon NB non trovato (spettro acceso? ±30 kHz, 6 dB)",
@@ -926,11 +926,11 @@ IT = {
     "click: listen with the NB SDR receiver (SSB / CW)": "clic: ascolta con il ricevitore SDR NB (SSB / CW)",
     "The pictures go to the SSTV gallery. Receive only.": "Le immagini vanno nella galleria SSTV. Solo ricezione.",
     "Choose a satellite and connect the rotator (ROTATOR tab)": "Scegli un satellite e collega il rotore (scheda ROTORE)",
-    "Satellites (tracking · rotator · MONITOR SDR · SSTV AUTO)": "Satelliti (tracking · rotore · MONITOR SDR · SSTV AUTO)",
+    "Satellites (tracking · rotator · RX DSP MONITOR · SSTV AUTO)": "Satelliti (tracking · rotore · RX DSP MONITOR · SSTV AUTO)",
     "No elements yet: press 'Update elements and transmitters'": "Ancora nessun elemento: premi 'Aggiorna elementi e trasmettitori'",
     "CelesTrak elements and SatNOGS DB transmitters (internet, ~10 s)": "Elementi CelesTrak e trasmettitori SatNOGS DB (internet, ~10 s)",
     "LO of a converter in front of the receiver (0 = direct reception)": "LO di un convertitore davanti al ricevitore (0 = ricezione diretta)",
-    "Transmitters (double click: MONITOR SDR on the downlink with Doppler)": "Trasmettitori (doppio clic: MONITOR SDR sul downlink con Doppler)",
+    "Transmitters (double click: RX DSP MONITOR on the downlink with Doppler)": "Trasmettitori (doppio clic: RX DSP MONITOR sul downlink con Doppler)",
     "No elements for this satellite: press 'Update elements and transmitters'": "Nessun elemento per questo satellite: premi 'Aggiorna elementi e trasmettitori'",
     "Your Maidenhead locator (4 or 6 characters): passes and Doppler are computed for it": "Il tuo locatore Maidenhead (4 o 6 caratteri): passaggi e Doppler sono calcolati per lui",
     "Narrow signals only: DATV is not allowed in the NB transponder · click the RX spectrum to listen (SSB/CW)": "Solo segnali stretti: la DATV non è ammessa nel transponder NB · clic sullo spettro RX per ascoltare (SSB/CW)",
@@ -945,7 +945,7 @@ IT = {
     "Test": "Prova", "later": "più tardi",
     "BPSK beacon (AO-40 format)": "faro BPSK (formato AO-40)",
     "Satellite {s}: {t} -> mode {m}": "Satellite {s}: {t} -> modo {m}",
-    "MONITOR SDR moved to {r}": "MONITOR SDR spostato su {r}", "SSTV RX moved to {r}": "RX SSTV spostato su {r}",
+    "RX DSP MONITOR moved to {r}": "RX DSP MONITOR spostato su {r}", "SSTV RX moved to {r}": "RX SSTV spostato su {r}",
     "Window layout": "Disposizione delle finestre", "Window bar": "Barra delle finestre",
     "Auto (only with one monitor)": "Automatica (solo con un monitor)", "Always": "Sempre", "Off": "Spenta",
     "Guides when moving a panel": "Guide quando sposti un pannello",
@@ -965,6 +965,41 @@ IT = {
     "Azimuth and elevation spoken during the pass": "Azimut ed elevazione detti durante il passaggio",
     "Click a column to sort · Next AOS = priority (in view first)":
         "Clic su una colonna per ordinare · Prossimo AOS = priorità (prima quelli in vista)",
+    # v0.53.0
+    'motion': 'moto',
+    'Satellites: list, passes, transmitters, tracking, SSTV AUTO':
+        'Satelliti: elenco, passaggi, trasmettitori, inseguimento, SSTV AUTO',
+    'ROTATOR window: sky, passes, speed of the axes and alarms':
+        'Finestra ROTATOR: cielo, passaggi, velocità degli assi e allarmi',
+    'MISSION CONTROL with APRS / PACKET (TELEMETRY mode)': 'MISSION CONTROL con APRS / PACKET (modo TELEMETRY)',
+    'ROTATOR MOTION': 'MOTO DEL ROTORE',
+    'ALARMS ON (sound)': 'ALLARMI ON (suono)',
+    'ALARMS ON screen only': 'ALLARMI solo a schermo',
+    'ALARMS OFF': 'ALLARMI OFF',
+    "STALLED: a GOTO and the axis does not start within 6 s · BLOCKED: it stops before the target for 6 s · SLOW: under half of the speed it usually has (learned from the last moves). Each alarm once per GOTO, as the Pd4Pdx on the Raspberry":
+        "FERMO: dopo un GOTO l'asse non parte entro 6 s · BLOCCATO: si ferma per 6 s prima del bersaglio · LENTO: "
+        "sotto metà della velocità abituale (imparata dagli ultimi movimenti). Ogni allarme una volta per GOTO, come "
+        "il Pd4Pdx sul Raspberry",
+    'STALLED': 'FERMO', 'BLOCKED': 'BLOCCATO', 'SLOW': 'LENTO',
+    'STALLED: the axis does not start': "FERMO: l'asse non parte",
+    'BLOCKED before the target': 'BLOCCATO prima del bersaglio',
+    'SLOW: much slower than usual': 'LENTO: molto più lento del solito',
+    'standing': 'fermo', 'moving': 'in movimento', 'now': 'ora',
+    'ANGULAR SPEED °/s  (+ CW / UP)': 'VELOCITÀ ANGOLARE °/s  (+ orario / su)',
+    'Rotator alarm': 'Allarme rotore',
+    # v0.51.1
+    'factory address': 'indirizzo di fabbrica',
+    'Export settings': 'Esporta impostazioni',
+    'Import settings': 'Importa impostazioni',
+    'Settings exported': 'Impostazioni esportate',
+    'Settings imported': 'Impostazioni importate',
+    'settings': 'impostazioni',
+    'applied at the next start': 'applicate al prossimo avvio',
+    'Passwords are not in the file (QRZ.com account and IP cameras stay on this PC).':
+        'Le password non sono nel file (account QRZ.com e telecamere IP restano su questo PC).',
+    'The settings of this PC will be replaced. Window places stay those of this PC.':
+        'Le impostazioni di questo PC saranno sostituite. Le posizioni delle finestre restano quelle di questo PC.',
+    'They are applied at the next start: restart now?': 'Si applicano al prossimo avvio: riavviare ora?',
     # v0.51.0
     'Sounds (new station, message for me, digipeated)': 'Suoni (nuova stazione, messaggio per me, ripetuto)',
     'APRS digipeater': 'Digipeater APRS',
@@ -1003,7 +1038,7 @@ IT = {
     'Program sounds': 'Suoni del programma',
     'TIC, DING, tones of the events': 'TIC, DING, toni degli eventi',
     'Radio audio': 'Audio radio',
-    'DATV RX audio, SDR monitor, SSTV / CW listening': 'Audio DATV RX, MONITOR SDR, ascolto SSTV / CW',
+    'DATV RX audio, RX DSP monitor, SSTV / CW listening': 'Audio DATV RX, RX DSP MONITOR, ascolto SSTV / CW',
     'System default': 'Predefinita di sistema',
     'Relay ON (test)…': 'Relè ON (prova)…',
     'PTT relay': 'Relè PTT',

@@ -15,7 +15,7 @@ DARK_COLORS = {
 
 class BandplanWidget(QtWidgets.QWidget):
     frequency_selected = QtCore.pyqtSignal(float)
-    listen_requested = QtCore.pyqtSignal(float)   # v0.28.0: MONITOR SDR on a band frequency
+    listen_requested = QtCore.pyqtSignal(float)   # v0.28.0: RX DSP MONITOR on a band frequency
     dark = True
     view = "qo100"       # "qo100", "13cm" or "6cm" (band_views.VIEWS)
     board = "esp32c3"
@@ -200,7 +200,7 @@ class BandplanWidget(QtWidgets.QWidget):
                 self.frequency_selected.emit(self.band_frequency(event.pos().x()))
                 event.accept()
                 return
-            if 40 <= event.pos().y() <= 160:          # v0.28.0: no DATV TX here: the MONITOR SDR listens there
+            if 40 <= event.pos().y() <= 160:          # v0.28.0: no DATV TX here: the RX DSP MONITOR listens there
                 fx = v["low"] + (event.pos().x() - 20) / max(1, self.width() - 40) * (v["high"] - v["low"])
                 self.listen_requested.emit(round(min(max(fx, v["low"]), v["high"]) + v.get("dl_offset", 0.0), 4))
                 event.accept()

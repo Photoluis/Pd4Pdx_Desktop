@@ -2,6 +2,24 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.53.0 — 29/12/2026
+
+- Top bar: the RX tiles first, then the TX tiles, then three tool keys: **SATELLITE TRACKER** (Satellites window), **ROTATOR** (ROTATOR window) and **APRS** (TELEMETRY mode with the APRS / PACKET channels and MISSION CONTROL; nothing is started).
+- ROTATOR window: **ROTATOR MOTION** panel: per axis the direction (CW / CCW, UP / DOWN), the angular speed, the target and the time to arrive; a chart of the angular speed of AZ and EL over the last 2 minutes.
+- Rotator **alarms**, as the Pd4Pdx on the Raspberry: STALLED (the axis does not start within 6 s of a GOTO), BLOCKED (it stops before the target for 6 s), SLOW (under half of the speed it usually has, learned from the last moves); flashing red in the panel, line in the log and in the ROTATOR tab, sound 'Rotator alarm' (Settings > Sounds). ALARMS ON / screen only / OFF. Any rotator (measured from the positions it reports).
+
+## v0.52.0 — 29/12/2026
+
+- Main window, display row: RX on the left (RX display, RX START / STOP, TX⇄RX SYNC, SWAP), then PLAY, then the TX on the right (PTT, TX display), the MODE keys and a larger UTC clock. The mode row under the bands keeps only the mode note and SPLIT.
+- One **DVB-S2** key for the two DATV modes: the band decides (QO-100 WB = through the satellite, 70 cm – 6 cm = TROPO). In DVB-S2 only that key is lit.
+- A band key starts the receiver of the mode at the centre of the band (QO-100 NB 10489.750 MHz; QO-100 WB in DVB-S2: the A71A beacon 10491.5 MHz, 1500 kS). TELEMETRY is not started by the band keys.
+- MONITOR SDR is now called **RX DSP MONITOR**.
+- DVB-S2: the TX spectrum beside TX PROGRAM is shown only on the air (no preview with PTT off).
+
+## v0.51.1 — 29/12/2026
+
+- ADALM-Pluto: the default address is now the factory one, `ip:192.168.2.1`. A station that changed the Pluto address (`config.txt` `ipaddr`) can set its own default in `%LOCALAPPDATA%\Pd4Pdx_Desktop\pluto_default.txt` (first line, e.g. `ip:192.168.x.y`) or with the `PD4PDX_PLUTO_URI` variable; an address saved in Settings still wins.
+- Settings > Export settings / Import settings: all the settings and the TX profile in one JSON file, to move a station to another PC. Passwords are not exported (QRZ.com account and IP cameras stay on the PC); window places are not imported. The import is applied at the next start.
 ## v0.51.0 — 28/12/2026
 
 - **PTT relay / sequencer** (Settings): a USB-serial adapter keys an external relay box with RTS, DTR or both, normal or inverted, with pre-delay (relay → RF) and tail (RF → relay); the port opens with the line at rest, a TEST button keys the relay for 1 s without RF. DATV, SSTV / SSDV, CW, VOICE and the APRS digipeater key it; IQ file outputs do not.

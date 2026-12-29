@@ -32,6 +32,7 @@ EVENTS = {           # key: (label, default sound)
     "unlock": ("RX lock lost", 7),
     "tx_on": ("TX on", 2),
     "tx_off": ("TX off", 7),
+    "rot_alarm": ("Rotator alarm", 5),        # v0.53.0: STALLED / BLOCKED / SLOW (3 beeps as the Pi)
 }
 RATE = 22050
 

@@ -55,7 +55,7 @@ def sources(txs):
 
 
 class PacketChain:
-    """IQ of the MONITOR SDR channel (complex at fs) or FM audio -> frame dicts for the telemetry page."""
+    """IQ of the RX DSP MONITOR channel (complex at fs) or FM audio -> frame dicts for the telemetry page."""
 
     def __init__(self, fs, mode, write=True, src="SDR", freq=0.0):
         self.fs, self.mode, self.src, self.freq = float(fs), mode, src, freq

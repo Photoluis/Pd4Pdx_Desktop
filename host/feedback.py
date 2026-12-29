@@ -35,7 +35,7 @@ KINDS = {                          # key: (label, points)
 }
 
 MODULES = ["General", "DATV TX", "DATV RX", "Spectrum / band plan", "DATV TROPO", "QSO log (ADIF)",
-           "SSTV", "SSDV", "CW TX", "CW RX", "Voice (FM · AM · SSB)", "MONITOR SDR", "Satellites",
+           "SSTV", "SSDV", "CW TX", "CW RX", "Voice (FM · AM · SSB)", "RX DSP MONITOR", "Satellites",
            "Rotator", "Telemetry UmKA-1", "APRS / packet", "BPSK beacons", "HSmodem", "Installer"]
 REVIEW_MODULES = MODULES[1:]       # the modules to review (General is not one)
 
@@ -71,7 +71,7 @@ MEDALS = [                         # key, name, how
     ("all_modules", "Field tester", "review all the modules"),
     ("ten", "Loyal", "send 10 feedbacks"),
     ("ideas", "Inventor", "send 5 suggestions"),
-    ("qo100", "QO-100 operator", "review a module on QO-100 (DATV TX, DATV RX or MONITOR SDR)"),
+    ("qo100", "QO-100 operator", "review a module on QO-100 (DATV TX, DATV RX or RX DSP MONITOR)"),
     ("sat", "Satellite chaser", "review Satellites, Rotator or Telemetry"),
     ("general", "General", "reach the rank of Generale"),
 ]
@@ -98,7 +98,7 @@ def medals_of(history):
         got.add("ten")
     if kinds.count("idea") >= 5:
         got.add("ideas")
-    if reviewed & {"DATV TX", "DATV RX", "MONITOR SDR"}:
+    if reviewed & {"DATV TX", "DATV RX", "RX DSP MONITOR"}:
         got.add("qo100")
     if reviewed & {"Satellites", "Rotator", "Telemetry UmKA-1"}:
         got.add("sat")

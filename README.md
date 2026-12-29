@@ -16,14 +16,15 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, an ADALM-Pluto or
   a **HackRF One**, HSmodem (DJ0ABR) pictures on QO-100 NB, **QO-100 NB SDR receiver** (SSB / CW).
 - **Satellites**: passes and Doppler of 49 amateur satellites, their transmitters (SatNOGS DB), antenna
-  **rotator** (Prosistel D, Combi-Track, Yaesu GS-232, SPID, any Hamlib rotctld), **MONITOR SDR** that follows the signal, **SSTV AUTO** program.
+  **rotator** (Prosistel D, Combi-Track, Yaesu GS-232, SPID, any Hamlib rotctld), **RX DSP MONITOR** that follows the signal, **SSTV AUTO** program.
+- **Top bar**: receivers (RX), transmitters (TX) and the tool keys **SATELLITE TRACKER**, **ROTATOR**, **APRS**.
 - **Operating mode** (MODE row): DATV QO-100, DATV TROPO (correspondent from the locator, rotator GOTO, QSO log
   sent to Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, voice: one mode at a time owns the receiver, the
   displays, the spectrum and the PTT.
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-Version **0.50.0**.
+Version **0.53.0**.
 
 ## Main window
 
@@ -53,9 +54,9 @@ DATV TROPO, the NB = voice). The centre of the window follows the mode; every pa
 | DATV QO-100 | TX / Source + TX PROGRAM · RX monitor | DATV RX through the LNB | DATV TX (board or SDR) |
 | DATV TROPO | the same + the **TROPO page** | DATV RX on the band itself (no LNB) | DATV TX |
 | SSTV / SSDV | the SSTV window (RX, SSDV, TX, gallery) | SSTV RX on the chosen SDR | picture TX |
-| CW | CW TX + CW RX, MONITOR SDR in CW above | MONITOR SDR in CW + decoder | CW TX |
-| Voice FM·AM·SSB | MONITOR SDR + the **VOICE page** | MONITOR SDR | voice TX with the microphone |
-| Telemetry | **MISSION CONTROL** (own window, full screen) | MONITOR SDR on the satellite downlink + decoder | none (receive only) |
+| CW | CW TX + CW RX, RX DSP MONITOR in CW above | RX DSP MONITOR in CW + decoder | CW TX |
+| Voice FM·AM·SSB | RX DSP MONITOR + the **VOICE page** | RX DSP MONITOR | voice TX with the microphone |
+| Telemetry | **MISSION CONTROL** (own window, full screen) | RX DSP MONITOR on the satellite downlink + decoder | none (receive only) |
 
 ![DATV TROPO](docs/img/tropo.png)
 
@@ -75,13 +76,13 @@ S-meter (S/N over the floor, level in dBFS).
 TX follows the receiver (QO-100 NB: its uplink). RF only after a confirmation; the receiver is muted while you
 transmit, except on QO-100 where you hear your own downlink.
 
-**CW mode**: the CW decoder reads the MONITOR SDR audio; with TX⇄RX SYNC the CW TX follows the listened carrier
+**CW mode**: the CW decoder reads the RX DSP MONITOR audio; with TX⇄RX SYNC the CW TX follows the listened carrier
 (QO-100 NB: its uplink); the TX tile (Pluto / HackRF) is the CW transmitter; RF with the Pluto or the HackRF only
 after a confirmation.
 
 ## Tools menu
 
-### Satellites (tracking - rotator - MONITOR SDR - SSTV AUTO)
+### Satellites (tracking - rotator - RX DSP MONITOR - SSTV AUTO)
 
 ![Satellites](docs/img/satellites.png)
 
@@ -89,16 +90,17 @@ after a confirmation.
   filter; azimuth and elevation now and the next AOS for your locator. For the chosen satellite: position, range,
   Doppler, the next passes and its **transmitters** with the downlink corrected for Doppler. *Update elements and
   transmitters* downloads the CelesTrak elements and the SatNOGS DB transmitters (~10 s).
-- **MONITOR SDR**: double click on a transmitter = the receiver (RTL, Pluto, SDRplay, HackRF or SIM) goes on the
+- **RX DSP MONITOR**: double click on a transmitter = the receiver (RTL, Pluto, SDRplay, HackRF or SIM) goes on the
   downlink with the Doppler and the right demodulator (FM, USB, LSB, CW). **Follow signal** keeps the strongest
   signal in a window of ±6 kHz (FM) or ±3 kHz (SSB/CW) around the predicted frequency. Click on the spectrum to
   retune, wheel for fine tuning.
 
-![MONITOR SDR](docs/img/monitor_sdr.png)
+![RX DSP MONITOR](docs/img/monitor_sdr.png)
 
 - **ROTATOR**: Prosistel D (Wi-Fi board or USB, azimuth only) or Prosistel Combi-Track (AZ + EL, USB). GOTO,
   STOP and **TRACKING** of the chosen satellite, pre-positioned on the AOS azimuth 5 minutes before. Only position
-  readings, GOTO and STOP are ever sent to the controller.
+  readings, GOTO and STOP are ever sent to the controller. The **ROTATOR MOTION** panel shows direction and angular speed of each axis with a
+  2-minute chart, and raises an alarm when an axis does not start, stops before the target or runs too slowly.
 ![ROTATOR](docs/img/rotator.png)
 
 - **SSTV AUTO**: the program receives the next SSTV satellite by itself (Doppler, rotator if wanted), skips to the
@@ -164,7 +166,7 @@ LNB, with the same spectrum, waterfall and fine tuning.
 - Uses the reference `ssdv` tool (Philip Heron, GPL-3.0) as a separate program in `sdr/ssdv`.
 
 ### CW RX (decoder)
-MONITOR SDR (CW mode), sound card or WAV; tone and speed found by themselves, follows QSB, soft decision on every word with Q codes
+RX DSP MONITOR (CW mode), sound card or WAV; tone and speed found by themselves, follows QSB, soft decision on every word with Q codes
 and callsigns. 20 WPM hand keying: about 5 % character errors at 0 dB and 16 % at -3 dB S/N in 500 Hz.
 
 ### CW TX (LMX2595 - Pluto - HackRF)

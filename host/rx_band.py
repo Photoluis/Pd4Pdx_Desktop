@@ -199,13 +199,13 @@ class PlutoSweep(PanoramaSweep):
     NAME = "Pluto"
     """The same sweep with the ADALM-Pluto (flat AD9361 passband, no DC spike after its tracking)."""
 
-    def __init__(self, lnb_lo_mhz, gain_db=None, uri="ip:192.168.3.1", low=PAN_LOW, high=PAN_HIGH):
+    def __init__(self, lnb_lo_mhz, gain_db=None, uri=None, low=PAN_LOW, high=PAN_HIGH):
         super().__init__(lnb_lo_mhz, gain_db, low=low, high=high)
         self.uri = uri
 
     def open(self):
         import pluto
-        return pluto.PlutoRx((self.centers[0] - self.lo) * 1e6, 1500000, self.gain, self.uri)   # 2.4 MS/s
+        return pluto.PlutoRx((self.centers[0] - self.lo) * 1e6, 1500000, self.gain, self.uri or pluto.DEFAULT_URI)   # 2.4 MS/s
 
     def measure(self, sdr, center):
         sdr.tune((center - self.lo) * 1e6)
@@ -391,7 +391,7 @@ class RxBandWidget(W.QWidget):
         self.live = None                                  # (center MHz, span Hz, db array, time)
         self.rx = None                                    # (dl MHz, sr) of the RX, running or not
         self.rx_running = False
-        self.sdr_marks = []                               # v0.26.2: SDR receivers (MONITOR SDR, SSTV...) and SSB TX
+        self.sdr_marks = []                               # v0.26.2: SDR receivers (RX DSP MONITOR, SSTV...) and SSB TX
         self.message = T("The spectrum starts by itself (PLAY above) · click a signal to receive it")
         self.scan_src = ""                                # receiver of the sweep (RTL, Pluto, SIM)
         self.live_src = ""                                # receiver of the RX monitor
@@ -447,7 +447,7 @@ class RxBandWidget(W.QWidget):
         return self.view == "qo100nb"
 
     def narrow(self):
-        """Every view but the QO-100 WB: x scale of the band plan (bx), a click = the MONITOR SDR there."""
+        """Every view but the QO-100 WB: x scale of the band plan (bx), a click = the RX DSP MONITOR there."""
         return self.view != "qo100"
 
     def direct(self):
@@ -494,7 +494,7 @@ class RxBandWidget(W.QWidget):
 
     def set_live(self, center_mhz, span_hz, db):
         self.live = (center_mhz, span_hz, np.asarray(db, float), time.time())
-        if self.nb():                                     # v0.28.4: the live band (MONITOR SDR) feeds the average too
+        if self.nb():                                     # v0.28.4: the live band (RX DSP MONITOR) feeds the average too
             ldb = self.live[2]
             f = center_mhz + (np.arange(len(ldb)) - len(ldb) / 2) * span_hz / len(ldb) / 1e6
             sel = (self.freqs >= f[0]) & (self.freqs <= f[-1])
@@ -630,7 +630,7 @@ class RxBandWidget(W.QWidget):
             p.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255, 120), 1, QtCore.Qt.DashLine))
             p.drawRect(span)
             fh = m.get("follow_half")
-            if fh:                                                 # MONITOR SDR: where the signal is followed
+            if fh:                                                 # RX DSP MONITOR: where the signal is followed
                 p.setPen(QtGui.QPen(QtGui.QColor(255, 210, 60, 170), 1))
                 for e in (f - fh / 1e6, f + fh / 1e6):
                     p.drawLine(QtCore.QPointF(self.xd(e), top), QtCore.QPointF(self.xd(e), top + trace_h))
@@ -862,7 +862,7 @@ class RxBandWidget(W.QWidget):
                                     T("click: listen with the NB SDR receiver (SSB / CW)"), self)
                 return super().mouseMoveEvent(event)
             if self.direct():
-                W.QToolTip.showText(event.globalPos(), f"{f:.4f} MHz\n" + T("click: listen with the MONITOR SDR"), self)
+                W.QToolTip.showText(event.globalPos(), f"{f:.4f} MHz\n" + T("click: listen with the RX DSP MONITOR"), self)
                 return super().mouseMoveEvent(event)
             hit = detect_signal(self.freqs, self.trace(), f)
             tip = f"DL {f:.3f} MHz"

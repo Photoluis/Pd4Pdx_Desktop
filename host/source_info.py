@@ -1,6 +1,6 @@
 """v0.29.0 (26/12): what a module (SSTV RX, SSDV, HSmodem) is receiving, shown in the space its RF spectrum used.
 
-The RF spectrum of the module moves to the main window (ModulePanel, in the MONITOR SDR dock) when the module
+The RF spectrum of the module moves to the main window (ModulePanel, in the RX DSP MONITOR dock) when the module
 takes the reception over; the module window shows SourceInfo instead: the source (QO-100, a LEO satellite with its
 elements, or a band received directly), a sky plot with the satellite and its pass, position, Doppler, next pass,
 age of the elements. Nothing here opens a receiver or a network connection: elements are read from the cache of
@@ -375,7 +375,7 @@ class SourceInfo(W.QWidget):
         self.title.setFont(f)
         self.title.setStyleSheet("color:#ffd23c")
         lay.addWidget(self.title)
-        self.note = W.QLabel(T("The RF spectrum of this receiver is in the main window (MONITOR SDR area)"))
+        self.note = W.QLabel(T("The RF spectrum of this receiver is in the main window (RX DSP MONITOR area)"))
         self.note.setObjectName("monitorInfo")
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
@@ -521,7 +521,7 @@ class SourceInfo(W.QWidget):
 
 
 class ModulePanel(W.QWidget):
-    """In the main window (MONITOR SDR dock): the RF spectrum of the module that has the reception."""
+    """In the main window (RX DSP MONITOR dock): the RF spectrum of the module that has the reception."""
     tune = QtCore.pyqtSignal(float)
 
     def __init__(self, parent=None):

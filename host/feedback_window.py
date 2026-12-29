@@ -63,7 +63,7 @@ i18n.IT.update({
     "review all the modules": "collauda tutti i moduli",
     "send 10 feedbacks": "invia 10 feedback",
     "send 5 suggestions": "invia 5 suggerimenti",
-    "review a module on QO-100 (DATV TX, DATV RX or MONITOR SDR)": "collauda un modulo sul QO-100 (DATV TX, DATV RX o MONITOR SDR)",
+    "review a module on QO-100 (DATV TX, DATV RX or RX DSP MONITOR)": "collauda un modulo sul QO-100 (DATV TX, DATV RX o RX DSP MONITOR)",
     "review Satellites, Rotator or Telemetry": "collauda Satelliti, Rotore o Telemetria",
     "reach the rank of Generale": "raggiungi il grado di Generale", "has reached the rank of": "ha raggiunto il grado di",
     "with": "con", "Pos.": "Pos.", "Rank": "Grado", "Points": "Punti",
