@@ -16,6 +16,7 @@ import win_job
 win_job.kill_children_on_exit()       # children end with this process, also outside tx_gui.main (tests, tools)
 
 SOURCES = {"sim": "Simulation DVB-S2 (no RF)", "rtl": "RTL-SDR (RTL2832U)", "pluto": "ADALM-Pluto",
+           "plutoplus": "PLUTO+ (LAN)",
            "sdrplay": "SDRplay RSP", "hackrf": "HackRF One", "esp32c5": "ESP32-C5 13 cm (RX USB, coming)"}
 SDRPLAY_RANGE_MHZ = (0.001, 2000.0)
 HACKRF_RANGE_MHZ = (1.0, 6000.0)
@@ -189,7 +190,9 @@ def rtl_helper(freq_hz, rate, gain_db, ppm, mode="stream"):
     import subprocess
     import sys
     from pathlib import Path
-    args = [sys.executable, "-u", "-B", str(Path(__file__).with_name("rtl_pipe.py")), "--freq", f"{freq_hz:.0f}",
+    import freq_cal                                       # v0.65.0: crystal error of this dongle
+    args = [sys.executable, "-u", "-B", str(Path(__file__).with_name("rtl_pipe.py")), "--freq",
+            f"{freq_cal.rtl(freq_hz):.0f}",
             "--rate", f"{rate:.0f}", "--gain", "auto" if gain_db in (None, "auto") else f"{float(gain_db):g}",
             "--ppm", str(int(ppm or 0)), "--mode", mode]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
@@ -213,7 +216,12 @@ class RtlSweeper:
 
     def __init__(self, rate, gain_db=30.0, ppm=0, freq_hz=750e6):
         self.proc = rtl_helper(freq_hz, rate, gain_db, ppm, mode="sweep")
+        import threading as _th
+        dog = _th.Timer(8.0, self.proc.kill)                # v0.65.0: a hung dongle never answers: no endless wait
+        dog.daemon = True
+        dog.start()
         line = self.proc.stderr.readline().decode("utf-8", "replace").strip()
+        dog.cancel()
         if not line.startswith("OK"):
             self.close()
             raise IOError(busy_text(line[4:] if line.startswith("ERR") else (line or "RTL helper did not start")))
@@ -225,7 +233,8 @@ class RtlSweeper:
 
     def measure(self, freq_hz, settle, n):
         n = (int(n) + 511) // 512 * 512
-        self.proc.stdin.write(f"M {freq_hz:.0f} {int(settle)} {n}\n".encode())
+        import freq_cal
+        self.proc.stdin.write(f"M {freq_cal.rtl(freq_hz):.0f} {int(settle)} {n}\n".encode())
         self.proc.stdin.flush()
         out, need = [], n
         while need > 0:

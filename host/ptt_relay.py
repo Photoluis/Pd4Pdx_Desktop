@@ -9,6 +9,8 @@ import time
 
 LINES = ("RTS", "DTR", "RTS+DTR")
 _relay = None
+station = None                  # v0.73.0: station_ctl.Controller, in place of the single relay
+on_blocked = None               # called with the reason when the station stops a TX
 _lock = threading.Lock()
 
 
@@ -121,13 +123,24 @@ def current():
 
 def before_tx():
     """Called by every transmitter just before its RF: keys the relay and waits the pre-delay. True also without a
-    relay configured; False only if a configured relay could not be keyed (the caller logs it, the TX goes on)."""
+    relay configured; False only if a configured relay could not be keyed (the caller logs it, the TX goes on).
+    v0.73.0: with STATION CONTROL on, its sequence; it raises station_ctl.StationError = the RF must not start."""
+    if station is not None:
+        try:
+            return station.key()
+        except Exception as e:
+            if on_blocked is not None:
+                on_blocked(str(e))
+            raise
     r = _relay
     return True if r is None else r.key()
 
 
 def tx_state(on_air, now=None):
     """Called often by the main window with 'something is on the air'."""
+    if station is not None:
+        station.tx_state(on_air)
+        return
     r = _relay
     if r is None:
         return
@@ -139,4 +152,8 @@ def tx_state(on_air, now=None):
 
 
 def shutdown():
+    global station
+    if station is not None:
+        station.close()
+        station = None
     configure(False)

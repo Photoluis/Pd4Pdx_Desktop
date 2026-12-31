@@ -101,6 +101,28 @@ def path(my_loc, his_loc):
             "long_km": 2 * math.pi * EARTH_KM - km}
 
 
+def cell_km(loc):
+    """Diagonal of the square of a locator: inside it the station can be anywhere."""
+    lat, _lon = loc_to_ll(loc)
+    h = 1.0 / {4: 1, 6: 24, 8: 240}[len(loc.strip())]
+    return math.hypot(h, 2 * h * math.cos(math.radians(lat))) * math.pi / 180 * EARTH_KM
+
+
+NEAR_KM = 1.0
+
+
+def near(my_loc, his_loc):
+    """v0.77.0: the locators do not tell the two stations apart (same square, or centres closer than NEAR_KM): no path and
+    no azimuth. {'same', 'km': whole kilometres they are surely within}, or None. ValueError if not locators."""
+    a, b = my_loc.strip().upper(), his_loc.strip().upper()
+    km, n = path(a, b)["km"], min(len(a), len(b))
+    same = a[:n] == b[:n]
+    if not same and km >= NEAR_KM:
+        return None
+    cell = max(cell_km(a), cell_km(b))
+    return {"same": same, "km": math.ceil(cell if same else km + cell), "chars": n}
+
+
 # --- QSO log ----------------------------------------------------------------------------------------------------------
 FIELDS = ("call", "gridsquare", "my_gridsquare", "my_call", "qso_date", "time_on", "time_off", "band", "freq",
           "freq_rx", "mode", "submode", "rst_sent", "rst_rcvd", "distance", "ant_az", "sr_ks", "modcod", "mer_db",
@@ -134,7 +156,8 @@ def make_qso(call, his_loc, my_loc, start, end=None, freq_tx=0.0, freq_rx=0.0, s
     q["band"] = adif_band(q["freq"]) or adif_band(q["freq_rx"])
     try:
         p = path(q["my_gridsquare"], q["gridsquare"])
-        q["distance"], q["ant_az"] = round(p["km"]), round(p["az"], 1)
+        q["distance"] = round(p["km"])
+        q["ant_az"] = None if near(q["my_gridsquare"], q["gridsquare"]) else round(p["az"], 1)
     except ValueError:
         q["distance"], q["ant_az"] = None, None
     return q

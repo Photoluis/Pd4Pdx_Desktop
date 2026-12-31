@@ -17,11 +17,14 @@ from qt import QtCore, QtGui
 import qt_audio as M
 from qt import QtWidgets as W
 
+import rade_dv
 import sdr_audio
+import tx_board
 import voice_tx
 from i18n import T
 
 TX_KINDS = {"pluto": ("ADALM-Pluto", (70.0, 6000.0), (-89.75, 0.0), -20.0),
+            "plutoplus": ("PLUTO+", (70.0, 6000.0), (-89.75, 0.0), -40.0),
             "hackrf": ("HackRF One", (1.0, 6000.0), (-47.0, 0.0), -20.0),
             "file": ("IQ file (test, no RF)", (1.0, 6000.0), (-89.75, 0.0), -20.0)}
 FILE_PATH = os.path.join(tempfile.gettempdir(), "pd4pdx_voice_tx.cf32")
@@ -150,6 +153,7 @@ class VoicePanel(W.QWidget):
         outer.setContentsMargins(6, 4, 6, 4)
         lay = W.QHBoxLayout()
         outer.addLayout(lay)
+        outer.addWidget(self.build_dv())
         outer.addLayout(self.build_tx())
         outer.addStretch(1)                               # taller dock: the controls stay at the top
 
@@ -169,6 +173,14 @@ class VoicePanel(W.QWidget):
             group.addButton(b)
             l1.addWidget(b, 0, i)
             self.mode_keys[m] = b
+        self.dv_key = W.QToolButton()                      # v0.75.0: digital voice on the SSB channel
+        self.dv_key.setText("DV")
+        self.dv_key.setCheckable(True)
+        self.dv_key.setMinimumSize(64, 34)
+        self.dv_key.setObjectName("modeKey")
+        self.dv_key.setToolTip(T("Digital voice RADE (FreeDV), RX and TX, on the USB / LSB channel"))
+        self.dv_key.clicked.connect(self.set_dv)
+        l1.addWidget(self.dv_key, 0, len(VOICE_MODES))
         l1.addWidget(W.QLabel(T("Filter")), 1, 0)
         self.filter = W.QComboBox()
         self.filter.currentIndexChanged.connect(self.filter_changed)
@@ -257,6 +269,105 @@ class VoicePanel(W.QWidget):
         self.timer.setInterval(200)
         self.timer.timeout.connect(self.poll)
         self.timer.start()
+
+    # --- digital voice (v0.75.0) ----------------------------------------------------------------------------------
+    def build_dv(self):
+        self.dv = None                                     # rade_dv.Rx while the DV receiver works
+        self.dv_seen = 0
+        self.dv_call = None                                # set by the main window: tunes the FreeDV frequency
+        self.dv_bar = W.QFrame()
+        row = W.QHBoxLayout(self.dv_bar)
+        row.setContentsMargins(8, 2, 8, 2)
+        t = W.QLabel("DV · RADE")
+        t.setStyleSheet("color:#4fc3ff; font-weight:bold")
+        row.addWidget(t)
+        self.dv_mode = W.QComboBox()
+        for m in rade_dv.MODES:
+            self.dv_mode.addItem("RX " + m, m)
+        self.dv_mode.setCurrentIndex(max(0, self.dv_mode.findData(str(self.setting("voice_dv_rx", rade_dv.AUTO)))))
+        self.dv_mode.setToolTip(T("RADE V1 and V2 do not understand each other. AUTO receives both"))
+        self.dv_mode.currentIndexChanged.connect(lambda _i: (self.save("voice_dv_rx", self.dv_mode.currentData()),
+                                                             self.dv_reset()))
+        self.dv_tx_mode = W.QComboBox()
+        for m in (rade_dv.V1, rade_dv.V2):
+            self.dv_tx_mode.addItem("TX " + m, m)
+        self.dv_tx_mode.setCurrentIndex(max(0, self.dv_tx_mode.findData(str(self.setting("voice_dv_tx", rade_dv.V1)))))
+        self.dv_tx_mode.currentIndexChanged.connect(lambda _i: self.save("voice_dv_tx", self.dv_tx_mode.currentData()))
+        self.dv_call_btn = W.QPushButton(T("FreeDV frequency"))
+        self.dv_call_btn.setToolTip(T("Tunes the FreeDV calling frequency of this band (QO-100: 10489.640 MHz)"))
+        self.dv_call_btn.clicked.connect(lambda _c=False: self.dv_call and self.dv_call())
+        self.dv_centre = W.QPushButton(T("Centre"))
+        self.dv_centre.setToolTip(T("Moves the dial onto the station received"))
+        self.dv_centre.clicked.connect(lambda _c=False: self.dv_to_centre())
+        self.dv_state = W.QLabel("")
+        for w in (self.dv_mode, self.dv_tx_mode, self.dv_call_btn, self.dv_centre):
+            row.addWidget(w)
+        row.addWidget(self.dv_state, 1)
+        self.dv_bar.setVisible(False)
+        return self.dv_bar
+
+    def dv_on(self):
+        return self.dv_key.isChecked()
+
+    def set_dv(self, on):
+        on = bool(on)
+        if on and not rade_dv.available():
+            self.dv_key.setChecked(False)
+            self.note.setText(f"DV: {rade_dv.error()}")
+            self.log(f"DV: {rade_dv.error()}")
+            return
+        if self.on_air():                                  # not in the middle of a transmission
+            self.dv_key.setChecked(not on)
+            return
+        self.dv_key.setChecked(on)
+        self.dv_bar.setVisible(on)
+        w = self.sats()
+        if on and self.mode not in ("USB", "LSB"):
+            mhz = w.mon.dial if w is not None and w.mon is not None else self.tx_freq.value()
+            self.choose_mode("LSB" if 1.0 < mhz < 10.0 and not 5.2 < mhz < 5.5 else "USB")
+        self.dv_reset()
+        if w is not None:
+            w.voice_hook = self.dv_audio if on else None
+        mon = self.monitor()
+        if mon is not None:
+            mon.set_squelch(0 if on else self.sql.value())
+
+    def dv_reset(self):
+        if self.dv is not None:
+            self.dv.close()
+        self.dv = rade_dv.Rx(self.dv_mode.currentData()) if self.dv_on() else None
+        self.show_dv()
+
+    def dv_audio(self, a):
+        """Audio of the RX DSP MONITOR -> decoded speech; None = nothing decoded, the audio itself is heard."""
+        if self.dv is None:
+            return None
+        said = self.dv.run(a)
+        return said if self.dv.active is not None or len(said) else None
+
+    def dv_to_centre(self):
+        w = self.sats()
+        s = self.dv.state() if self.dv is not None else None
+        if w is None or w.mon is None or not s or not s["sync"]:
+            return
+        side = -1 if w.mon.mode == "LSB" else 1
+        w.manual_tune(w.target_dial() + side * s["foff"] / 1e6)
+        self.dv_reset()
+
+    def show_dv(self):
+        s = self.dv.state() if self.dv is not None else None
+        self.dv_centre.setEnabled(bool(s and s["sync"] and abs(s["foff"]) >= 5))
+        if s is None:
+            return
+        if self.monitor() is None:
+            text, col = T("receiver stopped"), "#8a93a0"
+        elif s["sync"]:
+            text = "● " + s["mode"] + (f" · S/N {s['snr']:.0f} dB" if s["snr"] is not None else "") + f" · {s['foff']:+.0f} Hz"
+            col = "#32ff6e"
+        else:
+            text, col = "○ " + T("searching ±300 Hz"), "#ffc93c"
+        self.dv_state.setText(text)
+        self.dv_state.setStyleSheet(f"color:{col}; font-weight:bold")
 
     # --- TX section (v0.35.0) -----------------------------------------------------------------------------------
     def build_tx(self):
@@ -411,14 +522,14 @@ class VoicePanel(W.QWidget):
     def dsp_changed(self, key, box):
         self.save(key, box.currentData())
         c = self.chain
-        if c is not None:                                  # applied on the air at once
+        if c is not None and not self.dv_on():             # applied on the air at once
             c.set_eq(self.eq.currentData())
             c.set_gate_db(self.gate.currentData())
             c.set_comp_db(self.comp_db.currentData())
 
     def comp_changed(self, on):
         self.save("voice_comp", "true" if on else "false")
-        if self.chain is not None:
+        if self.chain is not None and not self.dv_on():
             self.chain.compressor = on
 
     # --- TX engine ---------------------------------------------------------------------------------------------
@@ -442,6 +553,10 @@ class VoicePanel(W.QWidget):
     def tx_mode(self):
         m = self.mode or "USB"
         return m if m in voice_tx.MODES else "USB"
+
+    def tx_label(self):
+        m = self.tx_mode()
+        return f"DV {self.dv_tx_mode.currentData()} {m}" if self.dv_on() and m in ("USB", "LSB") else m
 
     def ptt_toggled(self, on):
         if on:
@@ -492,6 +607,9 @@ class VoicePanel(W.QWidget):
         f = self.tx_freq.value()
         if self.on_air():
             return
+        if tx_board.refused(k, "VOICE"):                   # v0.77.0: ESP32 as TX tile
+            self.set_ptt(False)
+            return
         if not self.rf_confirm(mode):
             self.set_ptt(False)
             return
@@ -504,9 +622,13 @@ class VoicePanel(W.QWidget):
             fs = self.open_mic()
             self.chain = voice_tx.MicChain(fs, self.mic_gain.value(), self.comp.isChecked(), self.eq.currentData(),
                                            self.gate.currentData(), self.comp_db.currentData())
-            self.iq = voice_tx.VoiceIq(mode, fm_dev=float(self.fm_dev.currentData() or 2500.0),
+            if self.dv_on() and mode in ("USB", "LSB"):    # v0.75.0
+                self.chain = voice_tx.MicChain(fs, self.mic_gain.value(), False, wide=True)   # no compressor: the coder
+                self.iq = rade_dv.DvIq(self.dv_tx_mode.currentData(), mode, pace=(k == "file"))
+            else:
+                self.iq = voice_tx.VoiceIq(mode, fm_dev=float(self.fm_dev.currentData() or 2500.0),
                                        ctcss=float(self.ctcss.currentData() or 0.0) if mode == "FM" else 0.0,
-                                       pace=(k == "file"))
+                                           pace=(k == "file"))
             log = lambda line: QtCore.QMetaObject.invokeMethod(self.tx_state, "setText", QtCore.Qt.QueuedConnection,
                                                                QtCore.Q_ARG(str, line))
             if k != "file":
@@ -519,16 +641,19 @@ class VoicePanel(W.QWidget):
             self.tx_state.setText(f"TX: {e}")
             self.log(f"Voice TX: {e}")
             self.cleanup_tx()
+            self.sender = self.iq = None
             self.set_ptt(False)
             return
         self.tx_t0 = time.time()
-        if w is not None and not (2400.0 <= f <= 2400.5):           # no acoustic loop; QO-100: own downlink stays
+        own_sat = w is not None and str(self.setting("own_listen_sat", "false")).lower() == "true" and \
+            getattr(w, "mon_sat", None) and getattr(w, "mon_row", None) and w.mon_row[1] and abs(w.mon_row[1] - f) < 1.0
+        if w is not None and not (2400.0 <= f <= 2400.5) and not own_sat:   # no acoustic loop; own downlink stays
             self.muted_vol = w.vol.value()
             if w.live.out is not None:
                 w.live.out.setVolume(0.0)
         self.tx_timer.start()
         self.set_ptt(True)
-        self.log(f"Voice TX {mode} {f:.6f} MHz · {TX_KINDS[k][0]}" + (f" ({FILE_PATH})" if k == "file" else ""))
+        self.log(f"Voice TX {self.tx_label()} {f:.6f} MHz · {TX_KINDS[k][0]}" + (f" ({FILE_PATH})" if k == "file" else ""))
         if self.sounds is not None:
             self.sounds.play("tx_on")
         self.tx_changed.emit(True)
@@ -627,7 +752,7 @@ class VoicePanel(W.QWidget):
         if mode in sdr_audio.FILTERS:
             mon.set_filter(self.filter_hz(mode), mode)
         mon.set_agc(self.agc_name)
-        mon.set_squelch(self.sql.value())
+        mon.set_squelch(0 if self.dv_on() else self.sql.value())
         self.show_passband(mode)
 
     def show_passband(self, mode):
@@ -653,6 +778,8 @@ class VoicePanel(W.QWidget):
         self.show_passband(mode)
 
     def choose_mode(self, mode):
+        if mode not in ("USB", "LSB") and self.dv_on():
+            self.set_dv(False)
         self.sync_mode(mode)
         w = self.sats()
         if w is not None and w.mmode.currentData() != mode:
@@ -682,7 +809,7 @@ class VoicePanel(W.QWidget):
         if save:
             self.save("voice_sql", int(v))
         mon = self.monitor()
-        if mon is not None:
+        if mon is not None and not self.dv_on():
             mon.set_squelch(v)
 
     def vol_changed(self, v):
@@ -716,6 +843,9 @@ class VoicePanel(W.QWidget):
         m = w.mmode.currentData()
         if m in VOICE_MODES and m != self.mode:
             self.sync_mode(m)
+            if m not in ("USB", "LSB") and self.dv_on():    # a click in an FM segment
+                self.set_dv(False)
+        self.show_dv()
         mon = w.mon
         if mon is None:
             self.meter.set_values(-150.0, 0.0, False, on=False)

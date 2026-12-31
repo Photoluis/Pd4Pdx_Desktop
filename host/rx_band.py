@@ -12,15 +12,19 @@ import threading
 import time
 
 import numpy as np
+import scroll_meter
 from qt import QtCore, QtGui, QtWidgets as W
 
+import sdr_band
 from i18n import T
+from sdr_band import DARK_PX, water_lut
 
 DL_OFFSET = 8089.5                      # QO-100: downlink = uplink + 8089.5 MHz
 PAN_LOW, PAN_HIGH = 10490.0, 10500.0    # downlink MHz covered by the sweep (WB view)
 NB_LOW, NB_HIGH = 10489.5, 10490.0      # NB transponder (spectrum only for now; 250 Hz per point)
 VIEW_DL = {"qo100": (PAN_LOW, PAN_HIGH), "qo100nb": (NB_LOW, NB_HIGH)}
 PAN_POINTS = 2000                       # 5 kHz per point
+ROW_S = 0.25                            # one waterfall row
 STALE_S = 4.0                           # a sweep older than this (scan stopped) is drawn grey, not as live signals
 STANDARD_SR = (25, 33, 66, 100, 125, 150, 250, 333, 500, 1000, 1500, 2000)   # kS/s
 
@@ -96,13 +100,23 @@ class PanoramaSweep(threading.Thread):
             n = int(math.ceil((high - low - 2 * half_mhz) / step_mhz)) + 1
             self.centers = [low + half_mhz + step_mhz * k for k in range(n)]
         self.window = np.hanning(nfft).astype(np.float32)
-        self.park_dl = None
+        self.park_dl, self.partial = None, False      # partial: the rest of the view is not measured
 
     def park(self, dl_mhz):
         """One tuning only, on dl_mhz (own downlink while the same Pluto transmits): the rest of the trace is drawn
         at the noise floor, not as signals."""
         self.park_dl = float(dl_mhz)
         self.centers = [self.park_dl]
+        return self
+
+    def only(self, low, high):
+        """v0.76.0: through a converter: only the tunings inside its range, the rest of the view stays empty."""
+        mid, self.partial = (low + high) / 2, True
+        c = [x for x in self.centers if low - self.half < x < high + self.half]
+        self.centers = c if len(c) > 1 else [mid]
+        if hasattr(self, "center"):                   # HackRF: one wide tuning
+            self.center = self.centers[0]
+            self.centers = [self.center]
         return self
 
     def open(self):
@@ -146,7 +160,7 @@ class PanoramaSweep(threading.Thread):
             out[sel] = np.where(np.isfinite(seg), (seg + vals) / 2, vals)
             prev = center
         good = np.isfinite(out)
-        if good.any() and self.park_dl is not None:
+        if good.any() and (self.park_dl is not None or self.partial):
             vals = np.sort(out[good])
             floor = float(np.median(vals[:max(1, len(vals) // 2)]))        # noise floor of the parked part
             out = np.where(good, out, floor) - floor
@@ -228,6 +242,27 @@ class PlutoSweep(PanoramaSweep):
         return self.spectrum(sdr.read(self.nfft * 48), center)
 
 
+class PlusSweep(PlutoSweep):
+    """v0.64.0: PLUTO+ on the network: 10 MS/s, 7.6 MHz per tuning (the 10 MHz bands in two); NB view at 2.4 MS/s."""
+    NAME = "PLUTO+"
+
+    def __init__(self, lnb_lo_mhz, store, low=PAN_LOW, high=PAN_HIGH):
+        import pluto_plus
+        self.store = store
+        rate = pluto_plus.rate_of(store)
+        self.wide = high - low > 2.0 and rate > 2.4e6
+        k = rate / 10.0e6
+        if self.wide:
+            PanoramaSweep.__init__(self, lnb_lo_mhz, None, rate=rate, step_mhz=7.6 * k, nfft=4096,
+                                   half_mhz=3.9 * k, low=low, high=high)
+        else:
+            PanoramaSweep.__init__(self, lnb_lo_mhz, None, low=low, high=high)
+
+    def open(self):
+        import pluto_plus
+        return pluto_plus.open_rx(self.store, (self.centers[0] - self.lo) * 1e6, 1500000, wide=self.wide)
+
+
 class HackrfWide(PanoramaSweep):
     NAME = "HackRF"
     """No sweep: the HackRF takes the whole WB transponder at once (10 MS/s, baseband filter 7.5 MHz), centred on
@@ -240,6 +275,9 @@ class HackrfWide(PanoramaSweep):
         super().__init__(lnb_lo_mhz, None, rate=10e6, nfft=65536 if nb else 2048, half_mhz=4.4, low=low, high=high)
         self.lna, self.vga, self.amp = lna, vga, amp
         self.center = self.CENTER_NB if nb else self.CENTER
+        if not low - 4.4 <= self.center <= high + 4.4:                  # v0.76.0: a terrestrial band, not the QO-100
+            self.center = (low + high) / 2
+            self.partial = high - low > 2 * self.half
         self.centers = [self.center]
         self.avg = 16 if nb else 48
 
@@ -391,12 +429,14 @@ class RxBandWidget(W.QWidget):
     link_toggled = QtCore.pyqtSignal(bool)
     align_beacon = QtCore.pyqtSignal(float)              # v0.26.2: measured beacon MHz (NB): correct the LNB LO
     note = QtCore.pyqtSignal(str)                          # v0.28.2: a message for the log
+    hovered = QtCore.pyqtSignal(object)                    # v0.63.0: MHz under the mouse (None = outside)
 
     def __init__(self, bandplan, parent=None):
         super().__init__(parent)
         self.bandplan = bandplan
         self.setMinimumHeight(118)
-        self.setMaximumHeight(130)
+        self.setMaximumHeight(4000)                # v0.61.0 (the user): a taller window = a longer waterfall
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
         self.setMouseTracking(True)
         self.setFocusPolicy(QtCore.Qt.ClickFocus)          # v0.28.4: a click here takes the keyboard from the LO field
         self.view, self.low, self.high = "qo100", PAN_LOW, PAN_HIGH
@@ -411,8 +451,11 @@ class RxBandWidget(W.QWidget):
         self.lnb_alert = ""                               # v0.56.0: warning drawn over the spectrum (LNB off?)
         self.scan_src = ""                                # receiver of the sweep (RTL, Pluto, SIM)
         self.live_src = ""                                # receiver of the RX monitor
+        self.cursor_mhz = None                            # v0.63.0: linked cursor (also from the SDR band below)
+        self.sdr_band = None                              # v0.63.0: (low, high) MHz of the SDR band shown below
         self.water = None
-        self.water_t = 0.0
+        self.water_t = 0.0                               # v0.66.0: time of the next row
+        self.meter, self.live_rows = scroll_meter.ScrollMeter(), False
         self.scale = None
         self.sweep_t = 0.0                                # time of the last sweep cycle
         self.live_shift = None                            # dB from the live RX spectrum to the sweep scale
@@ -483,6 +526,21 @@ class RxBandWidget(W.QWidget):
         w = self.bandplan.width() - 145
         return UPLINK_MIN + (xpos - 100) / max(1, w) * (UPLINK_MAX - UPLINK_MIN) + DL_OFFSET
 
+    def trace_h(self):
+        """v0.63.0: a tall spectrum has a taller trace too (56 px up to 254 px of widget, then 22 %, max 130)."""
+        return int(min(130, max(56, self.height() * .22)))
+
+    def set_cursor(self, mhz):
+        """v0.63.0: the same frequency marked in this spectrum and in the SDR band below."""
+        if mhz != self.cursor_mhz:
+            self.cursor_mhz = mhz
+            self.update()
+
+    def set_sdr_band(self, band):
+        if band != self.sdr_band:
+            self.sdr_band = band
+            self.update()
+
     # --- data ----------------------------------------------------------------------------------------------
     def set_sweep(self, db, src=""):
         self.sweep_db = db
@@ -510,6 +568,7 @@ class RxBandWidget(W.QWidget):
 
     def set_live(self, center_mhz, span_hz, db):
         self.live = (center_mhz, span_hz, np.asarray(db, float), time.time())
+        self.message = ""                                 # v0.63.0: signals on the screen: the hint goes away
         if self.nb():                                     # v0.28.4: the live band (RX DSP MONITOR) feeds the average too
             ldb = self.live[2]
             f = center_mhz + (np.arange(len(ldb)) - len(ldb) / 2) * span_hz / len(ldb) / 1e6
@@ -517,7 +576,9 @@ class RxBandWidget(W.QWidget):
             row = np.full(len(self.freqs), np.nan)
             row[sel] = np.interp(self.freqs[sel], f, ldb)
             self.avg_in(row)
+        self.live_rows = True
         self.add_row()
+        self.live_rows = False
         self.update()
 
     def set_rx(self, dl, sr, running):
@@ -555,7 +616,8 @@ class RxBandWidget(W.QWidget):
     def align_auto(self):
         hit = self.beacon()
         if hit is None:
-            self.beacon_note = T("NB beacon not found: press PLAY, or right click on the beacon to align by hand")
+            self.beacon_note = T("NB beacon not found: press PLAY, or right click on the beacon to align by hand") + \
+                " · " + T("Out of the screen? Tools > Frequency alignment")
             self.note.emit(self.beacon_note)
             self.update()
             return
@@ -610,6 +672,10 @@ class RxBandWidget(W.QWidget):
         bottom = self.height() - 4
         p.setFont(QtGui.QFont("Sans Serif", 8, QtGui.QFont.Bold))
         for m in self.sdr_marks:
+            if m["kind"] == "own":                                # v0.69.0: my own signal during the TX
+                import own_window
+                own_window.paint_mark(self, p, m, top, top + trace_h)
+                continue
             if m["kind"] == "tx":
                 f = m["dl"]
                 if not self.low <= f <= self.high:
@@ -686,6 +752,10 @@ class RxBandWidget(W.QWidget):
             sel = (self.freqs >= c - span * .5e-6) & (self.freqs <= c + span * .5e-6)
             if sel.any():
                 vals = np.interp(self.freqs[sel], f, ldb)
+                grid = self.freqs[1] - self.freqs[0]
+                if grid > 3 * (f[1] - f[0]):              # v0.63.0: points wider than the FFT bins (10 MHz view of a
+                    e = np.searchsorted(f, self.freqs[sel] - grid / 2)     # 4.8 MS/s band): the strongest bin of
+                    vals = np.maximum.reduceat(ldb, np.minimum(e, len(ldb) - 1))   # each, narrow signals were lost
                 old = db[sel]
                 good = np.isfinite(old)
                 if self.sweep_fresh() and good.sum() > 10:
@@ -701,28 +771,35 @@ class RxBandWidget(W.QWidget):
 
     def add_row(self):
         now = time.time()
-        if now - self.water_t < 0.25:
+        # v0.66.0: fixed beat of 4 rows per second with some tolerance: a row arriving a few ms early was thrown away
+        # (2.6 rows per second, irregular, with the live band of an SDR)
+        if now < self.water_t - 1.5 * ROW_S:              # (two rows together when the GUI was late: both kept)
             return
-        self.water_t = now
+        self.water_t = max(self.water_t, now - ROW_S) + ROW_S
         db, fresh = self.trace_fresh()
         if not np.isfinite(db).any() or not fresh.any():
             return
         x0, x1 = int(self.xd(self.low)), int(self.xd(self.high))
         w = max(16, x1 - x0)
-        h = max(8, self.height() - 64)
+        h = max(8, self.height() - self.trace_h() - 8)
         fill = np.where(np.isfinite(db), db, np.nanmin(db))
         lo, hi = self.levels(fill)
         idx = np.clip((np.interp(np.linspace(0, len(fill) - 1, w), np.arange(len(fill)), fill) - lo) /
                       max(hi - lo, 1e-6) * 255, 0, 255).astype(np.uint8)
-        from tx_preview import WATER_LUT
-        row = QtGui.QImage(w, 1, QtGui.QImage.Format_RGB32)
         live_px = np.interp(np.linspace(0, len(fresh) - 1, w), np.arange(len(fresh)), fresh.astype(float)) > .5
-        dark = QtGui.QColor("#05080c").rgb()
-        for x in range(w):
-            row.setPixel(x, 0, WATER_LUT[idx[x]] if live_px[x] else dark)   # old sweep: no fake signal lines
+        px = np.where(live_px, water_lut()[idx], DARK_PX).astype(np.uint32)     # old sweep: no fake signal lines
+        self.meter.add(1, 1 / ROW_S if self.live_rows else None)     # a scan has no fixed rhythm
+        raw = px.tobytes()                                # (kept alive while QImage uses it)
+        row = QtGui.QImage(raw, w, 1, w * 4, QtGui.QImage.Format_RGB32).copy()
         if self.water is None or self.water.width() != w or self.water.height() != h:
-            self.water = QtGui.QImage(w, h, QtGui.QImage.Format_RGB32)
-            self.water.fill(QtGui.QColor("#05080c"))
+            new = QtGui.QImage(w, h, QtGui.QImage.Format_RGB32)
+            new.fill(QtGui.QColor("#05080c"))
+            if self.water is not None:              # v0.61.0: a resize keeps the history (one row = 0.25 s)
+                old = self.water.scaled(w, self.water.height(), QtCore.Qt.IgnoreAspectRatio)
+                qp = QtGui.QPainter(new)
+                qp.drawImage(0, 0, old, 0, 0, w, min(h, old.height()))
+                qp.end()
+            self.water = new
         p = QtGui.QPainter(self.water)
         p.drawImage(0, 1, self.water.copy(0, 0, w, h - 1))
         p.drawImage(0, 0, row)
@@ -743,7 +820,7 @@ class RxBandWidget(W.QWidget):
         bp = self.bandplan
         p.fillRect(self.rect(), bp.color("#f1f5f8"))
         x0, x1 = self.xd(self.low), self.xd(self.high)
-        top, trace_h = 4, 56
+        top, trace_h = 4, self.trace_h()
         plot = QtCore.QRectF(x0, top, x1 - x0, trace_h)
         p.fillRect(QtCore.QRectF(x0, top, x1 - x0, self.height() - top - 4), QtGui.QColor("#05080c"))
         p.setPen(bp.color("#526573"))
@@ -792,6 +869,7 @@ class RxBandWidget(W.QWidget):
             p.setRenderHint(QtGui.QPainter.Antialiasing, True)
         if self.water is not None:
             p.drawImage(QtCore.QRectF(x0, top + trace_h + 2, x1 - x0, self.height() - top - trace_h - 6), self.water)
+        scroll_meter.paint(p, x1 - 4, top + trace_h + 6, self.meter)       # v0.66.0
         if self.nb():                                     # v0.26.2: beacon position and LNB error
             hit = self.beacon()
             p.setFont(QtGui.QFont("Sans Serif", 8, QtGui.QFont.Bold))
@@ -811,6 +889,8 @@ class RxBandWidget(W.QWidget):
             p.setClipRect(QtCore.QRectF(x0, 0, x1 - x0, self.height()))
             self.paint_sdr_marks(p, top, trace_h)
             p.restore()
+        if self.sdr_band:                                 # v0.63.0: which part of this view the SDR band below shows
+            sdr_band.paint_shared(p, self, top, self.height() - 4)
         if self.scan_src:
             p.setFont(QtGui.QFont("Sans Serif", 8, QtGui.QFont.Bold))
             right = min(x1, self.width()) - 6
@@ -850,6 +930,8 @@ class RxBandWidget(W.QWidget):
             p.setFont(QtGui.QFont("Sans Serif", 8))
             p.drawText(QtCore.QRectF(4, 82, 94, 32), QtCore.Qt.AlignLeft | QtCore.Qt.TextWordWrap,
                        f"RX {self.rx[0]:.3f}\n{self.rx[1] / 1000:g} kS")
+        if self.sdr_band and self.cursor_mhz is not None and self.low <= self.cursor_mhz <= self.high:
+            sdr_band.paint_cursor(p, self.xd(self.cursor_mhz), top, self.height() - 4, x1, self.cursor_mhz)
 
     # --- mouse ---------------------------------------------------------------------------------------------
     def mousePressEvent(self, event):
@@ -885,6 +967,7 @@ class RxBandWidget(W.QWidget):
         if self.xd(self.low) <= x <= self.xd(self.high):
             self.setCursor(QtCore.Qt.CrossCursor)
             f = self.dl_at(x)
+            self.hovered.emit(f)
             if self.nb():
                 W.QToolTip.showText(event.globalPos(), f"DL {f:.4f} MHz · UL {f - DL_OFFSET:.4f} MHz\n" +
                                     T("click: listen with the NB SDR receiver (SSB / CW)"), self)
@@ -899,4 +982,9 @@ class RxBandWidget(W.QWidget):
             W.QToolTip.showText(event.globalPos(), tip, self)
         else:
             self.unsetCursor()
+            self.hovered.emit(None)
         super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self.hovered.emit(None)
+        super().leaveEvent(event)

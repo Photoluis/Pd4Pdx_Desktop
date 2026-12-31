@@ -43,6 +43,29 @@ class SdrTxTests(unittest.TestCase):
             err = float(np.mean(np.abs(d.last_image.astype(int) - sstv.fit_image(img, m).astype(int))))
             self.assertLess(err, 12, mode)
 
+    def test_sstv_fm_loopback(self):
+        """v0.57.0: SSTV in FM (±2.5 and ±5 kHz) decoded by our FM demodulator."""
+        m = sstv.BY_NAME["Robot 36"]
+        yy, xx = np.mgrid[0:m.height, 0:m.width]
+        img = np.stack([xx * 255 // m.width, yy * 255 // m.height, (xx + yy) * 255 // (m.width + m.height)],
+                       -1).astype(np.uint8)
+        track = np.concatenate([np.full(sstv.FS, 1500.0, np.float32), sstv.freq_track(img, m)])
+        for side in ("FM", "FM wide"):
+            tones = sdr_tx.make_tones(track, sstv.FS, side)
+            self.assertIsInstance(tones, sdr_tx.FmToneIq)
+            self.assertLess(float(np.std(np.abs(tones.next(1000)))), 1e-3)       # constant envelope
+            tones = sdr_tx.make_tones(track, sstv.FS, side)
+            a = demod_all(tones, "FM", sdr_tx.LO_OFFSET)
+            d = sstv.SstvDecoder()
+            ev = []
+            for i in range(0, len(a), 600):
+                ev += d.feed(a[i:i + 600])
+            ev += d.flush()
+            self.assertIn(("vis", "Robot 36"), ev, side)
+            err = float(np.mean(np.abs(d.last_image.astype(int) - sstv.fit_image(img, m).astype(int))))
+            self.assertLess(err, 12, side)
+        self.assertIsInstance(sdr_tx.make_tones(track, sstv.FS, "LSB"), sdr_tx.ToneIq)
+
     def test_fsk_to_iq_file(self):
         data = b"$$PDX1,1,12:00:00*0000\n" * 2
         bits = []

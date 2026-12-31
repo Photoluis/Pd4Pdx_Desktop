@@ -174,7 +174,8 @@ class DockGuide(QtCore.QObject):
 
     def edge_targets(self):
         r = self.window_rect()
-        top = self.mw.menuBar().height() if self.mw.menuBar() else 0
+        mb = self.mw.menuBar()
+        top = mb.height() if mb and mb.isVisible() else 0
         inner = r.adjusted(8, top + 8, -8, -8)
         s, out = GuideOverlay.ICON, []
         c = inner.center()

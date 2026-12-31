@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDX STATION · relay board for Pd4Pdx Desktop</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#f0b429;--grn:#57ab5a;--red:#e5534b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:23px;margin:0 0 4px;word-break:break-word}
+.sub{color:var(--mut);margin:0 0 20px}
+.lang{float:right}
+.lang button{background:none;border:1px solid var(--acc);color:var(--acc);border-radius:6px;padding:3px 10px;cursor:pointer;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.card h2{font-size:17px;color:var(--acc);margin:0 0 8px}
+ol,ul{margin:6px 0 0;padding-left:22px}
+li{margin:0 0 6px}
+code{background:#0b0f14;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:14px}
+.warn{border:2px solid var(--red);background:#2a1214}
+.warn h2{color:#ff6b61;font-size:20px}
+.warn b{color:#fff}
+.boards{display:flex;gap:14px;flex-wrap:wrap}
+.board{flex:1 1 300px;text-align:center}
+.board h2{font-size:20px}
+.ver{color:var(--mut);font-size:14px;margin:0 0 12px}
+esp-web-install-button button[slot=activate]{background:var(--grn);color:#0d1117;border:0;border-radius:8px;padding:13px 26px;font-weight:700;font-size:17px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td{border-top:1px solid var(--line);padding:5px 6px;vertical-align:top}
+td:first-child{color:var(--mut);white-space:nowrap}
+a{color:var(--acc)}
+[data-l]{display:none}
+html[lang=en] [data-l=en],html[lang=it] [data-l=it]{display:revert}
+</style>
+</head>
+<body>
+<main>
+  <div class="lang"><button id="sw" type="button">IT / EN</button></div>
+  <h1>PDX STATION 0.1.0</h1>
+  <p class="sub" data-l="en">Firmware that turns an <b>ESP32</b>, <b>ESP32-C3</b> or <b>ESP8266</b> (Wemos D1 mini, NodeMCU) with a relay board into the station switch of <a href="https://github.com/Photoluis/Pd4Pdx_Desktop">Pd4Pdx Desktop</a>: PTT, amplifier, preamplifier, antennas.</p>
+  <p class="sub" data-l="it">Firmware che trasforma una <b>ESP32</b>, <b>ESP32-C3</b> o <b>ESP8266</b> (Wemos D1 mini, NodeMCU) con una scheda relè nel commutatore di stazione di <a href="https://github.com/Photoluis/Pd4Pdx_Desktop">Pd4Pdx Desktop</a>: PTT, amplificatore, preamplificatore, antenne.</p>
+  <div class="card warn">
+    <h2 data-l="en">⚠ First without amplifier and transmitter</h2>
+    <h2 data-l="it">⚠ Prima senza amplificatore e trasmettitore</h2>
+    <ul data-l="en">
+      <li>Installing it <b>erases the board</b>: save its flash first if you need it (<code>esptool read_flash 0 ALL backup.bin</code>).</li>
+      <li>Check every relay with nothing connected to its contacts. The TX relays go back to rest 5 seconds after the PC falls silent.</li>
+      <li>Use optoisolated relay boards, and a diode across the coil of a relay driven by a transistor.</li>
+      <li>The board is for the home network: the commands have a key but are not encrypted. Never open it to the Internet.</li>
+    </ul>
+    <ul data-l="it">
+      <li>L'installazione <b>cancella la scheda</b>: se ti serve, salva prima la sua flash (<code>esptool read_flash 0 ALL backup.bin</code>).</li>
+      <li>Prova ogni relè senza nulla collegato ai contatti. I relè di TX tornano a riposo 5 secondi dopo che il PC non risponde più.</li>
+      <li>Usa schede relè con optoisolatori, e un diodo sulla bobina dei relè comandati da un transistor.</li>
+      <li>La scheda è per la rete di casa: i comandi hanno una chiave ma non sono cifrati. Non aprirla mai verso Internet.</li>
+    </ul>
+  </div>
+  <div class="card board">
+    <esp-web-install-button manifest="manifest_station.json">
+      <button slot="activate"><span data-l="en">Install PDX STATION</span><span data-l="it">Installa PDX STATION</span></button>
+      <span slot="unsupported"><span data-l="en">Your browser does not support Web Serial: use Chrome or Edge on a computer.</span><span data-l="it">Il browser non supporta Web Serial: usa Chrome o Edge su un computer.</span></span>
+      <span slot="not-allowed"><span data-l="en">Web Serial needs a secure page (https or localhost).</span><span data-l="it">Web Serial richiede una pagina sicura (https o localhost).</span></span>
+    </esp-web-install-button>
+  </div>
+  <div class="card">
+    <h2 data-l="en">Then, in Pd4Pdx Desktop</h2>
+    <h2 data-l="it">Poi, in Pd4Pdx Desktop</h2>
+    <p data-l="en">Close this page's serial connection, then Tools &gt; STATION CONTROL &gt; ESP32 / ESP8266 BOARDS: read the board, choose the GPIO of the relays, write name and Wi-Fi.</p>
+    <p data-l="it">Chiudi il collegamento seriale di questa pagina, poi Strumenti &gt; STATION CONTROL &gt; SCHEDE ESP32 / ESP8266: leggi la scheda, scegli i GPIO dei relè, scrivi nome e Wi-Fi.</p>
+    <table>
+      <tr><td>ESP32</td><td>GPIO 25, 26, 27, 32 (33, 16, 17, 18)</td></tr>
+      <tr><td>ESP32-C3</td><td>GPIO 4, 5, 6, 7</td></tr>
+      <tr><td>D1 mini / NodeMCU</td><td>D1, D2, D5, D6 = GPIO 5, 4, 14, 12</td></tr>
+    </table>
+  </div>
+</main>
+<script>
+(function(){
+  var h=document.documentElement, k="pd4pdx_install_lang";
+  var l=localStorage.getItem(k)||((navigator.language||"en").toLowerCase().indexOf("it")===0?"it":"en");
+  h.lang=l;
+  document.getElementById("sw").onclick=function(){h.lang=(h.lang==="it")?"en":"it";localStorage.setItem(k,h.lang);};
+})();
+</script>
+</body>
+</html>

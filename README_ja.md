@@ -6,18 +6,34 @@
 
 PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/11 と Linux**）。Pd4Pdx のスタイルです。
 
+> 🎆 **2027年、すべてのアマチュア無線家とご家族の皆様、明けましておめでとうございます！** 73 de IZ7PDX
+
 > 🐣 Pd4Pdx Desktop は**生まれたばかり**です。すでに動作しますが、皆さんの協力で大きく改善できます。不具合・アイデア・運用テストは **ツール → フィードバックと階級** からお寄せください。
 
 - **DATV TX** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** ボード、**ADALM-Pluto**、**HackRF One**。
 - **DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。
 - **狭帯域**：SSTV 送受信、RTTY による SSDV、CW デコーダ、CW 送信（LMX2595、Pluto、HackRF）、HSmodem 画像、**QO-100 NB SDR 受信機**（SSB / CW）。
-- **衛星**：49 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **RX DSP MONITOR**、**SSTV AUTO** プログラム。
+- **衛星**：60 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **RX DSP MONITOR**、**SSTV AUTO** プログラム。
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
-**0.54〜0.56 の新機能**: 4 m から 3 cm までの全地上バンドで DVB-S2(3 cm は Pluto/HackRF の **第3高調波** でも可:バンドパスフィルター必須)、TX PROGRAM と RX モニターの横並び、ON AIR のフェード表示、RX DSP MONITOR の **ノイズリダクション** NR 1/2/3、ウィンドウごとの文字サイズ(Ctrl +/-/0)、**SSTV QSO**(受信画像からコールサインを読み取り、CQ / サムネイル付き返信 / TNX QSO 73)と **QR コード** ギャラリー、「LNB オフ?」の警告、WB で常に BATC スペクトラム、USB 接続の Pluto で 4.8 MS/s、連続信号での S メーター修正。
+**0.57-0.78 の新機能**
 
-バージョン **0.56.3** · 完全なドキュメントは[英語の README](README.md) にあります。
+- **HF・MF・LF・VLF バンド**、バンドごとのメモリー、**FT8 · FT4 · FT2** モード、FreeDV の RADE による**デジタル音声**。
+- **ネットワーク接続の PLUTO+ / LibreSDR**：10 MS/s 受信。送信は有効にするまでオフです。
+- 3 ページ構成の **ROTATOR**：衛星、**地上局**（実際の地形、フレネルゾーン、地形断面、QRZ.com）、設定（プリセット、月・太陽、風、リモート操作）。
+- **STATION CONTROL**：シリアルポートや ESP32 / ESP8266 ボードのリレー、送信シーケンス、LO と IF を持つ**トランスバーター**とコンバーター。
+- **衛星**：60 衛星、**スマートフォンへのパス通知**、AMSAT ステータス、送信中の**自局信号**レベル。
+- **ラジオゾンデ**、軌跡と経路付きの APRS 地図、SSTV の FSK ID とノイズ低減。
+- SDR 間の**周波数合わせ**、受信帯域全体のスペクトラム、どのウィンドウも任意のモニターへ。
+
+> ⚠ 次の機能は **RF なし**またはシミュレーションでのみ確認済みです：PLUTO+ の送信、リレーと PDX STATION ボード、トランスバーター、FT2 とデジタル音声の実運用。最初はダミーロードで試し、結果をお知らせください。
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
+
+バージョン **0.78.0** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 
@@ -83,3 +99,5 @@ Windows 10/11：インストーラー `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（管理�
 ## ライセンス
 
 PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. `LICENSE` と `THIRD_PARTY.md` を参照してください。アマチュア無線の用途に限り、免許の範囲内でご使用ください。
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)

@@ -7,6 +7,7 @@ import numpy as np
 
 import aprs_digi
 import ax25
+import tx_board
 import voice_tx
 
 FM_DEV = 3000.0
@@ -33,13 +34,17 @@ class PacketSender:
 
     def send(self, frame):
         """Start sending one frame; False if the previous one is still on the air."""
-        if self.busy():
+        if self.busy() or tx_board.refused(self.kind, "APRS", quiet=True):
             return False
         iq = voice_tx.VoiceIq("FM", fm_dev=FM_DEV, finite=True, pace=(self.kind == "file"))
         iq.push(frame_audio(frame))
         if self.kind != "file":
             import ptt_relay
-            ptt_relay.before_tx()
+            import station_ctl
+            try:
+                ptt_relay.before_tx()
+            except station_ctl.StationError:              # v0.73.0: no relays, no RF (the main window tells why)
+                return False
         self.sender = self.make_sender(self.kind, iq, self.dial, self.level, self.store, self.hackrf_amp,
                                        self.file_path, log=self.log)
         self.sender.start()

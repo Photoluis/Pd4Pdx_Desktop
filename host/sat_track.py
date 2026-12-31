@@ -175,9 +175,19 @@ def write_tx(path, rows_by_name, source):
 
 
 def read_tx(path=None):
-    """{NAME: [rows]}: the user file (updated) if there is one, else the bundled one."""
+    """{NAME: [rows]}: the user file (updated) if there is one, else the bundled one. v0.58.1: satellites added to
+    the list after the user file was written take their rows from the bundled file."""
     if path is None:
-        path = user_tx_path() if os.path.exists(user_tx_path()) else BUNDLED_TX
+        if os.path.exists(user_tx_path()):
+            out = _read_tx_file(user_tx_path())
+            for k, v in _read_tx_file(BUNDLED_TX).items():
+                out.setdefault(k, v)
+            return out
+        path = BUNDLED_TX
+    return _read_tx_file(path)
+
+
+def _read_tx_file(path):
     out = {}
     try:
         with open(path, encoding="utf-8") as fh:

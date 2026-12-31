@@ -85,7 +85,7 @@ def stylesheet(name):
         QPushButton {{ background: {c['button']}; border: 1px solid {c['button_border']}; border-radius: 5px;
                       padding: 5px 12px; color: {c['button_text']}; font-weight: 600; }}
         QPushButton:hover {{ border-color: {c['accent']}; }}
-        QPushButton:checked {{ background: {c['warn']}; color: #111; font-weight: 700; }}
+        QPushButton:checked {{ background: {c['warn']}; color: #111; }}
         QPushButton:disabled {{ color: {c['muted']}; }}
         QPushButton#start {{ background: {c['start']}; color: white; font-weight: 800; font-size: 14px;
                             padding: 7px 22px; border: none; }}

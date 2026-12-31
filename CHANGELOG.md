@@ -2,6 +2,225 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.78.0 (2026-12-31)
+
+- **Happy New Year 2027!**
+- ROTATOR: the settings of the rotator are the third page of the ROTATOR window, after GROUND STATION, no more a tab of the
+  Satellites window beside SATELLITES and SSTV AUTO. The CONNECT keys open them there when no rotator is chosen.
+- The page of the settings is in all the 12 languages, with wider panels (some texts were cut).
+- README in 12 languages and its pictures renewed.
+
+## v0.77.0 (2026-12-31)
+
+- ROTATOR > GROUND STATION: a splash screen for two stations in the same locator, or very close, instead of an empty landscape.
+  It tells the greatest distance and that the locators give no direction: no more invented AZ 0.0, GOTO stays off there, in the
+  DVB-S2 TROPO page and in the QSO log. With 8-character locators the landscape works from 1 km on.
+- With an ESP32 (C3, S3, C5) as TX tile the PTT of VOICE, CW, SSTV / SSDV, FT8 / FT4 / FT2 and of the APRS digipeater gives an error:
+  these boards only transmit DVB-S2. Before, the SDR chosen in the page of the mode could go on the air. A sound card and the
+  LMX2595 stay allowed.
+- Corrected: monitor key over the clock of the ROTATOR window; text cut in the keys when selected.
+
+## v0.76.0 (2026-12-31)
+
+- STATION CONTROL: new CONVERTERS window for transverters, upconverters and downconverters. Each one has its LO and IF range,
+  for TX and RX apart. The program keeps showing the frequency at the antenna, the display adds the IF and the LO, and the
+  SDR (ADALM-Pluto, PLUTO+, HackRF; RTL and SDRplay in RX) works at the IF in every mode. In a band with a converter
+  switched on, a TX outside its range is refused. Only converters with the LO below the band (spectrum not inverted).
+- RX DSP MONITOR: monitor key in its title bar, as the other module windows: any monitor, full screen, maximized or window,
+  and back in the main window. F11 = full screen on / off.
+- VOICE: detached from the main window, the panel is always as large as its controls.
+- Band plan of the terrestrial bands: thin dotted TX bar at half brightness, the red marker names stand out over it, 42 pixels
+  of height saved for the spectrum.
+- Corrected: wide spectrum with the HackRF in the terrestrial bands (it was tuned on the QO-100): 8.8 MHz at the centre.
+
+## v0.75.1 (2026-12-31)
+
+- DVB-S2 on the terrestrial bands with one ADALM-Pluto or PLUTO+ as both RX and TX tile: the whole band is shown also then
+  (it stayed narrow, with "start a reception" written under the spectrum). RX and TX of these boards share one clock: at
+  the PTT the RX restarts at 2.4 MS/s (1.9 MHz on screen), after the TX it takes the whole band again.
+- When a reception gives nothing more than its channel, the second spectrum is not shown.
+
+## v0.75.0 (2026-12-31)
+
+- FT2 added to FT8 / FT4: 3.75 s periods, same QSO sequence and log. Only stations aligned to the periods are decoded.
+- FT8 / FT4 / FT2 page: audio spectrum and waterfall on top, stations under them, colours of the words as in MSHV on a dark
+  background with a legend (CQ, call and locator already worked on this band and mode, DX call, my call); our transmissions
+  in the right list. Full screen on any monitor with the key at the right (arrow = which monitor, Esc = back).
+- During a transmission the TX key flashes red ON AIR, amber while it waits for its period; the state of the PTT relay is
+  shown next to it, and the ON AIR of the TX display fades. The TX display shows the FT8 / FT4 / FT2 frequency.
+- VOICE: digital voice (DV) = RADE V1 and V2, the FreeDV mode heard on QO-100 around 10489.640 MHz. RX finds the station
+  within 300 Hz of the dial and speaks in place of the noise; TX with the microphone. The callsign that FreeDV sends at
+  the end of an over is not decoded and not sent.
+- FT8 / FT4: a steady carrier could give a false message. Fixed.
+
+## v0.74.0 (2026-12-31)
+
+- DVB-S2 on the terrestrial bands: the whole band given by the receiver is shown enlarged over the full width during the
+  RX (PLUTO+ 8 MHz, ADALM-Pluto on USB 3.8 MHz, HackRF 8 MHz, RTL 1.9 MHz), with a frame on the band spectrum above that
+  tells where it is. A click on a signal tunes the RX there.
+- Band keys: the green RX lamp depends only on the chosen RX tile (an RTL is off above 23 cm). QO-100 and 3 cm are
+  checked at the IF of the LNB, a stock Pluto at the range it declares, the PLUTO+ TX lamp is off while its TX is off.
+  A band out of reach now says which receivers can do it, and the TX board no longer receives in place of the RX tile.
+- ROTATOR: new GROUND STATION page: the real landscape between the two locators with an animated Fresnel zone, terrain
+  profile, line of sight and worst obstacle, data and photo from QRZ.com, GOTO to the station. ROTATOR SETTINGS key.
+- SSTV / SSDV: receiving on the ground, the path to the station in place of the satellite and its orbit.
+- New ROTATOR icon.
+
+## v0.73.0 (2026-12-31)
+
+- New STATION CONTROL (Tools, and Settings > PTT relay): named setups of relays on the RTS / DTR lines of several serial
+  ports, or on PDX STATION boards. Outputs for the TX sequence, the preamplifier and by hand (antennas: one at a time in a
+  group), with their own times, a drawing of the sequence and a try without RF. If a relay does not answer the RF does not
+  start; if it is lost during the TX, the TX stops.
+- New PDX STATION firmware 0.1.0 for ESP32, ESP32-C3 and ESP8266 relay boards, over Wi-Fi or USB: installed from the
+  browser, configured and updated by the program; without the PC the TX relays go back to rest in 5 seconds.
+- FT8 / FT4: the external PTT relay was not switched. Fixed: relays first, the signal still on time.
+- Splash screen: small window with a dark border, "<callsign> HAM RADIO STATION" and LOADING.
+
+
+## v0.72.0 — 31/12/2026
+
+- **PLUTO+: transmission** (SSTV / SSDV, CW, voice, FT8 / FT4, APRS and DATV), with its own TX tile. **Off until it is enabled** in Settings > PLUTO+ > Transmission; its own level, -40 dB at the start. Tested only dry, on a simulated board: no RF yet.
+- The oscillator is switched on at the minimum level and the wanted level is set only when our samples already run; the second output stays at the minimum; at the end the oscillator is switched off and read back. The search of the board and the receivers no longer switch it off while the program is transmitting.
+- One clock for RX and TX: with the PLUTO+ as TX device its receiver works at 2.4 MS/s; a TX is refused while a wider reception is running.
+- SSTV: a picture joined late no longer starts with a few lines of noise.
+
+## v0.71.0 — 31/12/2026
+
+- **SSTV: FSK ID** (callsign in tones after the picture, as MMSSTV, QSSTV and slowrx). TX: about 2 s more, from the callsign of the Settings, with a switch. RX: the callsign heard is shown in the state, saved with the picture (GALLERY) and put first in the QSO page, before what the OCR reads. Decoded down to -9 dB in 3 kHz.
+- **Fixed: tones of the long SSTV modes** in PLAY, in the saved audio and in the FM TX: the phase was summed in 32 bits and the tones moved up to 63 Hz (PD 120, PD 240: about 8 % of the brightness scale). The SSB TX was right.
+
+## v0.70.0 — 31/12/2026
+
+- **FT8 / FT4: weak signals**, about 3 dB more. After the fast decoding (the list appears as before) the program looks for what is left: exact timing on the Costas tones, 1-2-3 symbols together, ordered statistics decoding and a priori decoding (CQ, my call, my call + the station I am working). On the 60 public recordings of ft8_lib, against the WSJT-X lists: 906 of 936 messages on the busy 20 m band (before 807), 337 of 353 on the others (before 286). No false message in 500 periods of noise.
+- "Weak signals" can be switched off (1-2 s more of one CPU core per period); on a slow PC the search stops by itself before the next period.
+- Auto sequence: a QSO is logged only after the RR73 / 73 has really been sent, also when a weak answer arrives while already on the air.
+
+## v0.69.0 — 31/12/2026
+
+- **My own signal while I transmit** (QO-100 NB and WB, and the transponders of the satellites, inverting or not, with Doppler): the program looks at the downlink with the receiver in use (Pluto in full duplex, or another SDR; in the WB also the BATC spectrum) and writes on the spectrum, at my downlink, the S/N, the level against the beacon and, in CW and FT8 / FT4, the frequency error. "Not heard" and "channel already busy" are told apart from the seconds before the PTT.
+- **Too strong** (NB above the beacon, WB less than 1 dB below its density) for 2 s: red text, alarm sound and a line in the log. At the end of each transmission the figures go in the log.
+- Tools > My own signal: big figures and the chart of the last 2 minutes; for the satellites my downlink can stay audible during the TX (headphones).
+
+## v0.68.0 — 31/12/2026
+
+- **Pass alerts on the phone** (Tools, and the *Phone…* key in the Satellites window; off by default): for the satellites chosen, one or two alerts before each pass (30 and 5 minutes from the factory) with AOS, azimuth, maximum elevation, LOS and downlink. Minimum elevation and quiet hours can be set.
+- **ntfy** (free app for iPhone and Android, no account): the alerts of the next 3 days are scheduled on the server, so they **arrive also with the PC off**. New orbital elements move an alert already scheduled, without a double one; switching off cancels them all. A random private channel is created on each PC; callsign and locator are never sent. Own ntfy servers are accepted.
+- **WhatsApp** through CallMeBot (free service of others, personal use): sent at the right time, only while the program is open.
+- At most 100 alerts scheduled and 220 requests a day (limits of the free ntfy server), the nearest passes first.
+
+## v0.67.0 — 31/12/2026
+
+- **Speed of the spectrum and of the waterfalls**: 2, 4 (standard), 6, 8 or 10 times per second in View > Spectrum and waterfall speed, for a finer time resolution on fast PCs. A **sensor** (CPU, GPU, delay of the GUI) lowers it by itself while the PC is overloaded and brings it back afterwards; the label on the waterfall then says so. It can be switched off.
+- **GPU of any maker** (AMD, Intel, NVIDIA) in the CPU / GPU meter: load and temperature from the same sources of the Windows Task Manager (before: only NVIDIA, the others showed "—"). On Linux AMD too. The tooltip lists every GPU and says why a value is missing.
+- **CPU temperature**: on Linux from the kernel; Windows gives none to normal programs, so it is read from Core Temp or LibreHardwareMonitor when one of them is open.
+- **Splash screen** at the start: the Pd4Pdx film with the callsign of the station (a click skips it; Settings > Station switches it off).
+- **Data of the PC for the author, only with consent** (first start, or Settings > Station): callsign, version, system, CPU, GPU, RAM and measured speed, in a private sheet. Consent removed = data deleted.
+- Logo of the main window 20 % smaller.
+
+## v0.66.0 — 31/12/2026
+
+- **Waterfall speed**: with the live band of an SDR the main waterfall received only about 2.6 rows per second, at irregular intervals, instead of 4 (two clocks out of step, not the PC). Both waterfalls now run at a steady 4 rows per second.
+- **Speed label** on each waterfall: rows per second and % of the expected speed (green, amber below 90 %, red below 70 %). View > Waterfall speed switches it off.
+- **SATELLITES -> SSTV / SSDV**: the transmitter chosen starts the picture receiver at once with its frequency, mode, receiver and LO, also when another reception was running (sound card, other LO), and then follows the **Doppler** (before: only the value at the click). For a satellite with SSTV its SSTV row is proposed, not the first of the list.
+
+## v0.65.2 — 31/12/2026
+
+- **Text size** (Ctrl + / Ctrl - / Ctrl 0): all the texts of the window change, not only the titles, and Settings and the other dialogs grow in proportion (never beyond the screen). It now works in Frequency alignment too, and with the cursor in a field.
+- **Settings of RTL-SDR, PLUTO and PLUTO+** show the correction in ppm in force, the same of Tools > Frequency alignment, with its origin; it can be changed by hand. The old whole-number field of the RTL is joined to it.
+- Frequency alignment: a text was cut after the second correction.
+
+## v0.65.1 — 30/12/2026
+
+- Frequency alignment with an RTL: the carrier of the PLUTO was not found ("Carrier not received") because samples
+  queued before the carrier were measured. The test now also uses at least 30 dB of RTL gain.
+
+## v0.65.0 — 30/12/2026
+
+- **Frequency alignment** (Tools menu, and Settings of RTL / PLUTO / PLUTO+): every SDR has its own crystal, so two of them on the same dial are some kHz apart at 2.3 GHz, and an LNB aligned with one receiver is out of place on another. Each device now has **its own correction in ppm** (Pluto boards by serial number; one for the RTL), kept on the PC in `%LOCALAPPDATA%\Pd4Pdx_Desktop\freq_cal.json` and used in RX, in TX and in the DATV TX. Nothing is written in the devices.
+- **Two SDRs**: the PLUTO sends a test carrier for about 4 s on the band and frequency chosen (only when the key is pressed; level −50 dB at the start; the PTT relay is not driven) and the PLUTO+ or the RTL measures it: a few Hz of resolution. One key corrects the receiver or the PLUTO. With PLUTO and PLUTO+ found together for the first time the window is proposed once.
+- **QO-100**: the three NB beacons (10489.500 / .750 / 10490.000) are searched up to 1.9 MHz away, so also when they are completely out of the screen (before: 120 kHz). One key corrects the receiver or the LNB.
+
+## v0.64.0 — 30/12/2026
+
+- **PLUTO+ on the network** (Pluto+, LibreSDR with tezuka or another AD936x board): its own RX key beside the PLUTO, with its own address, gain and band; the PLUTO key now says **USB** or **LAN**. In the narrow modes and in the spectrum it receives **10 MS/s = 8 MHz** (4.8 and 2.4 MS/s for older PCs; a gigabit cable, not Wi-Fi). **Reception only** for now. DATV RX too.
+- These boards may start with the **TX local oscillator on**: it is switched off when the board is found and before each reception, and read back.
+- **Direct cable to the PC**: a very small DHCP server gives the board its address (169.254.10.20, no gateway, no DNS). Off by default (Settings > PLUTO+). It listens only on the adapters where no router answered and answers only to these boards. With a router: *Search the network* finds the board. Many of these boards also use 192.168.2.1 for their USB side: with a router at that address use the direct cable.
+- Measured on a LibreSDR Rev.5 (tezuka v0.3.24): 10 MS/s for 30 s, no samples lost, FM demodulation at 37 % of one core of an i9-14900K (a first FFT stage brings the 10 MS/s to 1.25 MS/s).
+
+## v0.63.0 — 30/12/2026
+
+- **Whole band of the SDR as a second spectrum** (narrow modes; View menu or **Ctrl+B**, remembered for each mode): under the spectrum of the band, everything the receiver delivers (ADALM-Pluto on `usb:` 4.8 MS/s = 3.84 MHz, on `ip:` 1.92 MHz, RTL-SDR 0.96 MHz), with its waterfall. On 70 cm it is an enlargement, on the QO-100 NB it is wider than the transponder. The two scales differ, so nothing is left to the eye: amber frame and own MHz ruler, an amber funnel joining the shared part, the shared part boxed, the ratio of the scales written, and **one cursor linked by frequency** in both. A click listens there as in the main spectrum (outside the chosen band: refused). A retune moves the history with its frequencies.
+- Room: both spectra when they fit without making the window taller; otherwise the second one takes the place of the first (key *BAND SPECTRUM* to go back). By itself it appears only with room, after the first reception, in VOICE / CW or with the SSTV / TELEMETRY page in its own window, and not on PCs with 4 threads or fewer. Cost measured: about 3 % of one core of an i9-14900K at 2560 px. SDRplay: its band is already the main spectrum.
+- **SSTV / SSDV / TELEMETRY in their own window**: the spectrum of the main window now takes the whole free height (898 px at 2560x1440: over 3 minutes of waterfall), with a taller trace.
+- Main spectrum: narrow signals no longer disappear in the 10 MHz views with the wide Pluto (each point is now the strongest FFT bin); waterfall rows drawn in one step; the "starts by itself" hint goes away with the first signals.
+
+## v0.62.0 — 30/12/2026
+
+- **FT8 · FT4 mode** (new operating mode key): our own encoder and decoder (`ftx.py`: message packing as WSJT-X — standard calls, CQ DX / CQ nnn, reports, R+report, RR73, 73, grid, non-standard calls with hash, free text — CRC-14, LDPC (174,91) belief propagation, 8-GFSK / 4-GFSK waveforms, Costas sync search, soft bits, two passes with subtraction of the signals decoded). Receiver = the RX DSP MONITOR in USB, 3 kHz, on the standard FT8 / FT4 dial of the band (160 m … 23 cm and QO-100 NB, button *Standard*); every 15 s / 7.5 s slot is decoded at its end in a separate thread (~1–3 s of one core per FT8 slot on a busy band: on an old PC prefer FT8 with a quiet band, or close the other modules).
+- Page like WSJT-X: band activity and my RX frequency lists (CQ green, my call red, the DX yellow), audio waterfall 0–3200 Hz with RX (left click, green) and TX (right click, red) offset, TX1–TX6 messages generated from my call / grid (Settings) and the DX, report, 1st / 2nd period, **double click = answer**, **auto sequence** CQ → grid → report → R+report → RR73 → 73, at most 10 tries without an answer, Enable TX / Halt TX (also the PTT of the main window), QSO saved in an **ADIF** file (`%LOCALAPPDATA%\Pd4Pdx_Desktop\ftx_log.adi`, mode FT8 or MFSK / FT4).
+- TX through the **sound card** (an external radio with VOX), the **ADALM-Pluto** or the **HackRF One** (constant envelope IQ built from the GFSK frequency, QO-100 NB: uplink = dial − 8089.5 MHz) or an IQ file (test, no RF). The transmission starts in its period up to 2 s (FT4 1 s) late.
+- **PC clock (NTP)** button: the offset of the PC clock from pool.ntp.org (FT8 / FT4 need it within ~1 s; a warning in the log above 0.8 s).
+- Measured on real 20 m recordings against WSJT-X: 87 % of its decodes (153/176) plus 13 real stations it did not list; synthetic signals: FT8 down to −18 dB, FT4 to −14 dB in 2500 Hz. Not yet: a-priori and OSD decoding of WSJT-X (the weakest signals).
+
+## v0.61.0 — 30/12/2026
+
+- **Radiosondes** (Tools > Radiosondes): map, list and card of the sondes around the station from **SondeHub** (open API, every 30 s, radius 100–800 km): type (RS41, RS92, M10, M20, DFM, iMS-100…), frequency, height, climb, distance / AZ / EL, temperature / humidity / battery when the sonde sends them, track and height profile, burst, a simple landing estimate for the descending ones; links to SondeHub and radiosondy.info (no open API there). **LISTEN AND DECODE**: the RX DSP MONITOR goes to the sonde (400–406 MHz, FM, any receiver that reaches it) and our own **RS41 decoder** (GFSK 4800 Bd, CRC of each block: serial, frame, GPS position / speed / time, battery) puts the local frames on the map. M10 / M20 / DFM / iMS-100: SondeHub data only for now. Nothing is ever uploaded.
+- **Voice on HF**: the voice TX follows the RX on the HF bands; each band starts at its centre the first time, then on the last frequency used there (kept between sessions; CW and voice).
+- **Satellite pictures**: the 11 missing ones added (AO-123, CAS-2T, CHOLBON, GEOSCAN-1/2/4/5, IO-86, NO-44, OTP-2, TEVEL2-7): all 60 satellites have their picture.
+- Header: logo 20 % smaller; going VHF+ → HF → VHF+ no longer makes the window wider than the screen (the header was off centre and cut on the right).
+- **Ctrl + / − / 0** also in Settings (its own size, remembered).
+- **SSTV processed picture**: after the picture NR, in series, **MASK** (sharpening, unsharp mask on the luminance that leaves the grain alone, 0–3) and **COLOUR** (contrast stretched on the picture and stronger colours, 0–3): NR + MASK + COLOUR = processed picture, MASK 1 and COLOUR 1 of factory; the untouched picture stays in the raw folder, the levels go in the telemetry of the picture.
+- The top RX spectrum: when the window gives it more height, the **waterfall grows** and keeps the signals longer (a row every 0.25 s); a resize or a band change keeps its history and its height.
+
+## v0.60.0 — 30/12/2026
+
+- **HF · MF · LF · VLF bands**: an **HF** key at the start of the band row (and **F9**) shows the keys VLF (3–30 kHz), 2200 m, 630 m, 160 m, 80 m, 60 m, 40 m, 30 m, 20 m, 17 m, 15 m, 12 m, 10 m, 6 m (IARU Region 1 band plan, simplified); the same key (VHF+) goes back to 4 m … QO-100. Each row comes back on its last band (40 m / 2 m the first time). Narrow modes only (VOICE, CW, SSTV, SSDV); SSB is LSB below 10 MHz (60 m: USB). Received directly: SDRplay from 1 kHz, HackRF from 1 MHz (VLF / LF: the hardware tunes above the frequency). TX on HF with an SDR: a **low-pass filter is mandatory** (written on the band keys).
+- **Memory of each band** (Settings > General, on by default): leaving a band saves, coming back brings back the RX receiver, the TX board, the gains and antenna of every SDR and the PTT relay / sequencer; never while transmitting. "Forget the settings of all bands" clears them.
+- **Cast to TV** key in the monitor picture of every module window: opens the Cast panel of Windows (Win+K) to connect a Miracast TV; with Win+P → Extend the TV becomes one more monitor in the picture.
+
+## v0.59.0 — 30/12/2026
+
+- **APRS map like aprs.fi** (MISSION CONTROL in APRS / PACKET and the big APRS map):
+  - **tracks**: the positions of each station over the last 48 h (up to 300 points) drawn as a line;
+  - **digipeater paths**: a line from the station through the digipeaters that repeated it to your station (blue = heard direct, orange = through digipeaters, dashed = a digipeater whose position was never heard);
+  - **APRS symbols** (car, house, digipeater, weather station, balloon, aircraft…);
+  - **click on a station** (on the map or in the list) = selected, with a detail box: symbol, age, packets, distance and azimuth, speed, course, altitude, weather, path, radio, comment; right click = centre on it or open it on aprs.fi;
+  - **filters** (right click on the map or on the list): fixed, mobile, digipeaters and gateways, weather stations, objects, stations without position; heard in the last 10 min … 12 h; tracks and paths on / off. Saved.
+- APRS reader: course and speed, altitude (`/A=`), weather reports (wind, gusts, temperature, rain, humidity, pressure; with or without position), in metric units.
+- Drawing time of the map with 65 stations and 61 tracks of 300 points: ~29 ms (this PC); the points of a track are drawn only for the selected station.
+
+## v0.58.1 — 30/12/2026
+
+- **Monitor key on every module window** (SSTV, CW, Satellites, ROTATOR, AMSAT status, MISSION CONTROL, external RX monitor…): a small monitor icon in the top right corner. Click = a picture of the monitors of this PC as they are arranged in Windows (same numbers as Windows, resolution, main monitor), with the window drawn where it is now; click on a monitor = the window goes there full screen (or maximized / as a window). F11 = full screen on / off.
+- **One satellite list for every tool: 60 satellites** (11 added: AO-123, IO-86, TEVEL2-7, NO-44, CHOLBON, CAS-2T, OTP-2, GEOSCAN-1/2/4/5). The other names of the same satellites (RSnnS numbers, OSCAR numbers, AMSAT names such as RS58S = MONITOR-3, AO-129 = ERMINAZ-2U, HC1PX = GALAPAGOS-UTE) are in the list itself and used by Satellites, SSTV AUTO, telemetry, pictures and the AMSAT status window. Transmitters of the new satellites from SatNOGS DB; a transmitter file updated before this version takes the new satellites from the bundled one.
+
+## v0.58.0 — 30/12/2026
+
+- **Rotator tools** (ideas from PstRotator, panel beside the ROTATOR tab of the Satellites window):
+  - **12 direction presets** (click = GOTO; right click = store the position now, type AZ/EL, rename, clear) and a **parking** position with a PARK key; **auto park** when the Moon or the Sun being followed sets.
+  - **Moon, Sun or RA/DEC (J2000)**: position now, GOTO, FOLLOW (it stops the satellite tracking and waits below the horizon).
+  - **Wind:** wind at the station from Open-Meteo (free, no key, read every 10 minutes only while switched on; only the position rounded to 0.1° is sent). Above the chosen speed (or gusts) the antenna goes into the wind (or across it) and tracking stops.
+  - **Offset and calibration** of azimuth and elevation: the program shows and aims the real direction; CALIBRATE AZ computes the offset from a known direction.
+  - **Remote control:** UDP in the PstRotator format (N1MM+, Log4OM, DXLog…; AZ? answered on port + 1), TCP in the Hamlib rotctld format (Gpredict, loggers, scripts) and a **web page** for browser or phone with an optional PIN; this PC only, or the LAN on request. Every remote GOTO obeys the travel limits and the ramp.
+  - **Double click on the world map** of the ROTATOR window: the antenna turns to that point along the great circle (line and distance drawn on the map).
+- **AMSAT satellite status** (Tools): every hour the status of https://status.amsat.org/ in one window, one round picture per satellite with a ring in the AMSAT colour and one mark per mode. Mouse over: the picture grows and a card shows modes, last reports, transmitters, the next pass and the position now. Click: SATELLITE TRACKING on that satellite.
+- **New azimuth compass** in the SATELLITES tab: ring with ticks and degrees, pass arc on the ring from AOS to LOS, yellow mark at the azimuth of the maximum elevation, dashed line to the satellite, blue rotator needle, box with the satellite azimuth and the state (in view / below the horizon, EL).
+- **About · credits and license** window with clickable links to IZ7PDX – Pd4Pdx Desktop (https://github.com/Photoluis/Pd4Pdx_Desktop) and SP8ESA (https://github.com/SP8ESA), the other credits and their licences; the same links in README and THIRD_PARTY.md.
+- **English voices at every installation:** the installer always checks the 4 alert voices and installs the missing en-US / en-GB packs (one administrator prompt only if something is missing). Fixed: the list of voices could come out empty the first time it was read.
+
+## v0.57.0 — 30/12/2026
+
+- **Alert voices on a new PC:** the voices are now read through the Windows speech engine that sees every installed voice (WinRT, from Windows PowerShell 5.1, present on every Windows 10/11), with SAPI as a fallback. At start the program checks that the 4 alert voices (2 male, 2 female, English) are there; if some are missing a window says which and offers to install them (Windows "Text to speech" packs en-US / en-GB, administrator). The installer has the same step as a final option. Satellites → Voices… shows the state at any time.
+- **Locator:** asked at the first start together with callsign and language (also for stations already registered without one), and in Settings → General. The Satellites window, TROPO and APRS use it at once.
+- **More room on the main window:** the text menu bar is gone; its menus (Settings, View, Tools) are in the ⚙ ☰ key of the header.
+- **Screenshots:** F12 = the active window, Shift+F12 = every open window of the program, PNG in `Pictures\Pd4Pdx_Desktop\Screenshots` (folder changeable in Settings → General).
+- **Parametric equaliser** of the received audio (RX DSP MONITOR: VOICE, QO-100 NB, satellites): 5 bands (peak, shelves, low/high cut), presets Flat / SSB / QO-100 NB / FM / AM / CW / Bright, window with the response curve. Only on what you hear: decoders get the untouched audio.
+- **SSTV picture noise reduction** (the "haze" of the noise): IMG NR OFF / 1 / 2 / 3 / AUTO beside the S/N of the SSTV RX. Edge preserving filter on the brightness, stronger smoothing of the colour; AUTO picks the level from the grain measured in the picture itself. The cleaned picture goes to the gallery, the original is kept in its `raw` folder. On noisy pictures the error against the original is about halved.
+- **SSTV / SSDV TX in FM** (Pluto, HackRF, IQ file): FM ±2.5 kHz (12.5 kHz channel) and FM wide ±5 kHz; presets 2 m FM 145.500 and 70 cm FM 433.400.
+- **Mouse wheel tuning** on the RF spectra: step of one notch chosen in Settings → General (1 Hz … 1 kHz, 50 Hz of factory), faster when the wheel is turned fast; Ctrl = /10, Shift = x10.
+- **Rotator:** manual travel limits (AZ MIN → MAX clockwise, also across North; EL MIN / MAX) applied to every GOTO, the tracking, TROPO and the maps; a target outside goes to the nearer limit and the log says so. Soft start / soft stop ramp made of short GOTO steps (OFF / near the limits / every long move, over 2–45°), stopped by STOP and by the stall alarms.
+
 ## v0.56.3 — 29/12/2026
 
 - S-meter (RX DSP MONITOR, MISSION CONTROL, VOICE): the noise floor is now measured beside the passband (noise density in the ~48 kHz around the channel, other stations ignored) instead of following the channel level itself. Before, a continuous signal such as the QO-100 BPSK telemetry beacon or a carrier became "the noise" within seconds and the meter fell to S0 and stayed there.

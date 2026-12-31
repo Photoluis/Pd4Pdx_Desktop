@@ -187,7 +187,7 @@ class Rtty:
 def encode(data, baud=300, bits=8, stop=2.0, mark=1700.0, space=1250.0, fs=FS, lead_s=1.0, amplitude=0.5):
     """FSK audio of a byte string (tests and the TX side): phase-continuous tones."""
     f = freq_track(data, baud, bits, stop, mark, space, fs, lead_s)
-    return (amplitude * np.sin(np.cumsum(2 * np.pi * f / fs))).astype(np.float32)
+    return (amplitude * np.sin(np.cumsum(2 * np.pi * f / fs, dtype=np.float64))).astype(np.float32)
 
 
 def freq_track(data, baud=300, bits=8, stop=2.0, mark=1700.0, space=1250.0, fs=FS, lead_s=1.0):

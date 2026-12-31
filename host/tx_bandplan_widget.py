@@ -44,6 +44,38 @@ class BandplanWidget(QtWidgets.QWidget):
                         else T("IARU Region 1 segments, indicative: check your national band plan"))
         self.update()
 
+    def heights(self):
+        """v0.76.0 (the user, 31/12): a terrestrial band needs less height: thin TX bar with the marker names over it."""
+        return (190, 205) if self.view == "qo100" or VIEWS[self.view].get("dl_offset") else (148, 148)
+
+    def bar_brush(self):
+        """TX bar at half brightness with a dotted texture: the marker names stand out over it."""
+        c = self.color("#18765b")
+        pix = QtGui.QPixmap(4, 4)
+        pix.fill(c.darker(200) if self.dark else c.lighter(190))
+        q = QtGui.QPainter(pix)
+        for x, y in ((0, 0), (2, 2)):
+            q.fillRect(x, y, 1, 1, c)
+        q.end()
+        return QtGui.QBrush(pix)
+
+    def paint_markers(self, p, markers, y, h):
+        """Marker names over the TX bar, on a plate of their own; close ones (CW, FT8, SSB) are put side by side."""
+        f = QtGui.QFont("Sans Serif", 9)
+        f.setBold(True)
+        p.setFont(f)
+        fm, end = QtGui.QFontMetrics(f), 0.0
+        for freq, label in sorted(markers):
+            text = T(label)
+            w = fm.horizontalAdvance(text) + 10
+            x = min(max(self.bx(freq) - w / 2, end + 3), max(end + 3, self.width() - w))
+            end = x + w
+            p.setPen(QtCore.Qt.NoPen)
+            p.setBrush(QtGui.QColor(10, 13, 18, 150) if self.dark else QtGui.QColor(255, 255, 255, 190))
+            p.drawRoundedRect(QtCore.QRectF(x, y, w, h), 4, 4)
+            p.setPen(QtGui.QColor("#ff7d9c") if self.dark else self.color("#9b5368"))
+            p.drawText(QtCore.QRectF(x, y, w, h), QtCore.Qt.AlignCenter, text)
+
     # --- full band (13 cm / 6 cm) ---------------------------------------------------------------------------
     def bx(self, frequency):
         v = VIEWS[self.view]
@@ -65,7 +97,7 @@ class BandplanWidget(QtWidgets.QWidget):
         supported = board_supports(self.board, v["low"], v["high"])
         top = 48
         dl = bool(v.get("dl_offset"))
-        bottom = 128 if dl else 140     # with a downlink scale: markers 128..144, DL labels 146..162
+        bottom = 128 if dl else 124     # with a downlink scale: markers 128..144, DL labels 146..162
         for i, (a, b, label) in enumerate(v["segments"]):
             rect = QtCore.QRectF(self.bx(a), top + (i % 2) * 6, self.bx(b) - self.bx(a), 44)
             p.setPen(QtGui.QPen(self.color("#9baebb"), 1))
@@ -95,32 +127,34 @@ class BandplanWidget(QtWidgets.QWidget):
             xpos = self.bx(freq)
             p.setPen(QtGui.QPen(self.color("#9b5368"), 1, QtCore.Qt.DashLine))
             p.drawLine(QtCore.QPointF(xpos, 100), QtCore.QPointF(xpos, bottom))
-            p.drawText(QtCore.QRectF(xpos - 50, bottom, 100, 18), QtCore.Qt.AlignCenter, T(label))
         if v["low"] <= self.frequency <= v["high"]:
             half = self.baud * 1.35 / 2e6
             x0, x1 = self.bx(self.frequency - half), self.bx(self.frequency + half)
-            p.fillRect(QtCore.QRectF(x0, 102, max(3., x1 - x0), bottom - 104), self.color("#18765b"))
+            p.fillRect(QtCore.QRectF(x0, 104, max(3., x1 - x0), 16), self.bar_brush())
             p.setPen(QtGui.QPen(self.color("#18765b"), 2))
             p.drawLine(QtCore.QPointF(self.bx(self.frequency), 44), QtCore.QPointF(self.bx(self.frequency), bottom))
             label = f"TX {self.frequency:.3f} MHz · {self.baud * 1.35 / 1e3:.0f} kHz"
         else:
             label = f"TX {self.frequency:.3f} MHz · " + T("outside this view")
+        self.paint_markers(p, v["markers"], 128 if dl else 103, 18)
         if v.get("dl_offset"):
             p.setPen(self.color("#526573"))
+            p.setFont(QtGui.QFont("Sans Serif", 9))
             p.drawText(QtCore.QRectF(0, 146, 20, 16), QtCore.Qt.AlignCenter, "DL")
         # v0.27.0: no yellow 'narrow signals only' veil in the NB view any more (the DATV panels are hidden there)
         if v.get("narrow_only"):
             label = ""                                   # the DATV TX frequency means nothing in the NB view
         if not supported and not v.get("narrow_only"):
-            p.fillRect(QtCore.QRectF(20, 44, self.width() - 40, 96), QtGui.QColor(0, 0, 0, 120))
+            p.fillRect(QtCore.QRectF(20, 44, self.width() - 40, bottom - 44), QtGui.QColor(0, 0, 0, 120))
             p.setPen(QtGui.QColor("#ffd21f"))
             p.setFont(QtGui.QFont("Sans Serif", 11, QtGui.QFont.Bold))
-            p.drawText(QtCore.QRectF(20, 44, self.width() - 40, 96), QtCore.Qt.AlignCenter,
+            p.drawText(QtCore.QRectF(20, 44, self.width() - 40, bottom - 44), QtCore.Qt.AlignCenter,
                        T("This board cannot transmit on this band"))
         p.setFont(QtGui.QFont("Sans Serif", 9))
         p.setPen(self.color("#20374b"))
-        p.drawText(9, 180, label)
-        p.drawText(QtCore.QRectF(self.width() - 330, 167, 320, 20), QtCore.Qt.AlignRight,
+        base = self.heights()[0] - 10
+        p.drawText(9, base, label)
+        p.drawText(QtCore.QRectF(self.width() - 330, base - 13, 320, 20), QtCore.Qt.AlignRight,
                    T("IARU R1, indicative: check your national plan"))
 
     def x(self, frequency):

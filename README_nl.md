@@ -6,18 +6,34 @@
 
 Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) in de stijl van Pd4Pdx.
 
+> 🎆 **Gelukkig nieuwjaar 2027 aan alle zendamateurs en hun families!** 73 de IZ7PDX
+
 > 🐣 Pd4Pdx Desktop is **net geboren**: het werkt al, maar kan met jouw hulp nog veel beter worden. Gebruik **Extra → Feedback en rangen** voor fouten, ideeën en tests.
 
 - **DATV TX** DVB-S / DVB-S2 met **ESP32-C3 / S3 / C5**-borden, **ADALM-Pluto** of **HackRF One**.
 - **DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).
 - **Smalband**: SSTV RX/TX, SSDV via RTTY, CW-decoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-beelden, **QO-100 NB SDR-ontvanger** (SSB / CW).
-- **Satellieten**: overgangen en Doppler van 49 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **RX DSP MONITOR** die het signaal volgt, programma **SSTV AUTO**.
+- **Satellieten**: overgangen en Doppler van 60 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** die het signaal volgt, programma **SSTV AUTO**.
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
-**Nieuw in 0.54-0.56**: DVB-S2 op alle terrestrische banden van 4 m tot 3 cm (3 cm ook via de **3e harmonische** met Pluto/HackRF: bandfilter verplicht), TX PROGRAM- en RX-monitor naast elkaar, ON AIR met vervaging, **ruisonderdrukking** NR 1/2/3 in de RX DSP MONITOR, tekstgrootte per venster (Ctrl +/-/0), **SSTV-QSO** (roepnaam gelezen uit het ontvangen beeld, CQ / antwoord met miniatuur / TNX QSO 73) en **QR-code**-galerij, waarschuwing „LNB uit?”, BATC-spectrum in WB altijd aan, Pluto op 4,8 MS/s via USB, S-meter gecorrigeerd bij continue signalen.
+**Nieuw in 0.57-0.78**
 
-Versie **0.56.3** · De volledige documentatie staat in de [Engelse README](README.md).
+- **HF-, MF-, LF- en VLF-banden**, geheugen per band, mode **FT8 · FT4 · FT2** en **digitale spraak** (RADE van FreeDV).
+- **PLUTO+ / LibreSDR via het netwerk**: ontvangst met 10 MS/s; zenden staat uit tot u het inschakelt.
+- **ROTATOR** met drie pagina's: satelliet, **grondstation** (echt landschap, fresnelzone, terreinprofiel, QRZ.com) en instellingen met presets, maan/zon, wind en afstandsbediening.
+- **STATION CONTROL**: relais op seriële poorten of ESP32- / ESP8266-borden, zendvolgorde, **transverters** en converters met LO en MF.
+- **Satellieten**: 60 in de lijst, **meldingen van overgangen op de telefoon**, AMSAT-status, niveau van het **eigen signaal** tijdens het zenden.
+- **Radiosondes**, APRS-kaart met sporen en paden, FSK ID en ruisonderdrukking in SSTV.
+- **Frequenties gelijkzetten** tussen de SDR's, spectrum van de hele ontvangen band, elk venster op elke monitor.
+
+> ⚠ Tot nu toe **zonder RF** of alleen gesimuleerd getest: TX van de PLUTO+, relais en PDX STATION-borden, transverters, FT2 en digitale spraak in de lucht. Eerste proef op een dummyload, en laat het ons weten.
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
+
+Versie **0.78.0** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 
@@ -83,3 +99,5 @@ Windows 10/11: installatieprogramma `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (zonder beh
 ## Licentie
 
 PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. Zie `LICENSE` en `THIRD_PARTY.md`. Alleen voor zendamateurgebruik, binnen uw vergunning.
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)

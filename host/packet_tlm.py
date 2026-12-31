@@ -118,6 +118,7 @@ class Stations:
         s["n"] += 1
         s["last"] = t
         s["via"] = ",".join(p for p in r["path"] if p.endswith("*")) or "direct"
+        s["digis"] = [p.rstrip("*") for p in r["path"] if p.endswith("*")]      # v0.59.0: digipeaters used
         s["kind"] = ap.get("kind", "AX.25")
         if ap.get("lat") is not None and ap.get("lon") is not None:
             s["lat"], s["lon"] = ap["lat"], ap["lon"]
@@ -125,6 +126,12 @@ class Stations:
             self.n_pos += 1
             if self.my_ll is not None:
                 s["km"], s["az"] = ax25.distance(self.my_ll[0], self.my_ll[1], s["lat"], s["lon"])
+            self.track(s, t)
+        for k in ("speed_kmh", "course", "alt_m", "wx"):          # v0.59.0
+            if ap.get(k) is not None:
+                s[k] = ap[k]
+            elif k in ("speed_kmh", "course") and ap.get("lat") is not None:
+                s.pop(k, None)
         if ap.get("radio"):                             # v0.42.0: Mic-E radio type code
             s["radio"] = ap["radio"]
         if ap.get("comment"):
@@ -142,6 +149,34 @@ class Stations:
             s["fields"] = fields(r["text"])
         return s
 
+    TRACK_MAX = 300                                       # v0.59.0: points kept per station
+    TRACK_MIN_M = 25                                      # a new point only after 25 m (or 10 min)
+
+    def track(self, s, t):
+        """v0.59.0: position history (t, lat, lon) of a station, as the tracks of aprs.fi."""
+        tr = s.setdefault("track", [])
+        if tr:
+            t0, la, lo = tr[-1]
+            km, _az = ax25.distance(la, lo, s["lat"], s["lon"])
+            if km * 1000 < self.TRACK_MIN_M and t - t0 < 600:
+                return
+        tr.append([t, round(s["lat"], 6), round(s["lon"], 6)])
+        cut = t - self.KEEP_S
+        while tr and (len(tr) > self.TRACK_MAX or tr[0][0] < cut):
+            tr.pop(0)
+
+    def position_of(self, call):
+        """(lat, lon) of a call heard with a position (exact, then without SSID), for the digipeater paths."""
+        s = self.by.get(call)
+        if s is None and "-" not in call:
+            for k, v in self.by.items():
+                if k.partition("-")[0] == call and v.get("lat") is not None:
+                    s = v
+                    break
+        if s is not None and s.get("lat") is not None:
+            return s["lat"], s["lon"]
+        return None
+
     def recent(self, n=200):
         return sorted(self.by.values(), key=lambda s: -s["last"])[:n]
 
@@ -151,7 +186,7 @@ class Stations:
         path = path or os.path.join(DIR, "stations.json")
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            keep = {k: {a: b for a, b in v.items() if isinstance(b, (str, int, float, list, type(None)))}
+            keep = {k: {a: b for a, b in v.items() if isinstance(b, (str, int, float, list, dict, type(None)))}
                     for k, v in self.by.items()}
             tmp = path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:

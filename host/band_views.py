@@ -9,21 +9,25 @@ BOARD_BANDS = {
     # v0.56.0 (the user, 29/12): DVB-S2 on every terrestrial band from 4 m to 3 cm (3 cm = 3rd harmonic, harmonic.py)
     "pluto": ((70., 70.5), (144., 146.), (430., 440.), (1240., 1300.), (2300., 2450.), (3400., 3410.), (5650., 5850.),
               (10000., 10500.)),
+    "plutoplus": ((70., 70.5), (144., 146.), (430., 440.), (1240., 1300.), (2300., 2450.), (3400., 3410.),
+                  (5650., 5850.), (10000., 10500.)),                                                # v0.72.0
     "hackrf": ((70., 70.5), (144., 146.), (430., 440.), (1240., 1300.), (2300., 2450.), (3400., 3410.),
                (5650., 5850.), (10000., 10500.)),
 }
 BOARD_LABELS = {"esp32c3": "ESP32-C3 (SP8ESA firmware)", "esp32s3": "ESP32-S3 (ESP32_PDX_DATV firmware)",
-                "esp32c5": "ESP32-C5 (13 + 6 cm)", "pluto": "ADALM-Pluto (RX and TX)",
+                "esp32c5": "ESP32-C5 (13 + 6 cm)", "pluto": "ADALM-Pluto (RX and TX)", "plutoplus": "PLUTO+ (LAN)",
                 "hackrf": "HackRF One (TX, 1-6000 MHz)"}
 # modulations each firmware supports
 BOARD_MODS = {"esp32c3": ("qpsk", "8psk", "16apsk", "32apsk"), "esp32s3": ("qpsk",), "esp32c5": ("qpsk",),
-              "pluto": ("qpsk", "8psk", "16apsk", "32apsk"), "hackrf": ("qpsk", "8psk", "16apsk", "32apsk")}
+              "pluto": ("qpsk", "8psk", "16apsk", "32apsk"), "plutoplus": ("qpsk", "8psk", "16apsk", "32apsk"),
+              "hackrf": ("qpsk", "8psk", "16apsk", "32apsk")}
 # symbol rates offered in the SR list [kS/s]; the C5 modulator runs at 40 MS/s with 25..500 kS (66..333 proven on air)
 BOARD_RATES = {"esp32c3": (33, 66, 125, 250, 333, 500, 1000), "esp32s3": (33, 66, 125, 250, 333, 500, 1000),
                "esp32c5": (66, 100, 125, 250, 333, 500), "pluto": (25, 33, 66, 125, 250, 333, 500, 1000, 1500, 2000),
+               "plutoplus": (25, 33, 66, 125, 250, 333, 500, 1000, 1500, 2000),
                "hackrf": (25, 33, 66, 125, 250, 333, 500, 1000, 1500, 2000)}
 BOARD_SR_LIMITS = {"esp32c3": (2000, 1000000), "esp32s3": (10000, 1000000), "esp32c5": (25000, 500000),
-                   "pluto": (25000, 2000000), "hackrf": (25000, 2000000)}
+                   "pluto": (25000, 2000000), "plutoplus": (25000, 2000000), "hackrf": (25000, 2000000)}
 
 # ESP32-C5 station outputs (firmware_c5/station_seq.c): antenna switch and a 5-relay sequencer, kept on the board
 STATION_OUTPUTS = ("PTT IN", "PTT OUT", "PREAMP 1", "PREAMP 2", "EXTRA")
@@ -167,25 +171,80 @@ VIEWS["qo100nb"] = {
 }
 
 
+# v0.60.0 (phase E): HF / MF / LF / VLF environment (quick key HF on the band row, F9). IARU Region 1 band plan,
+# simplified and indicative: check your national plan and licence. Received directly (SDRplay down to 1 kHz, HackRF
+# from 1 MHz). TX on HF with an SDR (HackRF from 1 MHz) only through a LOW-PASS FILTER (harmonics).
+def _hf(key, title, low, high, tick, segments, markers=()):
+    VIEWS[key] = {"title": title, "low": low, "high": high, "tick": tick, "step": .00001,
+                  "segments": segments, "markers": markers}
+
+
+_hf("vlf", "VLF · 3–30 kHz · listening (SAQ 17.2 kHz, Alpha, time signals)", 0.003, 0.030, 0.003,
+    ((0.003, 0.009, "Natural radio"), (0.009, 0.030, "VLF stations · time signals")),
+    ((0.0172, "SAQ 17.2"),))
+_hf("2200m", "2200 m · 135.7–137.8 kHz", 0.1357, 0.1378, 0.0005,
+    ((0.1357, 0.1378, "CW · QRSS · digital")), ((0.1373, "WSPR"),))
+_hf("630m", "630 m · 472–479 kHz", 0.472, 0.479, 0.001,
+    ((0.472, 0.475, "CW"), (0.475, 0.479, "CW · digital")), ((0.4742, "FT8"), (0.4756, "WSPR")))
+_hf("160m", "160 m · 1810–2000 kHz", 1.810, 2.000, 0.02,
+    ((1.810, 1.838, "CW"), (1.838, 1.843, "Digital"), (1.843, 2.000, "SSB · CW")),
+    ((1.840, "FT8"), (1.850, "SSB")))
+_hf("80m", "80 m · 3500–3800 kHz", 3.500, 3.800, 0.025,
+    ((3.500, 3.570, "CW"), (3.570, 3.600, "Digital"), (3.600, 3.800, "SSB · CW")),
+    ((3.573, "FT8"), (3.735, "SSTV"), (3.760, "SSB")))
+_hf("60m", "60 m · 5351.5–5366.5 kHz", 5.3515, 5.3665, 0.0025,
+    ((5.3515, 5.354, "CW · digital"), (5.354, 5.366, "USB"), (5.366, 5.3665, "Weak signals")),
+    ((5.357, "FT8"),))
+_hf("40m", "40 m · 7000–7200 kHz", 7.000, 7.200, 0.02,
+    ((7.000, 7.040, "CW"), (7.040, 7.060, "Digital"), (7.060, 7.200, "SSB · CW")),
+    ((7.074, "FT8"), (7.165, "SSTV"), (7.100, "SSB")))
+_hf("30m", "30 m · 10100–10150 kHz", 10.100, 10.150, 0.005,
+    ((10.100, 10.130, "CW"), (10.130, 10.150, "Digital")), ((10.136, "FT8"), (10.1476, "APRS")))
+_hf("20m", "20 m · 14000–14350 kHz", 14.000, 14.350, 0.025,
+    ((14.000, 14.070, "CW"), (14.070, 14.112, "Digital"), (14.112, 14.350, "SSB · CW")),
+    ((14.074, "FT8"), (14.230, "SSTV"), (14.200, "SSB")))
+_hf("17m", "17 m · 18068–18168 kHz", 18.068, 18.168, 0.01,
+    ((18.068, 18.095, "CW"), (18.095, 18.111, "Digital"), (18.111, 18.168, "SSB · CW")), ((18.100, "FT8"),))
+_hf("15m", "15 m · 21000–21450 kHz", 21.000, 21.450, 0.05,
+    ((21.000, 21.070, "CW"), (21.070, 21.151, "Digital"), (21.151, 21.450, "SSB · CW")),
+    ((21.074, "FT8"), (21.340, "SSTV")))
+_hf("12m", "12 m · 24890–24990 kHz", 24.890, 24.990, 0.01,
+    ((24.890, 24.915, "CW"), (24.915, 24.940, "Digital"), (24.940, 24.990, "SSB · CW")), ((24.915, "FT8"),))
+_hf("10m", "10 m · 28.0–29.7 MHz", 28.000, 29.700, 0.1,
+    ((28.000, 28.070, "CW"), (28.070, 28.190, "Digital"), (28.190, 28.300, "Beacons"), (28.300, 29.100, "SSB · CW"),
+     (29.100, 29.300, "All modes"), (29.300, 29.510, "Satellite"), (29.510, 29.700, "FM · repeaters")),
+    ((28.074, "FT8"), (28.680, "SSTV"), (29.600, "FM")))
+_hf("6m", "6 m · 50–52 MHz", 50.000, 52.000, 0.1,
+    ((50.000, 50.100, "CW · beacons"), (50.100, 50.300, "SSB · CW"), (50.300, 50.400, "Digital"),
+     (50.400, 50.500, "Beacons"), (50.500, 52.000, "All modes · FM")),
+    ((50.313, "FT8"), (50.150, "SSB"), (51.510, "FM")))
+HF_ORDER = ("vlf", "2200m", "630m", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+HF_KEYS = {"vlf": "VLF", "2200m": "2200 m", "630m": "630 m", "160m": "160 m", "80m": "80 m", "60m": "60 m",
+           "40m": "40 m", "30m": "30 m", "20m": "20 m", "17m": "17 m", "15m": "15 m", "12m": "12 m", "10m": "10 m",
+           "6m": "6 m"}
+
 # official beacon of the band: TX frequency set when that spectrum view is chosen in the settings
 VIEW_BEACON = {"13cm": 2375.0, "6cm": 5750.0}
 # ranges of the QO-100 views (WB: the channel grid of tx_bandplan_widget)
 VIEW_RANGE = {"qo100": (2401.0, 2410.0), "qo100nb": (2400.0, 2400.5), "13cm": (2300.0, 2450.0), "6cm": (5650.0, 5850.0)}
-for _k in ("4m", "2m", "70cm", "23cm", "9cm", "3cm"):
+for _k in ("4m", "2m", "70cm", "23cm", "9cm", "3cm") + HF_ORDER:
     VIEW_RANGE[_k] = (VIEWS[_k]["low"], VIEWS[_k]["high"])
 
 # v0.28.0: band selector order, key labels, and what each device covers (MHz)
 BAND_ORDER = ("4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm", "qo100", "qo100nb")
 BAND_KEYS = {"4m": "4 m", "2m": "2 m", "70cm": "70 cm", "23cm": "23 cm", "13cm": "13 cm", "9cm": "9 cm",
              "6cm": "6 cm", "3cm": "3 cm", "qo100": "QO100 WB", "qo100nb": "QO100 NB"}
+BAND_KEYS.update(HF_KEYS)
 LNB_VIEWS = ("qo100", "qo100nb", "3cm")     # v0.56.0: received through the LNB (3 cm: IF = f - LNB LO, 10368 -> 618)
 DATV_MAX_SR = {"4m": 333000, "2m": 1000000}  # the occupied band (SR x 1.35) must stay inside these small bands
 QO100_VIEWS = ("qo100", "qo100nb")          # received through the LNB (downlink 10 GHz), uplink 2400-2410
 QO100_UPLINK = (2400.0, 2410.0)
-RX_RANGES = {"rtl": ((24.0, 1766.0),), "pluto": ((70.0, 6000.0),), "sdrplay": ((0.001, 2000.0),),
+RX_RANGES = {"rtl": ((24.0, 1766.0),), "pluto": ((70.0, 6000.0),), "plutoplus": ((70.0, 6000.0),), "sdrplay": ((0.001, 2000.0),),
              "hackrf": ((1.0, 6000.0),), "sim": ((0.0, 1e6),), "esp32c5": ((2300.0, 2450.0),)}
 TX_RANGES = {"esp32c3": ((2300.0, 2450.0),), "esp32s3": ((2300.0, 2450.0),),
-             "esp32c5": ((2300.0, 2450.0), (5650.0, 5850.0)), "pluto": ((70.0, 6000.0),), "hackrf": ((1.0, 6000.0),)}
+             "esp32c5": ((2300.0, 2450.0), (5650.0, 5850.0)), "pluto": ((70.0, 6000.0),), "plutoplus": ((70.0, 6000.0),),
+             "hackrf": ((1.0, 6000.0),)}
+SDR_TX = ("pluto", "plutoplus", "hackrf")
 
 
 def span_of(ranges):
@@ -196,21 +255,60 @@ def covers(ranges, low, high):
     return any(a <= low and high <= b for a, b in ranges)
 
 
-def band_access(view, rx_kind, tx_board):
-    """(rx_ok, tx_ok) of a band for the chosen RX receiver and TX board. QO-100: RX through the LNB (any receiver
-    tuning the IF), TX on the 13 cm uplink. A TX SDR (Pluto, HackRF) also receives: the device with the widest
-    tuning span gives the band (the user's rule, 25/12)."""
-    rx_r = RX_RANGES.get(rx_kind, ())
-    tx_r = TX_RANGES.get(tx_board, ())
-    if tx_board in ("pluto", "hackrf") and span_of(tx_r) > span_of(rx_r):
-        rx_r = rx_r + tx_r                       # the TX SDR can receive there too
+MEASURED = {}                                # v0.74.0: tuning range told by the board itself (a stock Pluto: 325-3800 MHz)
+LNB_LO = 9750.0
+
+
+def limits(table, kind):
+    """Ranges of a device, cut to what the connected board says of itself."""
+    r = table.get(kind, ())
+    m = MEASURED.get(kind)
+    return tuple((max(a, m[0]), min(b, m[1])) for a, b in r if min(b, m[1]) > max(a, m[0])) if m else r
+
+
+def rx_reaches(kind, low, high, lnb_lo=LNB_LO):
+    """True when the receiver tunes low..high (MHz): directly, or at the IF of the LNB above 10 GHz (LNB always on)."""
+    import converters
+    c = converters.overlap("rx", low, high) if kind != "sim" else None
+    if c:                                        # v0.76.0: the receiver works at the IF of the converter
+        lo = c[0]["rx"]["lo"]
+        return covers(limits(RX_RANGES, kind), c[1] - lo, c[2] - lo)
+    if low >= 10000.0 and kind != "sim":
+        lo = lnb_lo if 0 < lnb_lo < low else LNB_LO
+        low, high = low - lo, high - lo
+    return covers(limits(RX_RANGES, kind), low, high)
+
+
+def receivers_for(low, high, lnb_lo=LNB_LO):
+    """Receivers of the RX tiles that tune low..high."""
+    return [k for k in ("rtl", "pluto", "plutoplus", "sdrplay", "hackrf") if rx_reaches(k, low, high, lnb_lo)]
+
+
+def _tx_if(ranges, low, high):
+    """v0.76.0: TX through a converter: does the SDR reach its IF? None = no converter in low..high (direct)."""
+    import converters
+    c = converters.overlap("tx", low, high)
+    return covers(ranges, c[1] - c[0]["tx"]["lo"], c[2] - c[0]["tx"]["lo"]) if c else None
+
+
+def band_access(view, rx_kind, tx_board, lnb_lo=LNB_LO, tx_enabled=True):
+    """(rx_ok, tx_ok) of a band. RX = ONLY the chosen RX receiver (v0.74.0, the user, 31/12: "with the RTL no green lamp
+    above 23 cm"; until then a TX SDR counted as a receiver too). QO-100 and 3 cm: RX at the IF of the LNB; TX of the
+    QO-100 on the 13 cm uplink, of 3 cm on the 3rd harmonic. tx_enabled: False = the transmitter is switched off."""
+    tx_r = limits(TX_RANGES, tx_board) if tx_enabled else ()
     if view in QO100_VIEWS:
-        return bool(rx_r), covers(tx_r, *QO100_UPLINK)
+        dl = (10490.0, 10500.0) if view == "qo100" else (10489.5, 10490.0)
+        up = QO100_UPLINK if view == "qo100" else VIEW_RANGE["qo100nb"]
+        conv = _tx_if(tx_r, *up) if tx_board in SDR_TX else None
+        return rx_reaches(rx_kind, *dl, lnb_lo), covers(tx_r, *up) if conv is None else conv
+    low, high = VIEW_RANGE[view]
+    if tx_board in SDR_TX and _tx_if(tx_r, low, high) is not None:
+        return rx_reaches(rx_kind, low, high, lnb_lo), _tx_if(tx_r, low, high)
     if view == "3cm":                            # RX through the LNB; TX on the 3rd harmonic (Pluto / HackRF)
         import harmonic
-        return bool(rx_r), tx_board in ("pluto", "hackrf") and harmonic.CFG.get("mode") == "harmonic3"
-    low, high = VIEW_RANGE[view]
-    return covers(rx_r, low, high), covers(tx_r, low, high)
+        tx_ok = tx_board in SDR_TX and harmonic.CFG.get("mode") == "harmonic3" and covers(tx_r, low / 3, high / 3)
+        return rx_reaches(rx_kind, low, high, lnb_lo), tx_ok
+    return rx_reaches(rx_kind, low, high, lnb_lo), covers(tx_r, low, high)
 
 
 def segment_at(view, mhz):
@@ -224,8 +322,10 @@ def segment_at(view, mhz):
 def mode_for(view, mhz):
     """Demodulator for a click in a band: FM in the FM / satellite (below 1 GHz) segments, USB elsewhere."""
     seg = segment_at(view, mhz)
-    if "FM" in seg or (seg == "Satellite" and mhz < 1000):
+    if "FM" in seg or (seg == "Satellite" and mhz < 1000 and view not in HF_ORDER):
         return "FM"
+    if 1.0 < mhz < 10.0 and view != "60m" and "SSB" in seg:
+        return "LSB"                          # v0.60.0: SSB below 10 MHz is LSB (60 m: USB)
     return "USB"
 
 
@@ -235,7 +335,7 @@ def view_for_frequency(freq, current):
     low, high = VIEW_RANGE.get(current, (0, 0))
     if low <= freq <= high:
         return current
-    for view in ("13cm", "6cm", "70cm", "23cm", "2m", "4m", "9cm", "3cm"):
+    for view in ("13cm", "6cm", "70cm", "23cm", "2m", "4m", "9cm", "3cm") + HF_ORDER:
         low, high = VIEW_RANGE[view]
         if low <= freq <= high:
             return view

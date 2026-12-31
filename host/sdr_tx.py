@@ -48,11 +48,48 @@ class ToneIq:
         return (self.amp * np.exp(1j * ph)).astype(np.complex64)
 
 
+FM_DEVIATIONS = {"FM": 2500.0, "FM wide": 5000.0}       # v0.57.0: peak deviation (12.5 / 25 kHz channels)
+
+
+class FmToneIq(ToneIq):
+    """v0.57.0 (the user, 30/12): SSTV / FSK in FM. The audio of the tones (constant amplitude, its own phase)
+    modulates the carrier: instantaneous frequency = offset + deviation x audio. No pre-emphasis (an FM receiver
+    with de-emphasis loses ~1-2 dB on the white tones only; the SSTV decoders follow the frequency, not the level).
+    Same interface as ToneIq (next, done, seconds, pos)."""
+
+    def __init__(self, track, fs, rate=RATE, offset_hz=LO_OFFSET, deviation=2500.0, amplitude=AMPLITUDE):
+        super().__init__(track, fs, rate, offset_hz, False, amplitude)
+        tr = np.asarray(track, np.float64)
+        self.audio = np.sin(np.cumsum(2 * np.pi * tr / float(fs), dtype=np.float64))       # the SSTV audio, phase continuous
+        self.dev = float(deviation)
+
+    def next(self, n):
+        n = min(int(n), self.total - self.pos)
+        if n <= 0:
+            return np.zeros(0, np.complex64)
+        t = (self.pos + np.arange(n)) * (self.fs / self.rate)
+        a = np.interp(t, np.arange(len(self.audio)), self.audio)
+        f = self.off + self.dev * a
+        ph = self.phase + np.cumsum(2 * np.pi * f / self.rate)
+        self.phase = float(ph[-1] % (2 * np.pi))
+        self.pos += n
+        return (self.amp * np.exp(1j * ph)).astype(np.complex64)
+
+
+def make_tones(track, fs, side):
+    """ToneIq for USB / LSB, FmToneIq for 'FM' / 'FM wide'."""
+    if side in FM_DEVIATIONS:
+        return FmToneIq(track, fs, deviation=FM_DEVIATIONS[side])
+    return ToneIq(track, fs, lsb=side == "LSB")
+
+
 class PlutoSender(threading.Thread):
     """Sends a ToneIq on the Pluto (or to 'file:PATH'). stop() ends at once; always muted at the end."""
 
-    def __init__(self, tones, dial_mhz, gain_db, uri=pluto.DEFAULT_URI, log=print):
+    def __init__(self, tones, dial_mhz, gain_db, uri=pluto.DEFAULT_URI, log=print,
+                 open_tx=None):
         super().__init__(daemon=True)
+        self.open_tx = open_tx                        # v0.72.0: open_tx(freq_hz, rate, gain_db): the PLUTO+
         self.tones, self.dial, self.gain, self.uri, self.log = tones, dial_mhz, gain_db, uri, log
         self.running = True
         self.error = ""
@@ -61,14 +98,19 @@ class PlutoSender(threading.Thread):
 
     def run(self):
         try:
+            import converters
             import harmonic as H
-            h = H.factor(self.dial)                       # v0.56.0: 3 cm = f / 3 with cube-root samples
-            self.tx = pluto.PlutoTx((self.dial * 1e6 - LO_OFFSET) / h, RATE, self.gain, self.uri)
+            lo, h = converters.tx_plan(self.dial)         # v0.56.0: 3 cm = f / 3 with cube-root samples; v0.76.0: IF
+            f = ((self.dial - lo) * 1e6 - LO_OFFSET) / h
+            if lo:
+                self.log(f"CONVERTER: SDR at {self.dial - lo:.6f} MHz + LO {lo:.6f} = {self.dial:.6f} MHz")
+            self.tx = self.open_tx(f, RATE, self.gain) if self.open_tx else pluto.PlutoTx(f, RATE, self.gain, self.uri)
             if h > 1:
                 self.tx.root = H.Root(h)
                 self.log(f"3rd HARMONIC: Pluto on {(self.dial * 1e6 - LO_OFFSET) / h / 1e6:.6f} MHz x {h}; "
                          "band-pass filter required")
-            self.log(f"PLUTO SSB TX {self.dial:.6f} MHz (LO {self.dial - LO_OFFSET / 1e6:.6f}), "
+            kind = "FM" if isinstance(self.tones, FmToneIq) else "SSB"
+            self.log(f"PLUTO {kind} TX {self.dial:.6f} MHz (LO {self.dial - LO_OFFSET / 1e6:.6f}), "
                      f"{self.tones.seconds():.0f} s, attenuation {self.gain:g} dB" +
                      (" — IQ file, no RF" if self.uri.startswith("file:") else ""))
             t_chk = time.time()
@@ -98,3 +140,10 @@ class PlutoSender(threading.Thread):
     def stop(self):
         self.running = False
         self.join(timeout=3)
+
+
+def plus_sender(tones, dial_mhz, gain_db, store, log=print):
+    """v0.72.0: the same sender on the PLUTO+ (address, switch and checks of its Settings page)."""
+    import pluto_plus
+    return PlutoSender(tones, dial_mhz, gain_db, pluto_plus.uri_of(store), log=log,
+                       open_tx=lambda f, rate, gain: pluto_plus.open_tx(store, f, rate, gain))

@@ -708,6 +708,7 @@ class TelemetryPanel(W.QWidget):
     def digi_toggled(self, on):
         import aprs_digi
         import packet_tx
+        import tx_board
         if on:
             call = self.mycall()
             if not call or call in ("N0CALL", "NOCALL"):
@@ -719,6 +720,9 @@ class TelemetryPanel(W.QWidget):
                 self.digi_btn.setChecked(False)
                 return
             kind = self.get("aprs_digi_tx", "file")
+            if tx_board.refused(kind, "APRS"):             # v0.77.0: ESP32 as TX tile
+                self.digi_btn.setChecked(False)
+                return
             self.digi = aprs_digi.Digipeater(call, self.get("aprs_digi_mode", "fillin"))
             self.digi_tx = packet_tx.PacketSender(kind, self.freq_mhz(), float(self.get("aprs_digi_level", "-10")),
                                                   self.store, log=lambda *_: None)
@@ -745,7 +749,7 @@ class TelemetryPanel(W.QWidget):
         mode.setCurrentIndex(max(0, mode.findData(self.get("aprs_digi_mode", "fillin"))))
         f.addRow(T("Rules"), mode)
         tx = W.QComboBox()
-        for k, label in (("file", T("IQ file (test, no RF)")), ("pluto", "ADALM-Pluto FM"),
+        for k, label in (("file", T("IQ file (test, no RF)")), ("pluto", "ADALM-Pluto FM"), ("plutoplus", "PLUTO+ FM"),
                          ("hackrf", "HackRF One FM")):
             tx.addItem(label, k)
         tx.setCurrentIndex(max(0, tx.findData(self.get("aprs_digi_tx", "file"))))

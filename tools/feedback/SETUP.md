@@ -23,3 +23,14 @@ After a change of `Code.gs`: Deploy → Manage deployments → edit → Version:
 Data: callsign, name, optional e-mail, consent, the feedback text, version and operating system. Users who
 did not tick "show me in the leaderboard" never appear in the GET answer. A user can ask for deletion: delete
 the rows with their token in both sheets.
+
+## Stations (v0.67.0, private)
+
+With the consent of the user (first start, or Settings > Station) the program sends callsign, version, system, CPU, GPU,
+RAM and measured speed: one row per PC in the sheet `Stations`, deleted when the consent is removed.
+
+1. Paste the new `Code.gs`, save.
+2. Project settings (gear) > Script properties > Add: `STATIONS_KEY` = a long password of your own (16 characters or more).
+3. Deploy > Manage deployments > edit > Version: New version (the address stays).
+4. Private page: the usual address with `?action=stations` at the end, then the key. Without the key nothing is shown; the
+   public page and the leaderboard never read this sheet. The sheet itself is private like the rest of the file.

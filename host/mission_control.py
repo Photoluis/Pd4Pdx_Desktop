@@ -710,8 +710,165 @@ class PacketClockTile(Tile):
                       QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter, True, True)
 
 
+# --- v0.59.0: APRS view options shared by map, radar and stations list (ideas from aprs.fi) ---------------------
+APRS_KINDS = (("fixed", "Fixed stations"), ("mobile", "Mobile stations"), ("digi", "Digipeaters and gateways"),
+              ("wx", "Weather stations"), ("object", "Objects and items"),
+              ("nopos", "Without position (messages, status, telemetry)"))
+APRS_AGES = ((0, "Everything (48 h)"), (10, "10 min"), (30, "30 min"), (60, "1 h"), (180, "3 h"), (720, "12 h"))
+
+
+class AprsView:
+    """Filters (station class, age), tracks and digipeater paths on/off, selected station; saved in QSettings."""
+
+    def __init__(self):
+        self.kinds = {k for k, _ in APRS_KINDS}
+        self.age_min = 0
+        self.tracks = True
+        self.paths = True
+        self.selected = None
+        self.store = None
+
+    def load(self, store):
+        self.store = store
+        if store in (None, False):
+            return
+        k = store.value("aprs_kinds", None)
+        if k is not None:
+            self.kinds = {x for x in str(k).split(",") if x in dict(APRS_KINDS)}
+        try:
+            self.age_min = int(store.value("aprs_age", self.age_min))
+        except (TypeError, ValueError):
+            pass
+        self.tracks = str(store.value("aprs_tracks", "true")).lower() != "false"
+        self.paths = str(store.value("aprs_paths", "true")).lower() != "false"
+
+    def save(self):
+        if self.store not in (None, False):
+            self.store.setValue("aprs_kinds", ",".join(sorted(self.kinds)))
+            self.store.setValue("aprs_age", self.age_min)
+            self.store.setValue("aprs_tracks", "true" if self.tracks else "false")
+            self.store.setValue("aprs_paths", "true" if self.paths else "false")
+
+
+VIEW = AprsView()
+
+
+def station_class(s):
+    """fixed / mobile / digi / wx / object / nopos (for the filters and the symbol colour)."""
+    sym = str(s.get("symbol", ""))
+    if s.get("kind") in ("object", "item"):
+        return "object"
+    if s.get("lat") is None:
+        return "nopos"
+    if s.get("wx") or sym[1:2] == "_":
+        return "wx"
+    if sym[1:2] in ("#", "&") or sym in ("/r",):
+        return "digi"
+    if s.get("kind") == "Mic-E" or (s.get("speed_kmh") or 0) > 0 or sym in ("/>", "/k", "/u", "/v", "/j", "/<",
+                                                                              "/b", "/[", "/^", "/'", "/X", "/Y",
+                                                                              "/s", "/R", "/O", "/U", "/="):
+        return "mobile"
+    return "fixed"
+
+
+def shown(s, now=None, view=None):
+    view = view or VIEW
+    if station_class(s) not in view.kinds:
+        return False
+    return not view.age_min or (now or time.time()) - s.get("last", 0) <= view.age_min * 60
+
+
 def _located(st):
-    return [s for s in (st.recent() if st else []) if s.get("lat") is not None]
+    now = time.time()
+    return [s for s in (st.recent() if st else []) if s.get("lat") is not None and shown(s, now)]
+
+
+def aprs_menu(m, widget):
+    """Entries of the APRS view (filters, age, tracks, paths, selection) added to a context menu."""
+    def redraw():
+        VIEW.save()
+        for t in widget.window().findChildren(Tile):
+            t.update()
+        if isinstance(widget, Tile):
+            widget.update()
+
+    def flip(attr):
+        setattr(VIEW, attr, not getattr(VIEW, attr))
+        redraw()
+
+    def kind(k):
+        VIEW.kinds ^= {k}
+        redraw()
+
+    def age(a):
+        VIEW.age_min = a
+        redraw()
+
+    a = m.addAction(T("Tracks"), lambda: flip("tracks"))
+    a.setCheckable(True)
+    a.setChecked(VIEW.tracks)
+    a = m.addAction(T("Digipeater paths"), lambda: flip("paths"))
+    a.setCheckable(True)
+    a.setChecked(VIEW.paths)
+    sm = m.addMenu(T("Show"))
+    for k, label in APRS_KINDS:
+        a = sm.addAction(T(label), lambda k=k: kind(k))
+        a.setCheckable(True)
+        a.setChecked(k in VIEW.kinds)
+    sm = m.addMenu(T("Heard in the last"))
+    for mins, label in APRS_AGES:
+        a = sm.addAction(T(label), lambda x=mins: age(x))
+        a.setCheckable(True)
+        a.setChecked(mins == VIEW.age_min)
+    if VIEW.selected:
+        m.addSeparator()
+        m.addAction(T("Open on aprs.fi (browser)") + f" · {VIEW.selected}",
+                    lambda c=VIEW.selected: QtGui.QDesktopServices.openUrl(
+                        QtCore.QUrl("https://aprs.fi/#!call=a%2F" + QtCore.QUrl.toPercentEncoding(c).data().decode())))
+        m.addAction(T("Clear the selection"), lambda: (setattr(VIEW, "selected", None), redraw()))
+
+
+def station_lines(s, now=None):
+    """Text lines of the detail box of a station (like the aprs.fi info balloon)."""
+    glyph, name = __import__("ax25").symbol_info(s.get("symbol"))
+    out = [(f"{glyph} {s['call']}", C["yellow"])]
+    if name:
+        out.append((T(name), C["muted"]))
+    out.append((T("Last") + f" {ago(s.get('last', 0), now)} · {s.get('n', 0)} " + T("packets"), C["text"]))
+    if s.get("km") is not None:
+        out.append((f"{s['km']:.1f} km · AZ {s['az']:.0f}°", C["text"]))
+    mv = []
+    if s.get("speed_kmh") is not None:
+        mv.append(f"{s['speed_kmh']:.0f} km/h")
+    if s.get("course") is not None:
+        mv.append(f"{s['course']:.0f}°")
+    if s.get("alt_m") is not None:
+        mv.append(f"{s['alt_m']:.0f} m")
+    if mv:
+        out.append((" · ".join(mv), C["text"]))
+    wx = s.get("wx") or {}
+    if wx:
+        w = []
+        if "temp_c" in wx:
+            w.append(f"{wx['temp_c']:.1f} °C")
+        if "hum" in wx:
+            w.append(f"{wx['hum']} %")
+        if "press_hpa" in wx:
+            w.append(f"{wx['press_hpa']:.1f} hPa")
+        if "wind_kmh" in wx:
+            w.append(T("wind") + f" {wx.get('wind_dir', 0):.0f}° {wx['wind_kmh']:.0f} km/h")
+        if "gust_kmh" in wx:
+            w.append(T("gusts") + f" {wx['gust_kmh']:.0f}")
+        if "rain1h_mm" in wx:
+            w.append(T("rain 1 h") + f" {wx['rain1h_mm']:.1f} mm")
+        out.append((" · ".join(w), C["title"]))
+    out.append((T("Via") + ": " + (" > ".join(s.get("digis") or []) or T("direct")), C["amber"]))
+    if s.get("radio"):
+        out.append((s["radio"], C["muted"]))
+    c = s.get("comment") or s.get("text") or ""
+    if c:
+        out.append((c[:70], C["text"]))
+    return out
 
 
 class RadarTile(Tile):
@@ -751,7 +908,8 @@ class RadarTile(Tile):
             x, y = math.sin(math.radians(s["az"])), -math.cos(math.radians(s["az"]))
             q = QtCore.QPointF(c.x() + x * rr, c.y() + y * rr)
             col = age_color(s["last"], now)
-            p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+            p.setPen(QtGui.QPen(QtGui.QColor("#ffffff" if s["call"] == VIEW.selected else "#000000"),
+                                2 if s["call"] == VIEW.selected else 1))
             p.setBrush(col)
             p.drawEllipse(q, 5, 5)
             p.setPen(col)
@@ -786,10 +944,13 @@ class MapTile(Tile):
         self.provider = map_tiles.DEFAULT if map_tiles.network_allowed() else "offline"
         self.tiles_hooked = False
         self.credit = ""
+        self.hits = []                                     # v0.59.0: (point, call) of the last drawing
+        self.press_at = None
         self.setToolTip(T("Wheel = zoom · drag = move · double click = my station · right click = views and map type"))
 
     def set_store(self, store):
         self.store = store
+        VIEW.load(store)                                   # v0.59.0
         if store not in (None, False):
             v = str(store.value("aprs_map", self.provider))
             if v in map_tiles.PROVIDERS:
@@ -874,6 +1035,7 @@ class MapTile(Tile):
         e.accept()
 
     def mousePressEvent(self, e):
+        self.press_at = e.pos()
         if e.button() == QtCore.Qt.LeftButton and self.area.contains(e.pos()):
             la0, la1, lo0, lo1 = self.bounds(self.area)
             self.drag = (e.pos(), ((la0 + la1) / 2, (lo0 + lo1) / 2, la1 - la0))
@@ -889,9 +1051,30 @@ class MapTile(Tile):
         d = e.pos() - p0
         self.set_view((lat_c + d.y() / self.area.height() * span, lon_c - d.x() / self.area.width() * hspan, span))
 
-    def mouseReleaseEvent(self, _e):
+    def mouseReleaseEvent(self, e):
         self.drag = None
         self.setCursor(QtCore.Qt.OpenHandCursor)
+        if self.press_at is not None and (e.pos() - self.press_at).manhattanLength() < 5:
+            self.select_at(e.pos())                       # v0.59.0: a click (not a drag) selects a station
+        self.press_at = None
+
+    def select_at(self, pos):
+        best, call = 13.0, None
+        for q, c in self.hits:
+            d = math.hypot(q.x() - pos.x(), q.y() - pos.y())
+            if d < best:
+                best, call = d, c
+        VIEW.selected = call
+        for t in self.window().findChildren(Tile):
+            t.update()
+        self.update()
+
+    def center_selected(self):
+        st = self.values.get("_st")
+        s = st.by.get(VIEW.selected) if st and VIEW.selected else None
+        if s and s.get("lat") is not None:
+            la0, la1, _lo0, _lo1 = self.bounds(self.area)
+            self.set_view((s["lat"], s["lon"], min(la1 - la0, 0.3)))
 
     def mouseDoubleClickEvent(self, _e):
         self.set_view(None)
@@ -902,6 +1085,10 @@ class MapTile(Tile):
         m.addAction(T("IARU region"), lambda: self.set_view(self.region_view()))
         m.addAction(T("All stations"), lambda: self.set_view(self.all_view()))
         m.addAction(T("World"), lambda: self.set_view((0.0, 0.0, 180.0)))
+        if VIEW.selected:
+            m.addAction(T("Centre on") + f" {VIEW.selected}", self.center_selected)
+        m.addSeparator()
+        aprs_menu(m, self)                                 # v0.59.0
         m.addSeparator()
         for key, (label, *_rest) in map_tiles.PROVIDERS.items():
             a = m.addAction(T(label), lambda k=key: self.set_provider(k))
@@ -953,20 +1140,72 @@ class MapTile(Tile):
                 self.tiles_hooked = True
             _drawn, _want, self.credit = map_tiles.draw_tiles(p, r, b, xy, self.provider)
         now = time.time()
-        for s in pts[:200]:
+        sel = VIEW.selected
+        pts = pts[:200]
+        if VIEW.tracks:                                    # v0.59.0: tracks (position history)
+            for s in pts[:80]:
+                tr = s.get("track") or []
+                if len(tr) < 2:
+                    continue
+                poly = QtGui.QPolygonF([xy(la, lo) for _t, la, lo in tr])
+                c = QtGui.QColor(C["yellow"] if s["call"] == sel else age_color(s["last"], now))
+                c.setAlpha(255 if s["call"] == sel else 150)
+                p.setPen(QtGui.QPen(c, 3 if s["call"] == sel else 1.6))
+                p.setBrush(QtCore.Qt.NoBrush)
+                p.drawPolyline(poly)
+                if s["call"] == sel:                       # the points only on the selected track (CPU)
+                    for q in list(poly)[:-1]:
+                        p.drawEllipse(q, 2, 2)
+        if me:                                             # paths: direct or through the digipeaters heard
+            for s in pts:
+                is_sel = s["call"] == sel
+                if not (VIEW.paths or is_sel) or (not is_sel and now - s["last"] > 1800):
+                    continue
+                digis = s.get("digis") or []
+                chain, gap = [xy(s["lat"], s["lon"])], False
+                for d in digis:
+                    ll = st.position_of(d) if st else None
+                    if ll is None:
+                        gap = True
+                    else:
+                        chain.append(xy(*ll))
+                chain.append(xy(*me))
+                c = QtGui.QColor(60, 200, 255) if not digis else QtGui.QColor(255, 176, 32)
+                c.setAlpha(240 if is_sel else 70 if not digis else 120)
+                pen = QtGui.QPen(c, 2.4 if is_sel else 1)
+                if gap:
+                    pen.setStyle(QtCore.Qt.DashLine)
+                p.setPen(pen)
+                p.drawPolyline(QtGui.QPolygonF(chain))
+        self.hits = []
+        import ax25 as _ax
+        for s in reversed(pts):
             q = xy(s["lat"], s["lon"])
-            if me:
-                p.setPen(QtGui.QPen(QtGui.QColor(60, 200, 255, 70), 1))
-                p.drawLine(xy(*me), q)
+            self.hits.append((q, s["call"]))
             col = age_color(s["last"], now)
-            p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
-            p.setBrush(col)
-            p.drawEllipse(q, 4.5, 4.5)
+            glyph, _name = _ax.symbol_info(s.get("symbol"))
+            if s["call"] == sel:
+                p.setPen(QtGui.QPen(QtGui.QColor(C["yellow"]), 2.5))
+                p.setBrush(QtCore.Qt.NoBrush)
+                p.drawEllipse(q, 13, 13)
+            if glyph != "•":                               # v0.59.0: APRS symbol on a dark disc
+                p.setPen(QtGui.QPen(col, 1.6))
+                p.setBrush(QtGui.QColor(0, 0, 0, 190))
+                p.drawEllipse(q, 9, 9)
+                p.setFont(QtGui.QFont("Segoe UI Emoji", 9))
+                p.setPen(QtGui.QColor("#ffffff"))
+                p.drawText(QtCore.QRectF(q.x() - 9, q.y() - 9, 18, 18), QtCore.Qt.AlignCenter, glyph)
+                dx = 11
+            else:
+                p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+                p.setBrush(col)
+                p.drawEllipse(q, 4.5, 4.5)
+                dx = 6
             p.setFont(font(11, True))
             path = QtGui.QPainterPath()                    # v0.48.0: dark halo, readable on any map
-            path.addText(QtCore.QPointF(q.x() + 6, q.y() - 4), p.font(), s["call"])
+            path.addText(QtCore.QPointF(q.x() + dx, q.y() - 4), p.font(), s["call"])
             p.strokePath(path, QtGui.QPen(QtGui.QColor(0, 0, 0, 200), 3))
-            p.fillPath(path, col)
+            p.fillPath(path, QtGui.QColor(C["yellow"]) if s["call"] == sel else col)
         if me:
             q = xy(*me)
             p.setPen(QtGui.QPen(QtGui.QColor("#ffffff"), 1.5))
@@ -981,6 +1220,18 @@ class MapTile(Tile):
         self.text(p, band.adjusted(6, 0, -6, 0),
                   (f"{km:,.1f} km N-S" if km < 10 else f"{km:,.0f} km N-S").replace(",", "."), 11,
                   "#ffffff" if self.credit else C["muted"], QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
+        s = st.by.get(sel) if st and sel else None
+        if s is not None:                                  # v0.59.0: detail box of the selected station
+            lines = station_lines(s, now)
+            lh = 17
+            w = min(r.width() - 16, 330)
+            box = QtCore.QRectF(r.left() + 8, r.top() + 8, w, lh * len(lines) + 10)
+            p.setPen(QtGui.QPen(QtGui.QColor(C["edge"]), 1))
+            p.setBrush(QtGui.QColor(6, 10, 17, 225))
+            p.drawRoundedRect(box, 6, 6)
+            for i, (txt, colr) in enumerate(lines):
+                self.text(p, QtCore.QRectF(box.left() + 8, box.top() + 5 + i * lh, w - 16, lh), txt,
+                          12 if i else 13, colr, QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, i == 0)
         p.restore()
 
 
@@ -988,17 +1239,41 @@ class StationsTile(Tile):
     TITLE = "Stations heard"
     COLS = ((0.0, "CALL"), (0.15, "AGO"), (0.22, "KM"), (0.29, "AZ"), (0.36, "TYPE"), (0.54, "INFO"))
 
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.rows = []                                     # v0.59.0: (rect, call) of the drawn rows
+        self.setToolTip(T("Click = select the station on the map · right click = filters"))
+
+    def mousePressEvent(self, e):
+        for rect, call in self.rows:
+            if rect.contains(QtCore.QPointF(e.pos())):
+                VIEW.selected = None if VIEW.selected == call else call
+                for t in self.window().findChildren(Tile):
+                    t.update()
+                self.update()
+                return
+
+    def contextMenuEvent(self, e):
+        m = W.QMenu(self)
+        aprs_menu(m, self)
+        m.exec_(e.globalPos())
+
     def content(self, p, r):
         st = self.values.get("_st")
-        rows = st.recent(40) if st else []
+        now = time.time()
+        rows = [s for s in (st.recent(200) if st else []) if shown(s, now)][:40]
+        self.rows = []
         lh = max(18, min(26, r.height() / 12))
         p.setFont(font(lh * .55, True))
         for x, name in self.COLS:
             self.text(p, QtCore.QRectF(r.left() + x * r.width(), r.top(), r.width() * .2, lh), T(name), lh * .5,
                       C["muted"], QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, True)
-        now = time.time()
         for i, s in enumerate(rows[:int((r.height() - lh) // lh)]):
             y = r.top() + lh * (i + 1)
+            row = QtCore.QRectF(r.left(), y, r.width(), lh)
+            self.rows.append((row, s["call"]))
+            if s["call"] == VIEW.selected:
+                p.fillRect(row, QtGui.QColor(74, 44, 8))
             vals = (s["call"], ago(s["last"], now), f"{s['km']:.0f}" if s.get("km") is not None else "—",
                     f"{s['az']:.0f}°" if s.get("az") is not None else "—", T(s.get("kind", "")) + (" · " + s["radio"] if s.get("radio") else ""),
                    

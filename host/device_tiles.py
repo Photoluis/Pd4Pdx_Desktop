@@ -49,6 +49,20 @@ def _icon_pluto(p, r):
                QtCore.QPointF(box.right() - box.width() * .12, box.bottom() - box.height() * .28))
 
 
+def _icon_plutoplus(p, r):
+    """v0.64.0 PLUTO+: metal box with the antenna sockets on top and the network (RJ45) socket on the front."""
+    box = QtCore.QRectF(r.left() + r.width() * .06, r.top() + r.height() * .24, r.width() * .88, r.height() * .66)
+    p.drawRect(box)
+    for fx in (.14, .38, .62, .86):
+        x = box.left() + box.width() * fx
+        p.drawRect(QtCore.QRectF(x - r.width() * .045, box.top() - r.height() * .18, r.width() * .09, r.height() * .18))
+    j = QtCore.QRectF(box.left() + box.width() * .3, box.top() + box.height() * .24, box.width() * .4, box.height() * .52)
+    p.drawRect(j)
+    for k in range(4):
+        x = j.left() + j.width() * (.2 + .2 * k)
+        p.drawLine(QtCore.QPointF(x, j.top()), QtCore.QPointF(x, j.top() + j.height() * .4))
+
+
 def _icon_rtl(p, r):
     """RTL-SDR dongle: a stick with the USB plug on the left and the antenna socket on the right."""
     cy = r.center().y()
@@ -125,30 +139,36 @@ def _icon_sat(p, r):
 
 
 def _icon_rotator(p, r):
-    """v0.56.0 (the user did not like the old one): a Yagi seen at an angle on its mast, a rotator box and the
-    rotation arrow around the box."""
-    import math
+    """v0.74.0 (the user, 31/12): the blue azimuth rotator of the ROTATOR settings, in its colours: steel mast clamp,
+    shaft, blue gear box with the motor on its side, flanged base."""
     s = min(r.width(), r.height())
-    cx, b = r.center().x(), r.bottom()
-    box = QtCore.QRectF(cx - s * .12, b - s * .40, s * .24, s * .16)
-    p.drawLine(QtCore.QPointF(cx, b), QtCore.QPointF(cx, box.bottom()))                  # mast under the box
-    p.drawRoundedRect(box, 2, 2)                                                         # rotator
-    hub = QtCore.QPointF(cx, b - s * .70)
-    p.drawLine(QtCore.QPointF(cx, box.top()), hub)                                       # mast to the boom
-    ux, uy = math.cos(math.radians(-28)), math.sin(math.radians(-28))                    # boom direction
-    p.drawLine(QtCore.QPointF(hub.x() - ux * s * .40, hub.y() - uy * s * .40),
-               QtCore.QPointF(hub.x() + ux * s * .48, hub.y() + uy * s * .48))
-    nx, ny = -uy, ux
-    for t, h in ((-.30, .17), (.04, .14), (.36, .11)):                        # elements, shorter forward
-        x, y = hub.x() + ux * s * t, hub.y() + uy * s * t
-        p.drawLine(QtCore.QPointF(x - nx * s * h, y - ny * s * h), QtCore.QPointF(x + nx * s * h, y + ny * s * h))
-    ell = QtCore.QRectF(cx - s * .44, box.bottom() - s * .10, s * .88, s * .22)
-    p.drawArc(ell, 195 * 16, 145 * 16)                                                   # arrow in front of the box
-    ang = math.radians(340)
-    hx = ell.center().x() + ell.width() / 2 * math.cos(ang)
-    hy = ell.center().y() - ell.height() / 2 * math.sin(ang)
-    p.drawLine(QtCore.QPointF(hx, hy), QtCore.QPointF(hx - s * .05, hy - s * .11))
-    p.drawLine(QtCore.QPointF(hx, hy), QtCore.QPointF(hx - s * .13, hy + s * .03))
+    x0, y0 = r.center().x() - s / 2, r.bottom() - s
+    p.save()
+    p.setRenderHint(QtGui.QPainter.Antialiasing)
+    dim = p.pen().color().lightnessF() < .35                     # tile switched off: darker
+
+    def box(x, y, w, h, light, dark, rad=.02):
+        q = QtCore.QRectF(x0 + x * s, y0 + y * s, w * s, h * s)
+        g = QtGui.QLinearGradient(q.left(), 0, q.right(), 0)
+        for at, c in ((0, dark), (.35, light), (1, dark)):
+            g.setColorAt(at, QtGui.QColor(c).darker(170) if dim else QtGui.QColor(c))
+        p.setBrush(g)
+        p.drawRoundedRect(q, rad * s, rad * s)
+    p.setPen(QtGui.QPen(QtGui.QColor("#0a1424"), max(.5, s / 60)))
+    steel, blue = ("#f4f7fa", "#7d8894"), ("#4d8dff", "#1238a0")
+    box(.45, .36, .10, .16, *steel)                              # shaft
+    box(.27, .00, .13, .34, *steel)                              # clamp: two jaws and the bolts between
+    box(.60, .00, .13, .34, *steel)
+    for y in (.06, .15, .24):
+        box(.36, y, .28, .045, *steel)
+    box(.20, .33, .60, .07, *steel)                              # plate
+    box(.72, .53, .26, .15, *blue, rad=.05)                      # motor
+    box(.13, .56, .12, .20, *blue, rad=.05)
+    box(.27, .46, .46, .07, *blue)
+    box(.20, .51, .60, .27, *blue, rad=.05)                      # gear box
+    box(.28, .77, .44, .13, *blue)
+    box(.17, .89, .66, .10, *blue, rad=.03)                      # base
+    p.restore()
 
 
 def _icon_aprs(p, r):
@@ -166,7 +186,7 @@ def _icon_aprs(p, r):
         p.drawArc(QtCore.QRectF(cx + s * .18 - rr, cy - s * .30 - rr, 2 * rr, 2 * rr), -20 * 16, 70 * 16)
 
 
-ICONS = {"esp32c3": _icon_esp, "esp32s3": _icon_esp, "esp32c5": _icon_esp, "pluto": _icon_pluto, "rtl": _icon_rtl,
+ICONS = {"esp32c3": _icon_esp, "esp32s3": _icon_esp, "esp32c5": _icon_esp, "pluto": _icon_pluto, "plutoplus": _icon_plutoplus, "rtl": _icon_rtl,
          "sdrplay": _icon_sdrplay, "sim": _icon_sim, "hackrf": _icon_hackrf, "sat": _icon_sat,
          "rotator": _icon_rotator, "aprs": _icon_aprs}
 
@@ -221,7 +241,7 @@ class DeviceTile(W.QAbstractButton):
         return QtCore.QSize(46 + w + 10, 46)
 
     def minimumSizeHint(self):
-        return QtCore.QSize(86, 46)
+        return QtCore.QSize(80, 46)
 
     def small_font(self):
         f = QtGui.QFont(self.font())
@@ -261,13 +281,17 @@ class DeviceTile(W.QAbstractButton):
         ipen.setJoinStyle(QtCore.Qt.RoundJoin)
         p.setPen(ipen)
         p.setBrush(QtCore.Qt.NoBrush)
-        icon_r = QtCore.QRectF(r.left() + 7, r.top() + 7, 32, r.height() - 14)
+        icon_r = QtCore.QRectF(r.left() + (7 if r.width() > 90 else 3), r.top() + 7, 32, r.height() - 14)
         ICONS.get(self.key, _icon_sim)(p, icon_r)
         f = QtGui.QFont(self.font())
         f.setBold(True)
         p.setFont(f)
         p.setPen(self.colors["muted"] if dim else text)
-        text_r = QtCore.QRectF(icon_r.right() + 7, r.top() + 4, r.right() - icon_r.right() - 10, r.height() / 2 - 2)
+        text_r = QtCore.QRectF(icon_r.right() + (7 if r.width() > 90 else 3), r.top() + 4, r.right() - icon_r.right() - (10 if r.width() > 90 else 5), r.height() / 2 - 2)
+        # v0.72.0: a smaller name instead of "PL..." (PLUTO and PLUTO+ must be told apart on a narrow window)
+        while f.pointSizeF() > 6 and QtGui.QFontMetricsF(f).horizontalAdvance(self.name) > text_r.width() - 1:
+            f.setPointSizeF(f.pointSizeF() - 0.5)
+        p.setFont(f)
         p.drawText(text_r, QtCore.Qt.AlignLeft | QtCore.Qt.AlignBottom,
                    QtGui.QFontMetrics(f).elidedText(self.name, QtCore.Qt.ElideRight, int(text_r.width())))
         sf = self.small_font()
@@ -302,7 +326,7 @@ class SideLabel(W.QLabel):
 # ---- presence of USB receivers without opening them ------------------------------------------------------------
 
 USB_IDS = {"rtl": ("VID_0BDA&PID_2838", "VID_0BDA&PID_2832"), "sdrplay": ("VID_1DF7&PID_",),
-           "hackrf": ("VID_1D50&PID_6089",)}
+           "hackrf": ("VID_1D50&PID_6089",), "pluto_usb": ("VID_0456&PID_B673",)}
 
 
 def present_usb_ids():

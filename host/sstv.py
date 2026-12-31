@@ -162,7 +162,8 @@ def fit_image(img, mode):
 def encode(img, mode, fs=FS, amplitude=0.7, max_seconds=None):
     """Audio (float32) of a whole transmission: VIS + picture. img: RGB array (any size, resized)."""
     f = freq_track(img, mode, fs, max_seconds)
-    phase = np.cumsum(2 * np.pi * f / fs)
+    phase = np.cumsum(2 * np.pi * f / fs, dtype=np.float64)        # v0.71.0: in 32 bits the tones of the long
+    #                                                                modes went up to 63 Hz off
     return (amplitude * np.sin(phase)).astype(np.float32)
 
 
@@ -553,6 +554,7 @@ class SstvDecoder:
         self.t0 = t_img + self.ms(sum(s[2] for s in mode.pre))
         self.syncs = {}
         self.sync_snr = []
+        self.sync_q = {}
         self.sync_freq = []
         self.missing = 0
         self.slant_ppm = 0.0
@@ -635,6 +637,7 @@ class SstvDecoder:
                         self.sync_freq = (self.sync_freq + [self.means([at + L * .2], L * .6)[0] + self.foff])[-24:]
             if s is not None:
                 self.syncs[k] = s
+                self.sync_q[k] = q
                 self.missing = 0
             else:
                 self.missing += 1
@@ -688,17 +691,22 @@ class SstvDecoder:
             valid = self.frames_done
         # a picture joined late (started from its syncs, no VIS) whose transmission then ENDED: what was received
         # is the end of the picture, so it goes to the bottom (before, it was always drawn from the top line)
-        placed = "top"
+        placed, first = "top", 0
         if self.started_by == "sync" and reason == "signal lost" and valid < self.mode.frames:
-            rows = valid * n
-            self.image[-rows:] = self.image[:rows].copy()
+            # v0.72.0: lines of noise taken before the first real sync (the level was not known yet): left out
+            gate = self.sync_gate()
+            first = next((k for k in sorted(self.sync_q) if self.sync_q[k] is not None and self.sync_q[k] >= gate), 0)
+            first = first if first < valid else 0
+            rows = (valid - first) * n
+            self.image[-rows:] = self.image[first * n:valid * n].copy()
             self.image[:-rows] = 0
             placed = "bottom"
         self.last_image, self.last_mode = self.image.copy(), self.mode
+        self.last_end = int(self.t0 + valid * self.T)          # v0.71.0: the FSK ID starts here
         # for the archive: input samples of the transmission, how it started, clock error, lines
         self.last_span = (int(self.pic_start), int(self.t0 + self.frames_done * self.T))
         self.last_info = {"mode": self.mode.name, "vis": self.mode.vis, "start": self.started_by,
-                          "lines": min(self.mode.height, valid * n), "placed": placed,
+                          "lines": min(self.mode.height, (valid - first) * n), "placed": placed,
                           "height": self.mode.height, "width": self.mode.width, "end": reason,
                           "clock_ppm": round(self.slant_ppm, 1), "tone_offset_hz": round(self.foff),
                           "syncs_found": len(self.syncs), "frames": self.frames_done,

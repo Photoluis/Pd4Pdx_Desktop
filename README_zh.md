@@ -6,18 +6,34 @@
 
 面向 PC 的业余无线电 DATV 与窄带电台（**Windows 10/11 和 Linux**），采用 Pd4Pdx 风格。
 
+> 🎆 **祝全体业余无线电爱好者及家人 2027 年新年快乐！** 73 de IZ7PDX
+
 > 🐣 Pd4Pdx Desktop **刚刚诞生**：已经可以使用，但在您的帮助下还能大幅改进。请通过 **工具 → 反馈与军衔** 报告错误、想法和测试结果。
 
 - **DATV 发射** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** 板卡、**ADALM-Pluto** 或 **HackRF One**。
 - **DATV 接收** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP** 或 **HackRF One**（QO-100 宽带频谱，点击即可调谐）。
 - **窄带**：SSTV 收发、基于 RTTY 的 SSDV、CW 解码、CW 发射（LMX2595、Pluto、HackRF）、HSmodem 图像、**QO-100 窄带 SDR 接收机**（SSB / CW）。
-- **卫星**：49 颗卫星的过境与多普勒、其发射机列表（SatNOGS DB）、**天线转台**（Prosistel D、Combi-Track）、跟踪信号的 **RX DSP MONITOR**、**SSTV AUTO** 程序。
+- **卫星**：60 颗卫星的过境与多普勒、其发射机列表（SatNOGS DB）、**天线转台**（Prosistel D、Combi-Track）、跟踪信号的 **RX DSP MONITOR**、**SSTV AUTO** 程序。
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
-**0.54-0.56 新功能**：4 m 至 3 cm 所有地面波段支持 DVB-S2（3 cm 也可用 Pluto/HackRF 的 **三次谐波**：必须加带通滤波器），TX PROGRAM 与 RX 监视并排显示，ON AIR 渐变闪烁，RX DSP MONITOR **降噪** NR 1/2/3，每个窗口的文字大小（Ctrl +/-/0），**SSTV QSO**（从收到的图像读取呼号，CQ / 带缩略图回复 / TNX QSO 73）和 **二维码** 图库，“LNB 关闭？”提示，WB 中 BATC 频谱始终开启，USB 连接的 Pluto 4.8 MS/s，修正连续信号的 S 表。
+**0.57-0.78 新功能**
 
-版本 **0.56.3** · 完整文档见[英文 README](README.md)。
+- **HF、MF、LF、VLF 波段**，每个波段的记忆，**FT8 · FT4 · FT2** 模式，以及 FreeDV 的 RADE **数字语音**。
+- **网络连接的 PLUTO+ / LibreSDR**：10 MS/s 接收；发射默认关闭，需手动启用。
+- **ROTATOR** 分为三页：卫星、**地面站**（真实地貌、菲涅耳区、地形剖面、QRZ.com）和设置（预设、月亮/太阳、风、远程控制）。
+- **STATION CONTROL**：串口或 ESP32 / ESP8266 板上的继电器、发射时序、带 LO 和 IF 的**变频器（transverter）**。
+- **卫星**：列表 60 颗，**过境提醒发送到手机**，AMSAT 状态，发射时显示**自己信号**的电平。
+- **无线电探空仪**，带轨迹和路径的 APRS 地图，SSTV 的 FSK ID 与降噪。
+- 各 SDR 之间的**频率校准**，整个接收带宽的频谱，任何窗口可放到任意显示器。
+
+> ⚠ 以下功能目前仅在**无射频**或模拟条件下测试：PLUTO+ 发射、继电器与 PDX STATION 板、变频器、FT2 与数字语音的实际空中使用。首次请接假负载测试，并告诉我们结果。
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
+
+版本 **0.78.0** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 
@@ -83,3 +99,5 @@ Windows 10/11：安装程序 `Pd4Pdx.Desktop.Setup.X.Y.Z.exe`（无需管理员�
 ## 许可
 
 PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. 见 `LICENSE` 和 `THIRD_PARTY.md`。仅限业余无线电用途，并须在您的执照范围内使用。
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)

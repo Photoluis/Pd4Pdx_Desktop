@@ -11,12 +11,17 @@ This file holds only the table and the rules (no Qt): the main window applies th
 
 DATV_QO100, DATV_TROPO, SSTV, SSDV, CW, VOICE = "datv_qo100", "datv_tropo", "sstv", "ssdv", "cw", "voice"
 TLM = "tlm"                                       # v0.37.0: satellite telemetry (UmKA-1 GMSK USP)
+FTX = "ftx"                                       # v0.62.0: FT8 / FT4 (our codec, ftx.py)
 
 # key, label, default view, views where the mode works
-NARROW_VIEWS = ("qo100nb", "4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm")
+# v0.60.0 (phase E): + the HF / MF / LF / VLF bands (narrow modes only, no DATV there)
+HF_VIEWS = ("vlf", "2200m", "630m", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
+NARROW_VIEWS = ("qo100nb", "4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm") + HF_VIEWS
 # v0.56.0 (the user, 29/12): DVB-S2 on every terrestrial band, 4 m to 3 cm (3 cm on the 3rd harmonic)
 TROPO_VIEWS = ("4m", "2m", "70cm", "23cm", "13cm", "9cm", "6cm", "3cm")
 TLM_VIEWS = ("70cm", "2m", "23cm", "13cm", "qo100nb")    # v0.45.1: + QO-100 NB (BPSK beacons)
+FTX_VIEWS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m", "70cm",
+             "23cm", "qo100nb")
 MODES = (
     (DATV_QO100, "DATV QO-100", "qo100", ("qo100",)),
     (DATV_TROPO, "DATV TROPO", "13cm", TROPO_VIEWS),
@@ -25,6 +30,7 @@ MODES = (
     (CW, "CW", "qo100nb", NARROW_VIEWS),
     (VOICE, "VOICE FM·AM·SSB", "qo100nb", NARROW_VIEWS),
     (TLM, "TELEMETRY", "70cm", TLM_VIEWS),
+    (FTX, "FT8 · FT4 · FT2", "20m", FTX_VIEWS),
 )
 KEYS = tuple(m[0] for m in MODES)
 LABELS = {m[0]: m[1] for m in MODES}
@@ -35,13 +41,13 @@ PICTURE_MODES = (SSTV, SSDV)
 # v0.52.0 (the user, 29/12): the keys of the main window. One DVB-S2 key for the two DATV modes: the band chosen
 # decides (QO-100 WB = through the satellite with the LNB, 70 cm - 6 cm = TROPO, received directly)
 KEY_GROUPS = (("DVB-S2", DATV_MODES), ("SSTV", (SSTV,)), ("SSDV", (SSDV,)), ("CW", (CW,)),
-              (LABELS[VOICE], (VOICE,)), ("TELEMETRY", (TLM,)))
+              (LABELS[VOICE], (VOICE,)), ("TELEMETRY", (TLM,)), ("FT8·FT4·FT2", (FTX,)))
 
 
 def datv_mode_for_view(view):
     """v0.52.0: the DVB-S2 key: TROPO on a terrestrial DATV band, QO-100 elsewhere (WB view)."""
     return DATV_TROPO if view in TROPO_VIEWS else DATV_QO100
-SDR_MONITOR_MODES = (CW, VOICE, TLM)              # the RX DSP MONITOR is their receiver
+SDR_MONITOR_MODES = (CW, VOICE, TLM, FTX)              # the RX DSP MONITOR is their receiver
 
 TOOLTIPS = {
     DATV_QO100: "DVB-S2 through QO-100: WB transponder, LNB, beacon; DATV TX and RX, TX PROGRAM · RX monitor",
@@ -49,9 +55,11 @@ TOOLTIPS = {
     SSTV: "SSTV pictures: RX, TX, gallery; the receiver is the SSTV RX",
     SSDV: "SSDV pictures (RTTY / FSK) from the audio of the SSTV RX, TX, gallery",
     CW: "CW: TX with the LMX2595, the Pluto or the HackRF, CW RX, RX DSP MONITOR in CW",
-    VOICE: "Voice FM / AM / SSB with the RX DSP MONITOR (TX in a later phase)",
+    VOICE: "Voice FM / AM / SSB and digital voice (DV, RADE) with the RX DSP MONITOR; TX with the microphone",
     TLM: "Telemetry and packet: UmKA-1 (USP), AX.25 satellites (AFSK 1200, G3RUH 9600) with Doppler, terrestrial "
          "APRS / packet (tropo); MISSION CONTROL window; receive only",
+    FTX: "FT8 / FT4 / FT2 weak signal modes: decoding of every 15 / 7.5 / 3.75 s slot from the RX DSP MONITOR in USB, "
+         "QSO with auto sequence, TX through the sound card, the Pluto or the HackRF, ADIF log",
 }
 
 
@@ -93,4 +101,4 @@ def view_for(mode, current_view):
 
 def demod_for(mode, band_mode):
     """Demodulator of a click on the spectrum: CW in the CW mode, the band's FM / USB otherwise."""
-    return "CW" if mode == CW else band_mode
+    return "CW" if mode == CW else "USB" if mode == FTX else band_mode

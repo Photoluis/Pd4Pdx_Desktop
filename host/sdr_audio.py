@@ -31,7 +31,7 @@ FILTERS = {"USB": (1800, 2400, 2700, 3000), "LSB": (1800, 2400, 2700, 3000), "AM
            "FM": (6250, 12500, 25000)}
 DEFAULT_FILTER = {"USB": 2700, "LSB": 2700, "AM": 6000, "FM": 12500}
 AGC_SPEEDS = {"FAST": 0.25, "MED": 1.0, "SLOW": 3.0, "OFF": None}
-RECEIVERS = {"rtl": "RTL-SDR", "pluto": "ADALM-Pluto", "sdrplay": "SDRplay RSP", "hackrf": "HackRF One",
+RECEIVERS = {"rtl": "RTL-SDR", "pluto": "ADALM-Pluto", "plutoplus": "PLUTO+", "sdrplay": "SDRplay RSP", "hackrf": "HackRF One",
              "sim": "SIM (SSTV test, no RF)"}
 
 # Frequency presets of the windows that receive audio from an SDR (SSTV, SSDV, HSmodem):
@@ -53,6 +53,8 @@ TX_PRESETS = (
     ("qo100", "QO-100 NB uplink · 2400.370 USB", 2400.370, "USB"),
     ("2m", "2 m · 144.500 USB", 144.500, "USB"),
     ("70cm", "70 cm · 432.500 USB", 432.500, "USB"),
+    ("2m_fm", "2 m FM · 145.500 FM", 145.500, "FM"),              # v0.57.0
+    ("70cm_fm", "70 cm FM · 433.400 FM", 433.400, "FM"),
     ("custom", "Custom", None, None),
 )
 
@@ -348,12 +350,16 @@ def open_receiver(kind, dial_mhz, store=None, lo_mhz=None):
     lo_mhz: LO of the window (0 = direct); None = the LNB LO of the Settings."""
     def setting(k, d):
         return store.value(k, d) if store is not None else d
+    import converters
     lo = float(setting("lnb_lo", 9750.0)) if lo_mhz is None else float(lo_mhz)
+    lo = converters.rx_lo(dial_mhz, lo)                    # v0.76.0: a transverter / downconverter of the station
     if lo > 0 and dial_mhz - lo <= 0:
         raise ValueError(f"{dial_mhz:.3f} MHz with LO {lo:g} MHz: the LO is above the frequency (direct reception: LO 0)")
     if kind == "sim":
         return SimIq(), dial_mhz - HW_OFFSET / 1e6
     centre = dial_mhz - HW_OFFSET / 1e6
+    if lo <= 0 and centre < 0.05:              # v0.60.0: VLF / LF / MF: the hardware above the dial (never < 0)
+        centre = dial_mhz + HW_OFFSET / 1e6
     f_if = centre - lo if lo > 0 else centre
     if kind == "rtl":
         import rx_iq
@@ -370,6 +376,11 @@ def open_receiver(kind, dial_mhz, store=None, lo_mhz=None):
         wide = str(setting("pluto_wide", "true")).lower() == "true" and PLUTO_WIDE_OK()
         return pluto.PlutoRx(f_if * 1e6, 100e3, None if str(gain) == "auto" else float(gain),
                              str(setting("pluto_uri", pluto.DEFAULT_URI)), wide=wide), centre
+    if kind == "plutoplus":                      # v0.64.0: its own board, never tied to the ADALM-Pluto TX clock
+        import pluto_plus
+        if not 70.0 <= f_if <= 6000.0:
+            raise ValueError(f"PLUTO+: {f_if:.3f} MHz outside 70..6000 MHz (LO {lo:g})")
+        return pluto_plus.open_rx(store, f_if * 1e6, 100e3, wide=True), centre
     if kind == "hackrf":
         import rx_iq
         if not rx_iq.HACKRF_RANGE_MHZ[0] <= f_if <= rx_iq.HACKRF_RANGE_MHZ[1]:
@@ -430,6 +441,29 @@ def holds(kind):
     return any(a.kind == kind for a in active())
 
 
+class Front:
+    """v0.64.0: first stage for the very wide receivers (PLUTO+ 10 MS/s): FastChannel /8 around the dial, so the
+    demodulator works at 1.25 MS/s (mixing and filtering every sample at 10 MS/s took most of a core)."""
+    ABOVE = 6e6
+    ROOM_HZ = 300e3                                       # the dial moves this far before the stage moves
+
+    def __init__(self, rate):
+        self.rate, self.d = float(rate), 8
+        self.ch = None
+        self.out_rate = self.rate / self.d
+        self.off = 0.0
+
+    def tune(self, offset_hz):
+        """Offset of the dial in the output of this stage (moves the stage only when needed)."""
+        if self.ch is None or abs(offset_hz - self.off) > self.ROOM_HZ:
+            self.ch = FastChannel(self.rate, self.d, offset_hz, n=65536, taps=513)
+            self.off = self.ch.offset_hz
+        return offset_hz - self.off
+
+    def run(self, x):
+        return self.ch.run(x)
+
+
 class SdrAudio(threading.Thread):
     """Receiver + demodulator in a thread. take() -> new audio (FS), rf() -> recent channel IQ at `mid` rate."""
     BLOCK_S = 0.05
@@ -440,6 +474,7 @@ class SdrAudio(threading.Thread):
         self.owner, self.mode, self.band = owner, mode, band
         self.view_half_hz = 15e3                      # half span shown by the window (RfScope 30 kHz)
         self.follow_half_hz = None                    # RX DSP MONITOR: window where the signal is followed
+        self.wides = ()
         self.wide, self.wide_t = None, 0.0            # (hw centre MHz, span Hz, dB) of the whole hardware band
         for hook in list(OPEN_HOOKS):
             try:
@@ -454,7 +489,11 @@ class SdrAudio(threading.Thread):
         self.src, self.hw_centre = open_receiver(kind, dial_mhz, store, lo_mhz)
         self.lo_mhz = (float(store.value("lnb_lo", 9750.0)) if store is not None else 9750.0) if lo_mhz is None \
             else float(lo_mhz)                        # v0.28.3: the LO really used (the NB alignment needs it)
-        self.demod = Demod(self.src.rate, mode, band)
+        import converters
+        self.lo_mhz = converters.rx_lo(dial_mhz, self.lo_mhz)
+        self.front = Front(self.src.rate) if self.src.rate > Front.ABOVE else None      # v0.64.0
+        self.front_lock = threading.Lock()
+        self.demod = Demod(self.front.out_rate if self.front else self.src.rate, mode, band)
         self.mid = self.demod.mid
         self.dial = dial_mhz
         self.set_dial(dial_mhz)
@@ -480,7 +519,12 @@ class SdrAudio(threading.Thread):
         if not lo <= dial_mhz <= hi:
             return False
         self.dial = dial_mhz
-        self.demod.offset_hz = (dial_mhz - self.hw_centre) * 1e6
+        off = (dial_mhz - self.hw_centre) * 1e6
+        if self.front is not None:
+            with self.front_lock:
+                self.demod.offset_hz = self.front.tune(off)
+        else:
+            self.demod.offset_hz = off
         return True
 
     def set_mode(self, mode):
@@ -508,9 +552,12 @@ class SdrAudio(threading.Thread):
         now = time.time()
         # v0.55.0: the FFT grows with the rate (4.8 MS/s wide Pluto: 32768): the bins stay ~146 Hz for the NB view
         nfft = WIDE_NFFT * max(1, int(round(self.src.rate / HW_RATE)))
-        if now - self.wide_t < WIDE_EVERY_S or len(x) < nfft:
+        # v0.66.0: wide_t = time of the NEXT one, on a fixed beat: counting from the last one, the 50 ms blocks made
+        # 3.5 spectra per second instead of 4
+        # v0.67.0: the block nearest to the beat (evenly spaced: two close together and the GUI saw only one)
+        if now < self.wide_t - self.BLOCK_S / 2 or len(x) < nfft:
             return
-        self.wide_t = now
+        self.wide_t = max(self.wide_t, now - WIDE_EVERY_S) + WIDE_EVERY_S
         n = len(x) // nfft
         seg = np.asarray(x[:n * nfft]).reshape(n, nfft) * np.hanning(nfft).astype(np.float32)
         p = np.fft.fftshift((np.abs(np.fft.fft(seg, axis=1)) ** 2).mean(axis=0)) + 1e-12
@@ -518,6 +565,15 @@ class SdrAudio(threading.Thread):
         c = nfft // 2
         db = 10 * np.log10(p[c - keep:c + keep])
         self.wide = (self.hw_centre, self.src.rate * 0.8, db.astype(np.float32))
+        self.wides = (self.wides + (self.wide,))[-4:]
+
+    def wides_after(self, last):
+        """v0.67.0: the spectra newer than `last` (at most 4): none is lost when the GUI is a little late."""
+        w = self.wides
+        for i in range(len(w) - 1, -1, -1):
+            if w[i] is last:
+                return w[i + 1:]
+        return w[-1:]                                      # another receiver or a long pause: only the newest
 
     def run(self):
         n = int(self.src.rate * self.BLOCK_S)
@@ -530,6 +586,11 @@ class SdrAudio(threading.Thread):
                 break
             if self.kind != "sdrplay":                 # (SDRplay: the main spectrum is the shared stream itself)
                 self.wide_spectrum(x)
+            if self.front is not None:
+                with self.front_lock:
+                    x = self.front.run(x)
+                if not len(x):
+                    continue
             with self.dlock:
                 y = self.demod.baseband(x)
                 a = self.demod.audio(y)

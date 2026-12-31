@@ -1,6 +1,7 @@
 """Widgets of the SSTV station: audio spectrum + waterfall in the Pd4Pdx style (green RX, red TX) and a small
 audio player (push mode) that feeds a scope while it plays."""
 import numpy as np
+import scroll_meter
 from qt import QtCore, QtGui
 from qt import QtWidgets as W
 import qt_audio as M
@@ -249,6 +250,42 @@ class AudioPlayer(QtCore.QObject):
         self.x = None
 
 
+# v0.57.0: mouse wheel fine tuning, chosen in Settings → General (QSettings wheel_step_hz, wheel_accel).
+# Ctrl = step / 10 (min 1 Hz), Shift = step x 10. Acceleration: notches turned fast (< 80 ms apart) count more,
+# up to x10, so a quick spin crosses kHz while a slow notch stays fine.
+WHEEL = {"step": 50, "accel": True}
+WHEEL_STEPS = [1, 5, 10, 25, 50, 100, 250, 500, 1000]
+_wheel_state = {"t": 0.0, "n": 0}
+
+
+def set_wheel(step_hz=None, accel=None):
+    if step_hz:
+        WHEEL["step"] = max(1, int(step_hz))
+    if accel is not None:
+        WHEEL["accel"] = bool(accel)
+
+
+def wheel_step(mods, delta, now=None):
+    """Signed Hz for one wheel event (delta = angleDelta, 120 = one notch; high resolution wheels give less)."""
+    import time as _t
+    now = _t.monotonic() if now is None else now
+    step = WHEEL["step"]
+    if mods & QtCore.Qt.ControlModifier:
+        step = max(1, step // 10)
+    elif mods & QtCore.Qt.ShiftModifier:
+        step *= 10
+    notches = delta / 120.0
+    if abs(notches) < 1:
+        notches = 1.0 if delta > 0 else -1.0
+    mult = 1
+    if WHEEL["accel"]:
+        st = _wheel_state
+        st["n"] = st["n"] + 1 if now - st["t"] < 0.08 else 0
+        st["t"] = now
+        mult = min(10, 1 + st["n"] // 3)
+    return notches * step * mult
+
+
 class RfScope(W.QWidget):
     """RF view of the demodulator channel (complex IQ at `rate`, dial in the middle): spectrum over waterfall,
     the audio passband shaded, kHz of the downlink. Click on a signal = tune it (SSB: the click lands at 1700 Hz of
@@ -271,6 +308,7 @@ class RfScope(W.QWidget):
         self.lo, self.hi = -100.0, -40.0
         self.lut = _water_lut()
         self.win = np.hanning(self.NFFT).astype(np.float32)
+        self.meter = scroll_meter.ScrollMeter()        # v0.66.0
         self.message = ""
         self.setMinimumSize(260, 150)
         self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
@@ -300,6 +338,9 @@ class RfScope(W.QWidget):
         if self.water is None or self.water.shape[1] != nb:
             self.water = np.zeros((self.ROWS, nb), np.uint8)
         hop = self.NFFT
+        rows = len(self.buf) // hop
+        if rows:
+            self.meter.add(rows, self.rate / hop)
         while len(self.buf) >= self.NFFT:
             seg = self.buf[:self.NFFT] * self.win
             self.buf = self.buf[hop:]
@@ -362,10 +403,12 @@ class RfScope(W.QWidget):
     def wheelEvent(self, e):
         if not self.dial:
             return
-        mods = e.modifiers()
-        step = 1 if mods & QtCore.Qt.ControlModifier else 100 if mods & QtCore.Qt.ShiftModifier else 10
-        k = 1 if e.angleDelta().y() > 0 else -1
-        self.tune.emit(round(self.dial * 1e6 + k * step) / 1e6)
+        d = e.angleDelta().y() or e.angleDelta().x()
+        if not d:
+            return
+        e.accept()
+        step = wheel_step(e.modifiers(), d)
+        self.tune.emit(round(self.dial * 1e6 + step) / 1e6)
 
     def paintEvent(self, event):
         p = QtGui.QPainter(self)
@@ -413,6 +456,7 @@ class RfScope(W.QWidget):
                 img = self.water_img = src.convertToFormat(QtGui.QImage.Format_RGB32)
             p.drawImage(QtCore.QRect(0, top + 1, w, h - top - 1), img)
             p.fillRect(QtCore.QRectF(self.x_of(a), top + 1, self.x_of(b) - self.x_of(a), h - top), band)
+        scroll_meter.paint(p, w - 4, top + 5, self.meter)
         if self.message:
             p.setPen(QtGui.QColor("#ffb020"))
             p.drawText(self.rect(), QtCore.Qt.AlignCenter | QtCore.Qt.TextWordWrap, self.message)

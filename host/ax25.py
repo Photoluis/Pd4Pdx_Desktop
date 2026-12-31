@@ -525,7 +525,108 @@ def aprs(frame):
     except (ValueError, IndexError):
         r["kind"] = "error"
         r["text"] = s
+    try:
+        _extras(r)
+    except (ValueError, IndexError):
+        pass
     return r
+
+
+# --- v0.59.0: course / speed, altitude and weather data (APRS 1.0.1 ch. 7 and 12) -----------------------------
+_WX_LEN = {"c": 3, "s": 3, "g": 3, "t": 3, "r": 3, "p": 3, "P": 3, "h": 2, "b": 5, "L": 3, "l": 3}
+
+
+def _num(v):
+    v = v.strip()
+    return float(v) if re.match(r"^-?\d+(\.\d+)?$", v) else None
+
+
+def weather(s):
+    """Weather fields 'c220s004g005t077r000p000P000h50b09900' -> (dict in metric units, rest of the text)."""
+    raw, i = {}, 0
+    while i < len(s) and s[i] in _WX_LEN:
+        k, n = s[i], _WX_LEN[s[i]]
+        field = s[i + 1:i + 1 + n]
+        if len(field) < n or not re.match(r"^[-\d. ]+$", field):
+            break
+        raw[k] = _num(field)
+        i += 1 + n
+    wx = {}
+    mph = 1.609344
+    if raw.get("c") is not None:
+        wx["wind_dir"] = raw["c"]
+    if raw.get("s") is not None:
+        wx["wind_kmh"] = round(raw["s"] * mph, 1)
+    if raw.get("g") is not None:
+        wx["gust_kmh"] = round(raw["g"] * mph, 1)
+    if raw.get("t") is not None:
+        wx["temp_c"] = round((raw["t"] - 32) * 5 / 9, 1)
+    if raw.get("r") is not None:
+        wx["rain1h_mm"] = round(raw["r"] * 0.254, 1)
+    if raw.get("p") is not None:
+        wx["rain24h_mm"] = round(raw["p"] * 0.254, 1)
+    if raw.get("h") is not None:
+        wx["hum"] = 100 if raw["h"] == 0 else int(raw["h"])
+    if raw.get("b") is not None:
+        wx["press_hpa"] = round(raw["b"] / 10, 1)
+    return wx, s[i:]
+
+
+def _extras(r):
+    """Course/speed ('ccc/sss', knots), altitude ('/A=aaaaaa', feet) and weather of a position or a '_' report."""
+    c = r.get("comment")
+    if r.get("kind") == "weather":                        # positionless: _MMDDHHMM c... s... g... t...
+        t = r.get("text", "")
+        wx, rest = weather(t[8:] if re.match(r"^\d{8}", t) else t)
+        if wx:
+            r["wx"], r["comment"] = wx, rest.strip()
+        return
+    if not isinstance(c, str):
+        return
+    if str(r.get("symbol", ""))[1:2] == "_" and re.match(r"^[\d. ]{3}/[\d. ]{3}", c):   # weather station
+        wx, rest = weather("c" + c[0:3] + "s" + c[4:7] + c[7:])
+        if wx:
+            r["wx"], c = wx, rest
+    elif not r.get("mic_e"):
+        m = re.match(r"^(\d{3})/(\d{3})", c)
+        if m:
+            crs, spd = int(m.group(1)), int(m.group(2))
+            if crs <= 360:
+                r["course"], r["speed_kmh"] = crs % 360, round(spd * 1.852)
+                c = c[7:]
+    m = re.search(r"/A=(-?\d{6})", c)
+    if m:
+        r["alt_m"] = round(int(m.group(1)) * 0.3048)
+        c = c[:m.start()] + c[m.end():]
+    r["comment"] = c.strip()
+
+
+# APRS symbols (primary table '/', alternate '\\'): code -> (glyph, name). Only the common ones; others = a dot.
+SYMBOLS = {"/>": ("🚗", "Car"), "/k": ("🚚", "Truck"), "/u": ("🚚", "Truck"), "/v": ("🚐", "Van"),
+           "/j": ("🚙", "Jeep"), "/<": ("🏍", "Motorcycle"), "/b": ("🚲", "Bicycle"), "/[": ("🚶", "Person"),
+           "/-": ("🏠", "House"), "/y": ("🏠", "House (Yagi)"), "/#": ("⭐", "Digipeater"),
+           "\\#": ("⭐", "Digipeater"), "/&": ("◆", "Gateway"), "\\&": ("◆", "Gateway"), "/r": ("📡", "Repeater"),
+           "/_": ("☁", "Weather station"), "\\_": ("☁", "Weather station"), "/O": ("🎈", "Balloon"),
+           "/^": ("✈", "Aircraft"), "/'": ("✈", "Small aircraft"), "/X": ("🚁", "Helicopter"),
+           "/Y": ("⛵", "Yacht"), "/s": ("🚢", "Ship"), "/R": ("🚐", "Camper"), "/a": ("🚑", "Ambulance"),
+           "/f": ("🚒", "Fire truck"), "/U": ("🚌", "Bus"), "/=": ("🚆", "Train"), "/!": ("🚓", "Police"),
+           "/`": ("📡", "Dish antenna"), "/n": ("📍", "Node"), "/l": ("💻", "Laptop"), "/$": ("☎", "Phone"),
+           "/;": ("⛺", "Campground"), "/+": ("✚", "Red Cross"), "/h": ("🏥", "Hospital"), "/E": ("👁", "Eyeball"),
+           "\\n": ("🔺", "Triangle"), "\\>": ("🚗", "Car"), "\\-": ("🏠", "House (HF)"), "/I": ("📶", "TCP/IP"),
+           "\\S": ("🛰", "Satellite"), "/S": ("🚀", "Shuttle")}
+
+
+def symbol_info(code):
+    """(glyph, name) of an APRS symbol code like '/>'; overlay characters use the alternate table entry."""
+    code = str(code or "")
+    if len(code) < 2:
+        return ("•", "")
+    if code in SYMBOLS:
+        return SYMBOLS[code]
+    alt = "\\" + code[1]
+    if code[0] not in "/\\" and alt in SYMBOLS:          # overlay (a letter or digit instead of '\\')
+        return SYMBOLS[alt]
+    return ("•", "")
 
 
 def distance(lat1, lon1, lat2, lon2):
@@ -592,7 +693,7 @@ def afsk_audio(line_bits, fs=48000.0, baud=1200.0):
     n = np.arange(int(len(line_bits) * fs / baud))
     idx = np.minimum((n * baud / fs).astype(int), len(line_bits) - 1)
     f = np.where(np.asarray(line_bits)[idx] > 0, 1200.0, 2200.0)
-    return np.sin(np.cumsum(2 * np.pi * f / fs)).astype(np.float32)
+    return np.sin(np.cumsum(2 * np.pi * f / fs, dtype=np.float64)).astype(np.float32)
 
 
 def fsk_baseband(line_bits, fs=48000.0, baud=9600.0, bt=0.5):

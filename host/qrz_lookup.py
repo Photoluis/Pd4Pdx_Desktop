@@ -154,5 +154,11 @@ def summary(d):
     out = {"call": d.get("call", ""), "name": name or d.get("nickname", ""), "country": d.get("country", ""),
            "grid": d.get("grid", ""), "qth": d.get("addr2", ""), "state": d.get("state", ""),
            "lat": d.get("lat", ""), "lon": d.get("lon", ""), "image": d.get("image", ""),
-           "class": d.get("class", ""), "qsl": d.get("qslmgr", "")}
+           "class": d.get("class", ""), "qsl": d.get("qslmgr", ""),
+           # v0.74.0 (the user, 31/12): everything useful of the station in the ROTATOR window
+           "street": d.get("addr1", ""), "zip": d.get("zip", ""), "county": d.get("county", ""),
+           "cqzone": d.get("cqzone", ""), "ituzone": d.get("ituzone", ""), "iota": d.get("iota", ""),
+           "email": d.get("email", ""), "url": d.get("url", ""), "born": d.get("born", ""),
+           "aliases": d.get("aliases", ""), "expires": d.get("expdate", ""),
+           "lotw": d.get("lotw", ""), "eqsl": d.get("eqsl", ""), "mqsl": d.get("mqsl", "")}
     return {k: v for k, v in out.items() if v}

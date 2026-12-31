@@ -58,6 +58,8 @@ en.Drivers=Install the drivers (RTL-SDR, HackRF, ADALM-Pluto, VB-CABLE; asks bef
 it.Drivers=Installa i driver (RTL-SDR, HackRF, ADALM-Pluto, VB-CABLE; chiede prima di ognuno)
 en.Launch=Start Pd4Pdx Desktop
 it.Launch=Avvia Pd4Pdx Desktop
+en.Voices=Check the 4 English voices of the spoken alerts (installs the missing ones from Windows Update, as administrator)
+it.Voices=Controlla le 4 voci inglesi degli avvisi vocali (installa quelle mancanti da Windows Update, come amministratore)
 en.DriversIcon=Pd4Pdx Desktop drivers
 it.DriversIcon=Driver di Pd4Pdx Desktop
 
@@ -81,6 +83,9 @@ Name: "{autodesktop}\Pd4Pdx Desktop"; Filename: "{app}\python\pythonw.exe"; Para
 
 [Run]
 Filename: "{app}\Installa_driver.bat"; Description: "{cm:Drivers}"; Flags: postinstall shellexec skipifsilent unchecked
+; v0.57.1: always, before the last page: checks the 4 English alert voices and installs the missing ones (en-US / en-GB,
+; Windows Update, one administrator prompt only if something is missing)
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\install_voices.ps1"" -Quiet"; WorkingDir: "{app}"; StatusMsg: "{cm:Voices}"; Flags: runhidden skipifsilent waituntilterminated
 Filename: "{app}\python\pythonw.exe"; Parameters: "-B ""{app}\host\tx_gui.py"""; WorkingDir: "{app}"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]

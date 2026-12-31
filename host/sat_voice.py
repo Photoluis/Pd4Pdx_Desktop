@@ -17,18 +17,26 @@ import wave
 import numpy as np
 
 VOICES = {                         # key: (label, preferred names, fallback names, pitch of the fallback)
-    "m1": ("Male 1", ["Microsoft David Desktop", "Microsoft David"], [], 1.0),
-    "m2": ("Male 2", ["Microsoft Mark", "Microsoft George", "Microsoft Guy"],
+    "m1": ("Male 1", ["Microsoft David", "Microsoft David Desktop"], [], 1.0),
+    "m2": ("Male 2", ["Microsoft Mark", "Microsoft George", "Microsoft Guy", "Microsoft Ryan", "Microsoft James",
+                      "Microsoft Sean", "Microsoft Ravi"],
            ["Microsoft David Desktop", "Microsoft David"], 0.88),
-    "f1": ("Female 1", ["Microsoft Zira Desktop", "Microsoft Zira"], [], 1.0),
+    "f1": ("Female 1", ["Microsoft Zira", "Microsoft Zira Desktop"], [], 1.0),
     "f2": ("Female 2", ["Microsoft Hazel Desktop", "Microsoft Hazel", "Microsoft Susan", "Microsoft Linda",
-                        "Microsoft Heera", "Microsoft Catherine", "Microsoft Aria", "Microsoft Jenny"],
+                        "Microsoft Heera", "Microsoft Catherine", "Microsoft Aria", "Microsoft Jenny",
+                        "Microsoft Libby", "Microsoft Sonia", "Microsoft Heather"],
            ["Microsoft Zira", "Microsoft Zira Desktop"], 1.1),
 }
+# v0.57.0: the English voices of Windows ("Speech" language features). en-US gives David, Zira, Mark;
+# en-GB gives Hazel, George, Susan = the second female voice.
+VOICE_PACKS = ["en-US", "en-GB"]
+TTS_PS1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tts_windows.ps1")
 ESPEAK = {"m1": ("en-us+m3", 1.0), "m2": ("en-gb+m1", 1.0), "f1": ("en-us+f2", 1.0), "f2": ("en-gb+f4", 1.0)}
 EVERY = [0, 60, 120, 300]
-# PowerShell 7 (.NET) also sees the newer voices (Mark...) that Windows PowerShell 5.1 does not list
-PS = shutil.which("pwsh") or "powershell"          # position during the pass every N s (0 = never)
+# v0.57.0: Windows PowerShell 5.1 (on every Windows 10/11) with tts_windows.ps1: WinRT sees all the voices of
+# Windows (David, Zira, Mark, Hazel...). Before, PowerShell 7 was needed for Mark and a new PC without it had
+# only the voices of its own language (an Italian Windows 11: Elsa only).
+PS = "powershell"
 
 
 def cache_dir():
@@ -41,24 +49,92 @@ def cache_dir():
 
 
 _installed = None
+_voices = None          # v0.57.0: [(engine, name, language, gender)]
+
+
+def parse_voice_list(text):
+    out = []
+    for line in str(text).splitlines():
+        p = line.strip().split("|")
+        if len(p) >= 4 and p[0] in ("winrt", "sapi") and p[1]:
+            out.append((p[0], p[1].strip(), p[2].strip(), p[3].strip()))
+    return out
+
+
+def voice_table(refresh=False):
+    """[(engine, name, language, gender)] of Windows (WinRT first, then SAPI), [] elsewhere or on error."""
+    global _voices, _installed
+    if _voices is not None and not refresh:
+        return _voices
+    _voices = []
+    _installed = None
+    if sys.platform == "win32":
+        try:
+            out = subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", TTS_PS1,
+                                  "list"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 timeout=30, creationflags=0x08000000).stdout
+            _voices = parse_voice_list(out)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return _voices
 
 
 def installed_voices():
-    """Names of the SAPI voices (Windows), [] elsewhere or on error."""
+    """Names of the voices (Windows: WinRT first, then SAPI), [] elsewhere or on error."""
     global _installed
     if _installed is not None:
         return _installed
-    _installed = []
-    if sys.platform == "win32":
-        ps = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-              "$s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name }")
-        try:
-            out = subprocess.run([PS, "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
-                                 text=True, timeout=20, creationflags=0x08000000).stdout
-            _installed = [x.strip() for x in out.splitlines() if x.strip()]
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return _installed
+    table = voice_table()                 # first: it resets _installed when it reads the list again
+    names = []
+    for _e, n, _l, _g in table:
+        if n not in names:
+            names.append(n)
+    _installed = names
+    return names
+
+
+def engine_of(name):
+    for e, n, _l, _g in voice_table():
+        if n == name:
+            return e
+    return "sapi"
+
+
+def voice_status(names=None):
+    """v0.57.0: {key: (label, voice, pitch, own)} + list of missing English packs. own = the slot has its own voice
+    (not the fallback with another pitch). Missing = en-US without David/Zira/Mark, en-GB without a second female."""
+    names = installed_voices() if names is None else names
+    slots = {}
+    for key, (label, pref, _fall, _p) in VOICES.items():
+        name, pitch = pick_voice(key, names)
+        slots[key] = (label, name, pitch, any(n in names for n in pref))
+    langs = {l for _e, _n, l, _g in voice_table()} if names is None else set()
+    us = any(x in n for n in names for x in ("David", "Zira", "Mark"))
+    missing = []
+    if not us and "en-US" not in langs:
+        missing.append("en-US")
+    if not slots["f2"][3]:
+        missing.append("en-GB")
+    return slots, missing
+
+
+def install_voices_script():
+    """tools/install_voices.ps1 of the program (checks, then adds the missing Windows voices as administrator)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in (os.path.join(here, "..", "tools", "install_voices.ps1"), os.path.join(here, "install_voices.ps1")):
+        if os.path.exists(p):
+            return os.path.normpath(p)
+    return ""
+
+
+def install_voices():
+    """Opens the voice installer in its own console (it asks for the administrator only if voices are missing)."""
+    script = install_voices_script()
+    if not script or sys.platform != "win32":
+        return False
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
+                     creationflags=0x00000010)          # CREATE_NEW_CONSOLE: the user sees what happens
+    return True
 
 
 def pick_voice(key, names=None):
@@ -108,14 +184,13 @@ def synthesize(text, key, path):
     tmp = path + ".raw.wav"
     if sys.platform == "win32":
         name, pitch = pick_voice(key)
-        ps = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-              "if ($env:PDX_VOICE) { try { $s.SelectVoice($env:PDX_VOICE) } catch {} }; $s.Rate = 0; "
-              "$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, "
-              "[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); "
-              "$s.SetOutputToWaveFile($env:PDX_OUT, $f); $s.Speak($env:PDX_TEXT); $s.Dispose()")
-        env = dict(os.environ, PDX_VOICE=name, PDX_OUT=tmp, PDX_TEXT=text)
-        subprocess.run([PS, "-NoProfile", "-NonInteractive", "-Command", ps], env=env, capture_output=True,
-                       timeout=30, creationflags=0x08000000, check=True)
+        env = dict(os.environ, PDX_VOICE=name, PDX_OUT=tmp, PDX_TEXT=text, PDX_ENGINE=engine_of(name))
+        subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", TTS_PS1, "say"],
+                       env=env, capture_output=True, timeout=30, creationflags=0x08000000, check=True)
+        if not os.path.exists(tmp) and env["PDX_ENGINE"] == "winrt":      # WinRT refused: SAPI with any voice
+            env["PDX_ENGINE"] = "sapi"
+            subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", TTS_PS1,
+                            "say"], env=env, capture_output=True, timeout=30, creationflags=0x08000000, check=True)
     else:
         exe = shutil.which("espeak-ng") or shutil.which("espeak")
         if not exe:
@@ -134,7 +209,7 @@ def synthesize(text, key, path):
 
 
 def wav_for(text, key):
-    h = hashlib.sha1(f"{key}|{text}".encode("utf-8")).hexdigest()[:16]
+    h = hashlib.sha1(f"{key}|{pick_voice(key)}|{text}".encode("utf-8")).hexdigest()[:16]   # new voice = new file
     path = os.path.join(cache_dir(), f"{key}_{h}.wav")
     if not os.path.exists(path):
         synthesize(text, key, path)

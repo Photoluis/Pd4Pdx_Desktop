@@ -47,3 +47,5 @@ sdr/hsmodem/
 firmware_pico/
 # wdi-simple (libwdi 1.5.1, LGPL) built with MSYS2 UCRT64 + WinUSB coinstallers of WDK 7.1: WinUSB for RTL-SDR/HackRF
 sdr/wdi/
+# librade (RADE digital voice, BSD) built by tools/build_rade.sh
+sdr/rade/

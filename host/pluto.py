@@ -15,6 +15,8 @@ import time
 
 import numpy as np
 
+import freq_cal
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB_DIR = os.path.join(os.path.dirname(HERE), "sdr", "libiio")
 FACTORY_URI = "ip:192.168.2.1"      # Analog Devices default (config.txt: ipaddr = 192.168.2.1)
@@ -125,6 +127,18 @@ def _phy_attr(ch, name, value):
     ch.attrs[name].value = str(value)
 
 
+def note_range(kind, lo):
+    """v0.74.0: the tuning range the board itself declares, for the band lamps: '[325000000 1 3800000000]' = stock."""
+    try:
+        v = lo.attrs["frequency_available"].value.strip("[] ").split()
+        a, b = float(v[0]) / 1e6, float(v[-1]) / 1e6
+    except (KeyError, OSError, ValueError, IndexError, AttributeError):
+        return
+    if 0 < a < b:
+        import band_views
+        band_views.MEASURED[kind] = (a, b)
+
+
 def _full_rate(dev, output, rate):
     """The Pluto FPGA has a x8 decimator (RX) / interpolator (TX) after the AD9361: when another program left it on,
     the stream is 1/8 of the rate (seen: 2.4 MS/s set, 0.3 MS/s delivered). Set it to the full rate."""
@@ -149,6 +163,17 @@ def wide_link(uri):
 
 class PlutoRx:
     """IQ source: `read(n)` -> complex64, `rate`, `close()`. A thread refills the IIO buffer without pause."""
+    ppm = 0.0                                             # v0.65.0: crystal error (freq_cal.py)
+    wide_rate, WIDE_BLOCK = WIDE_RATE, 131072             # (PLUTO+, pluto_plus.PlusRx: 10 MS/s, longer blocks)
+
+    def _prepare(self, phy):
+        """Before anything is set (PLUTO+: TX oscillator off)."""
+
+    def _wide_ok(self, uri, phy):
+        return wide_link(uri) and not tx_busy_narrow(phy)
+
+    def _wide_mark(self):
+        _WIDE_RX.add(id(self))
 
     def __init__(self, freq_hz, sr, gain_db=None, uri=DEFAULT_URI, wide=False):
         iio = load_iio()
@@ -157,11 +182,12 @@ class PlutoRx:
         self.adc = self.ctx.find_device("cf-ad9361-lpc")
         if phy is None or self.adc is None:
             raise IOError("ADALM-Pluto: AD9361 not found at " + uri)
+        self._prepare(phy)
         hw_rate, self.decim = rx_rate(sr)
         # v0.55.0: wide = 4.8 MS/s without decimation (the narrow modes), unless a TX is on air at another clock
-        self.wide = bool(wide) and wide_link(uri) and not tx_busy_narrow(phy)
+        self.wide = bool(wide) and self._wide_ok(uri, phy)
         if self.wide:
-            hw_rate, self.decim = WIDE_RATE, 1
+            hw_rate, self.decim = self.wide_rate, 1
         rx = phy.find_channel("voltage0", False)
         _phy_attr(rx, "sampling_frequency", int(hw_rate))
         # analog filter as wide as the band delivered (after the software decimation): flat where it is shown
@@ -172,7 +198,9 @@ class PlutoRx:
             _phy_attr(rx, "gain_control_mode", "manual")
             _phy_attr(rx, "hardwaregain", f"{float(gain_db):.0f}")
         self.lo = phy.find_channel("altvoltage0", True)
-        _phy_attr(self.lo, "frequency", int(freq_hz))                                         # RX LO
+        note_range("plutoplus" if getattr(self, "NAME", "") == "PLUTO+" else "pluto", self.lo)
+        self.ppm = freq_cal.ctx_ppm(self.ctx)
+        _phy_attr(self.lo, "frequency", int(round(freq_cal.hw(freq_hz, self.ppm))))           # RX LO
         self.rx_ch, self.freq_hz, self.hw_rate = rx, int(freq_hz), int(hw_rate)
         self.foreign, self.foreign_t = "", 0.0          # v0.47.2: RX LO or clock changed by another program
         self.rate = hw_rate / self.decim
@@ -186,7 +214,7 @@ class PlutoRx:
         _full_rate(self.adc, False, hw_rate)
         for name in ("voltage0", "voltage1"):
             self.adc.find_channel(name, False).enabled = True
-        self.block = 131072
+        self.block = self.WIDE_BLOCK if self.wide else 131072
         try:
             self.adc.set_kernel_buffers_count(KERNEL_BUFFERS)  # v0.56.2: ~0.2 s of slack against short pauses
         except Exception:
@@ -199,7 +227,7 @@ class PlutoRx:
         self.thread = threading.Thread(target=self._reader, daemon=True)
         self.thread.start()
         if self.wide:
-            _WIDE_RX.add(id(self))
+            self._wide_mark()
 
     def _filter(self, x):
         if self.decim == 1:
@@ -212,11 +240,12 @@ class PlutoRx:
         while self.running:
             try:
                 self.buf.refill()
-                raw = np.frombuffer(self.buf.read(), np.int16).astype(np.float32) / 2048.0
+                raw = np.frombuffer(self.buf.read(), np.int16).astype(np.float32)
+                raw /= 2048.0
             except Exception as e:
                 self.error = str(e) or "Pluto read error"
                 break
-            x = self._filter((raw[0::2] + 1j * raw[1::2]).astype(np.complex64))
+            x = self._filter(raw.view(np.complex64))      # v0.64.0: same samples, without two more copies
             now = time.time()
             if now - self.foreign_t >= 1.0:
                 self.foreign_t = now
@@ -241,7 +270,7 @@ class PlutoRx:
             rate = float(self.rx_ch.attrs["sampling_frequency"].value)
         except Exception:
             return None
-        if abs(lo - self.freq_hz) > 1000:
+        if abs(lo - freq_cal.hw(self.freq_hz, self.ppm)) > 1000:
             return f"RX LO {lo / 1e6:.3f} MHz instead of {self.freq_hz / 1e6:.3f}"
         if abs(rate - self.hw_rate) > 0.005 * self.hw_rate:
             return f"RX clock {rate / 1e6:.3f} MS/s instead of {self.hw_rate / 1e6:.3f}"
@@ -250,7 +279,8 @@ class PlutoRx:
     def tune(self, freq_hz):
         """New RX LO; the samples of the old frequency (buffered or in flight) are dropped by the caller's read."""
         self.freq_hz = int(freq_hz)
-        _phy_attr(self.lo, "frequency", int(freq_hz))
+        self.ppm = freq_cal.ctx_ppm(getattr(self, "ctx", None))
+        _phy_attr(self.lo, "frequency", int(round(freq_cal.hw(freq_hz, self.ppm))))
         with self.lock:
             self.chunks, self.have = [], 0
 
@@ -401,6 +431,7 @@ class PlutoTx:
     """DVB-S/S2 IQ to the Pluto (or to a file with uri 'file:PATH', no RF). write(complex samples) blocks at the
     pace of the DAC. Level: TX attenuation `gain_db` (0 .. -89.75 dB)."""
 
+    ppm = 0.0                                 # v0.65.0: crystal error (freq_cal.py)
     PEAK = 0.7 * 32767 / 1.45                 # RRC 0.35 peaks ~1.45x the symbol amplitude: no clipping in the DAC
 
     def __init__(self, freq_hz, rate, gain_db=-20.0, uri=DEFAULT_URI, interp=None):
@@ -428,7 +459,8 @@ class PlutoTx:
         _phy_attr(tx, "rf_bandwidth", int(rate))
         _phy_attr(tx, "hardwaregain", f"{max(-89.75, min(0.0, float(gain_db))):.2f}")
         lo = self.phy.find_channel("altvoltage1", True)
-        _phy_attr(lo, "frequency", int(freq_hz))
+        self.ppm = freq_cal.ctx_ppm(self.ctx)
+        _phy_attr(lo, "frequency", int(round(freq_cal.hw(freq_hz, self.ppm))))
         _phy_attr(lo, "powerdown", 0)
         _full_rate(self.dac, True, self.dac_rate)
         for name in ("voltage0", "voltage1"):
@@ -464,7 +496,7 @@ class PlutoTx:
             return f"sample rate {rate / 1e6:.3f} MS/s instead of {dac_rate / 1e6:.3f}"
         if abs(dds - dac_rate) > 0.005 * dac_rate:
             return f"DAC interpolation: {dds / 1e6:.3f} MS/s instead of {dac_rate / 1e6:.3f}"
-        if abs(lo - self.freq_hz) > 1000:
+        if abs(lo - freq_cal.hw(self.freq_hz, self.ppm)) > 1000:
             return f"TX LO {lo / 1e6:.3f} MHz instead of {self.freq_hz / 1e6:.3f}"
         return None
 
@@ -503,6 +535,14 @@ class PlutoTx:
             self.ctx = None
 
 
+def open_tx(freq_hz, rate, gain_db, uri):
+    """PlutoTx, or the PLUTO+ for an address "plus+ip:..." (v0.72.0)."""
+    if uri.startswith("plus+"):
+        import pluto_plus
+        return pluto_plus.PlusTx(freq_hz, rate, gain_db, uri[5:])
+    return PlutoTx(freq_hz, rate, gain_db, uri)
+
+
 def read_level(path, last_mtime):
     """Level file written by the GUI while on air: (attenuation dB, mtime), or (None, last_mtime) when unchanged."""
     try:
@@ -516,15 +556,17 @@ def read_level(path, last_mtime):
 
 
 def transmit(src, enc, mod, fec, sr, freq_mhz, gain_db, uri, seconds=0, stop_file=None, log=print, level_file=None,
-             spectrum=None, make_tx=None, harmonic=1):
+             spectrum=None, make_tx=None, harmonic=1, if_lo=0.0):
     """TX loop of tx_dvbs.py --pluto / --hackrf: TS -> encoder -> symbols -> RRC -> Pluto or HackRF (or file).
     level_file: written by the GUI when the Level slider moves on air -> new TX attenuation at once (12/12).
     make_tx(freq_hz, rate, gain_db): another transmitter with the PlutoTx interface (hackrf.HackrfTx)."""
     rate = tx_rate(sr)
     sps = rate / sr
     shaper = Shaper(int(round(sps))) if abs(sps - round(sps)) < 1e-9 else FracShaper(sr, rate)
-    dev_mhz = freq_mhz / harmonic                     # v0.56.0: 3 cm = the SDR on f / 3, cube-root samples
-    tx = make_tx(dev_mhz * 1e6, rate, gain_db) if make_tx else PlutoTx(dev_mhz * 1e6, rate, gain_db, uri)
+    dev_mhz = (freq_mhz - if_lo) / harmonic           # v0.56.0: 3 cm = the SDR on f / 3, cube-root samples; v0.76.0: IF
+    if if_lo:
+        log(f"CONVERTER: SDR at {dev_mhz:.6f} MHz + LO {if_lo:.6f} = {freq_mhz:.6f} MHz")
+    tx = make_tx(dev_mhz * 1e6, rate, gain_db) if make_tx else open_tx(dev_mhz * 1e6, rate, gain_db, uri)
     if harmonic > 1:
         import harmonic as H
         tx.root = H.Root(harmonic)
@@ -554,7 +596,7 @@ def transmit(src, enc, mod, fec, sr, freq_mhz, gain_db, uri, seconds=0, stop_fil
                     log(f"{name} TX STOPPED: {why}")
                     break
                 if why:
-                    log("PLUTO TX STOPPED: another program changed the Pluto (" + why + "). The Pluto has one clock "
+                    log(f"{name} TX STOPPED: another program changed the Pluto (" + why + "). The Pluto has one clock "
                         "for RX and TX: do not receive with another program on the same Pluto while transmitting.")
                     break
             if stop_file and os.path.exists(stop_file):
@@ -575,7 +617,7 @@ def transmit(src, enc, mod, fec, sr, freq_mhz, gain_db, uri, seconds=0, stop_fil
     finally:
         tx.close()
         log(f"{name} IQ file closed" if to_file else
-            "HACKRF TX END (RF amp off, device closed)" if make_tx else "PLUTO TX END (LO off, attenuation -89.75 dB)")
+            "HACKRF TX END (RF amp off, device closed)" if make_tx else f"{name} TX END (LO off, attenuation -89.75 dB)")
     return rate
 
 

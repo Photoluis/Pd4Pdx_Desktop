@@ -106,7 +106,18 @@ def font(px, bold=False):
 
 
 class WorldMap(W.QWidget):
-    """Equirectangular map (Natural Earth, public domain) with grid, ground tracks, footprint, station, satellite."""
+    """Equirectangular map (Natural Earth, public domain) with grid, ground tracks, footprint, station, satellite.
+    v0.57.1: double click = `picked(lat, lon)` (the window turns the rotator to that point)."""
+    picked = QtCore.Signal(float, float)
+
+    def mouseDoubleClickEvent(self, e):
+        r = self.area()
+        pt = e.position() if hasattr(e, "position") else e.localPos()
+        if r.contains(pt):
+            lon = (pt.x() - r.left()) / r.width() * 360 - 180
+            lat = 90 - (pt.y() - r.top()) / r.height() * 180
+            self.picked.emit(lat, lon)
+        e.accept()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -117,6 +128,7 @@ class WorldMap(W.QWidget):
         self.station = None              # (lat, lon, label)
         self.sat = None                  # (lat, lon, label)
         self.foot = 0.0                  # footprint radius, degrees
+        self.target = None               # v0.57.1: point chosen with a double click (lat, lon, label)
         self.setMinimumSize(400, 200)
         self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
 
@@ -186,7 +198,25 @@ class WorldMap(W.QWidget):
             p.setPen(QtGui.QPen(QtGui.QColor(col), 2))
             self.polyline(p, r, pts)
         p.setFont(font(max(12, r.height() / 30)))
-        for what, col in ((self.station, C["red"]), (self.sat, C["yellow"])):
+        if self.target is not None and self.station is not None:   # v0.57.1: great circle to the chosen point
+            la1, lo1 = math.radians(self.station[0]), math.radians(self.station[1])
+            la2, lo2 = math.radians(self.target[0]), math.radians(self.target[1])
+            dd = math.acos(max(-1.0, min(1.0, math.sin(la1) * math.sin(la2) +
+                                         math.cos(la1) * math.cos(la2) * math.cos(lo2 - lo1))))
+            arc = []
+            for k in range(41):
+                f = k / 40
+                if dd < 1e-9:
+                    break
+                a_ = math.sin((1 - f) * dd) / math.sin(dd)
+                b_ = math.sin(f * dd) / math.sin(dd)
+                x = a_ * math.cos(la1) * math.cos(lo1) + b_ * math.cos(la2) * math.cos(lo2)
+                y = a_ * math.cos(la1) * math.sin(lo1) + b_ * math.cos(la2) * math.sin(lo2)
+                z = a_ * math.sin(la1) + b_ * math.sin(la2)
+                arc.append((math.degrees(math.atan2(z, math.hypot(x, y))), math.degrees(math.atan2(y, x))))
+            p.setPen(QtGui.QPen(QtGui.QColor("#6ec6ff"), 2, QtCore.Qt.DashLine))
+            self.polyline(p, r, arc)
+        for what, col in ((self.station, C["red"]), (self.sat, C["yellow"]), (self.target, "#6ec6ff")):
             if what is None:
                 continue
             c = self.xy(r, what[0], what[1])
@@ -298,14 +328,17 @@ class PassSky(W.QWidget):
 
 
 class Compass(W.QWidget):
-    """Azimuth dial of a pass: arc from AOS to LOS, AOS (green) / LOS (red) / max elevation (yellow dotted) azimuths,
-    the satellite now and the rotator."""
+    """v0.57.1 (the user, 30/12: the old dial was "strange", lines from the centre for AOS / LOS / max): azimuth dial
+    as a ring. The pass is an arc ON the ring from AOS (amber dot) to LOS (red dot), the azimuth of the maximum
+    elevation a yellow mark on the ring, the satellite now a dashed amber line from the centre, the rotator a blue
+    needle; title on top, satellite azimuth in a box in the middle, state (in view / below the horizon, EL) below."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.aos = self.los = self.tca = None      # azimuths
         self.path = []                             # azimuths of the pass (direction of the arc)
-        self.sat = self.rotor = None
+        self.sat = self.rotor = self.sat_el = None
+        self.name = ""
         self.text = ""
         self.setMinimumSize(180, 180)
         self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
@@ -315,10 +348,14 @@ class Compass(W.QWidget):
         self.aos = self.path[0] if self.path else None
         self.los = self.path[-1] if self.path else None
         self.tca, self.text = tca_az, text
+        self.setToolTip(text + ("  ·  " + T("yellow mark = azimuth of the maximum elevation") if tca_az is not None
+                                else ""))
         self.update()
 
-    def set_live(self, sat_az, rotor_az):
-        self.sat, self.rotor = sat_az, rotor_az
+    def set_live(self, sat_az, rotor_az, sat_el=None, name=None):
+        self.sat, self.rotor, self.sat_el = sat_az, rotor_az, sat_el
+        if name is not None:
+            self.name = name
         self.update()
 
     def paintEvent(self, _e):
@@ -326,53 +363,126 @@ class Compass(W.QWidget):
         p.setRenderHint(QtGui.QPainter.Antialiasing)
         p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
         w, h = self.width(), self.height()
-        fs = max(11, min(w, h) / 22)
-        p.setFont(font(fs))
-        r = min(w, h) / 2 - fs * 1.8
-        cx, cy = w / 2, h / 2
+        fs = max(10, min(w, h) / 26)
+        title_h = fs * 1.6
+        foot_h = fs * 1.6 if self.sat_el is not None else 0
+        side = min(w, h - title_h - foot_h)
+        cx, cy = w / 2, title_h + (h - title_h - foot_h) / 2
+        r = side / 2 - fs * 1.7                    # outer edge of the ring
+        band = max(8.0, r * 0.11)                  # width of the ring
+        ri = r - band                              # inner edge
 
         def at(az, rr):
             a = math.radians(az)
             return QtCore.QPointF(cx + rr * math.sin(a), cy - rr * math.cos(a))
-        p.setPen(QtGui.QPen(QtGui.QColor("#2b6cb0"), 2))
-        p.setBrush(QtGui.QColor("#0b1a2a"))
-        p.drawEllipse(QtCore.QPointF(cx, cy), r, r)
-        for az in range(0, 360, 10):
-            p.setPen(QtGui.QPen(QtGui.QColor(C["muted"] if az % 30 else C["text"]), 1 if az % 30 else 2))
-            p.drawLine(at(az, r), at(az, r * (0.92 if az % 30 else 0.86)))
+        # title
         p.setPen(QtGui.QColor(C["text"]))
-        for az, t in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
-            pt = at(az, r + fs)
-            p.drawText(QtCore.QRectF(pt.x() - fs, pt.y() - fs * 0.75, 2 * fs, 1.5 * fs), QtCore.Qt.AlignCenter, t)
-        p.setPen(QtGui.QColor(C["muted"]))
-        for az in (30, 60, 120, 150, 210, 240, 300, 330):
-            pt = at(az, r * 0.74)
-            p.drawText(QtCore.QRectF(pt.x() - fs * 1.5, pt.y() - fs * 0.7, 3 * fs, 1.4 * fs),
-                       QtCore.Qt.AlignCenter, str(az))
-        if len(self.path) > 1:                                     # the arc swept during the pass
-            p.setPen(QtGui.QPen(QtGui.QBrush(QtGui.QColor(67, 214, 90, 170)), max(4, r * 0.05), QtCore.Qt.SolidLine, QtCore.Qt.FlatCap))
+        p.setFont(font(fs * 1.05, True))
+        title = T("AZIMUTH") + (f" · {self.name}" if self.name else "")
+        p.drawText(QtCore.QRectF(0, 2, w, title_h), QtCore.Qt.AlignCenter, title)
+        # ring
+        p.setPen(QtGui.QPen(QtGui.QColor("#3d5a80"), 2))
+        p.setBrush(QtGui.QColor("#13243a"))
+        p.drawEllipse(QtCore.QPointF(cx, cy), r, r)
+        p.setPen(QtGui.QPen(QtGui.QColor("#2a3d55"), 1))
+        p.setBrush(QtGui.QColor("#0f1d2e"))
+        p.drawEllipse(QtCore.QPointF(cx, cy), ri, ri)
+        for az in range(0, 360, 5):
+            if az % 90 == 0:
+                col, wd, ln = "#e6edf3", 3, band * 0.95
+            elif az % 30 == 0:
+                col, wd, ln = "#c9d3dd", 2.2, band * 0.75
+            elif az % 10 == 0:
+                col, wd, ln = "#6f86a3", 1.2, band * 0.45
+            else:
+                col, wd, ln = "#4a5f7a", 1.0, band * 0.28
+            p.setPen(QtGui.QPen(QtGui.QColor(col), wd, QtCore.Qt.SolidLine, QtCore.Qt.FlatCap))
+            p.drawLine(at(az, r), at(az, r - ln))
+        # the pass: arc on the ring
+        if len(self.path) > 1:
+            pen = QtGui.QPen(QtGui.QColor(67, 214, 90, 200), band * 0.55, QtCore.Qt.SolidLine, QtCore.Qt.FlatCap)
+            p.setPen(pen)
+            rr = r - band * 0.5
+            path = QtGui.QPainterPath(at(self.path[0], rr))
+            acc = self.path[0]
             for a, b in zip(self.path, self.path[1:]):
                 d = (b - a + 540) % 360 - 180
-                p.drawLine(at(a, r * 0.95), at(a + d, r * 0.95))
-        for az, col, style in ((self.aos, C["green"], QtCore.Qt.SolidLine), (self.los, C["red"], QtCore.Qt.SolidLine),
-                               (self.tca, C["yellow"], QtCore.Qt.DashLine)):
+                steps = max(1, int(abs(d) / 2))
+                for k in range(1, steps + 1):
+                    path.lineTo(at(acc + d * k / steps, rr))
+                acc += d
+            p.setBrush(QtCore.Qt.NoBrush)
+            p.drawPath(path)
+        # cardinal letters outside, degrees inside
+        p.setFont(font(fs * 1.25, True))
+        p.setPen(QtGui.QColor(C["text"]))
+        for az, t in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
+            pt = at(az, r + fs * 1.0)
+            p.drawText(QtCore.QRectF(pt.x() - fs * 1.2, pt.y() - fs * 0.8, 2.4 * fs, 1.6 * fs), QtCore.Qt.AlignCenter, t)
+        p.setFont(font(fs * 0.95))
+        p.setPen(QtGui.QColor("#aab6c4"))
+        for az in (30, 60, 120, 150, 210, 240, 300, 330):
+            pt = at(az, ri - fs * 1.25)
+            p.drawText(QtCore.QRectF(pt.x() - fs * 1.8, pt.y() - fs * 0.7, 3.6 * fs, 1.4 * fs),
+                       QtCore.Qt.AlignCenter, f"{az}°")
+        # azimuth of the maximum elevation: yellow mark across the ring
+        if self.tca is not None:
+            p.setPen(QtGui.QPen(QtGui.QColor(C["yellow"]), 3, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
+            p.drawLine(at(self.tca, r + 2), at(self.tca, ri - 2))
+        # rotator: blue needle
+        if self.rotor is not None:
+            p.setPen(QtGui.QPen(QtGui.QColor("#6ec6ff"), max(3, fs * 0.35), QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
+            p.drawLine(QtCore.QPointF(cx, cy), at(self.rotor, ri - 2))
+        # satellite now: dashed line from the centre to the ring
+        if self.sat is not None:
+            pen = QtGui.QPen(QtGui.QColor("#f0b93a"), max(2, fs * 0.25), QtCore.Qt.CustomDashLine, QtCore.Qt.FlatCap)
+            pen.setDashPattern([3, 3])
+            p.setPen(pen)
+            p.drawLine(QtCore.QPointF(cx, cy), at(self.sat, ri))
+            p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
+            p.setBrush(QtGui.QColor("#f0b93a"))
+            p.drawEllipse(at(self.sat, r - band * 0.5), band * 0.32, band * 0.32)
+        # AOS / LOS dots with their labels
+        dot = band * 0.42
+        p.setFont(font(fs * 1.0, True))
+        for az, col, label in ((self.aos, "#e3a948", "AOS"), (self.los, "#e05a4f", "LOS")):
             if az is None:
                 continue
-            p.setPen(QtGui.QPen(QtGui.QColor(col), 2, style))
-            p.drawLine(QtCore.QPointF(cx, cy), at(az, r * 0.9))
-        if self.rotor is not None:
-            p.setPen(QtGui.QPen(QtGui.QColor(C["cyan"]), 4))
-            p.drawLine(QtCore.QPointF(cx, cy), at(self.rotor, r * 0.8))
+            p.setPen(QtCore.Qt.NoPen)
+            p.setBrush(QtGui.QColor(col))
+            c = at(az, r - band * 0.5)
+            p.drawEllipse(c, dot, dot)
+            t = at(az, r + fs * 0.15)
+            off = QtCore.QPointF(fs * 1.6 * (1 if math.sin(math.radians(az)) >= 0 else -1), -fs * 0.2)
+            p.setPen(QtGui.QColor(col))
+            p.drawText(QtCore.QRectF(t.x() + off.x() - fs * 1.6, t.y() + off.y() - fs * 0.7, 3.2 * fs, 1.4 * fs),
+                       QtCore.Qt.AlignCenter, label)
+        # centre
+        p.setPen(QtCore.Qt.NoPen)
+        p.setBrush(QtGui.QColor("#ffffff"))
+        p.drawEllipse(QtCore.QPointF(cx, cy), max(4, fs * 0.42), max(4, fs * 0.42))
+        # box with the azimuth of the satellite (below the centre)
         if self.sat is not None:
-            p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
-            p.setBrush(QtGui.QColor(C["yellow"]))
-            p.drawEllipse(at(self.sat, r * 0.95), 7, 7)
-        p.setPen(QtGui.QPen(QtGui.QColor("#000000"), 1))
-        p.setBrush(QtGui.QColor(C["text"]))
-        p.drawEllipse(QtCore.QPointF(cx, cy), 4, 4)
-        if self.text:
-            p.setPen(QtGui.QColor(C["muted"]))
-            p.drawText(QtCore.QRectF(4, 2, w - 8, fs * 1.4), QtCore.Qt.AlignLeft, self.text)
+            bw, bh = min(ri * 1.2, fs * 10), fs * 3.0
+            box = QtCore.QRectF(cx - bw / 2, cy + fs * 1.2, bw, bh)
+            p.setPen(QtGui.QPen(QtGui.QColor("#2c3a4c"), 1.5))
+            p.setBrush(QtGui.QColor(10, 14, 22, 235))
+            p.drawRoundedRect(box, fs * 0.5, fs * 0.5)
+            p.setPen(QtGui.QColor("#c9d3dd"))
+            p.setFont(font(fs * 0.8))
+            p.drawText(QtCore.QRectF(box.x(), box.y() + fs * 0.25, bw, fs * 1.1), QtCore.Qt.AlignCenter,
+                       T("SATELLITE AZ"))
+            p.setPen(QtGui.QColor(C["yellow"]))
+            p.setFont(font(fs * 1.4, True))
+            p.drawText(QtCore.QRectF(box.x(), box.y() + fs * 1.25, bw, fs * 1.6), QtCore.Qt.AlignCenter,
+                       f"{self.sat:.1f}°")
+        # state under the dial
+        if self.sat_el is not None:
+            up = self.sat_el >= 0
+            p.setPen(QtGui.QColor(C["green"] if up else "#e3a948"))
+            p.setFont(font(fs * 1.0))
+            p.drawText(QtCore.QRectF(0, h - foot_h - 2, w, foot_h), QtCore.Qt.AlignCenter,
+                       (T("IN VIEW") if up else T("BELOW THE HORIZON")) + f" · EL {self.sat_el:+.1f}°")
         p.end()
 
 
@@ -605,7 +715,7 @@ class RotatorView(W.QWidget):
         head = W.QFrame()
         head.setObjectName("rvHead")
         hl = W.QHBoxLayout(head)
-        hl.setContentsMargins(24, 10, 24, 10)
+        hl.setContentsMargins(24, 10, 46, 10)
         self.h_title = W.QLabel("SAT TRACKING")
         self.h_title.setFont(font(32))
         self.h_badge = LiveBadge(None, 20)
@@ -618,11 +728,31 @@ class RotatorView(W.QWidget):
         hl.addStretch(1)
         hl.addWidget(self.h_right)
         lay.addWidget(head)
+        # v0.74.0 (the user, 31/12): two pages: the satellite, or the station on the ground the antenna points at
+        self.k_sat, self.k_link = W.QPushButton(T("SATELLITE")), W.QPushButton(T("GROUND STATION"))
+        self.k_set = W.QPushButton("⚙ " + T("ROTATOR SETTINGS"))
+        for n, (k, on) in enumerate(((self.k_sat, self.show_sat_page), (self.k_link, self.show_station),
+                                     (self.k_set, self.open_settings))):
+            k.setFont(font(17, True))
+            k.setCheckable(True)
+            k.setAutoExclusive(True)
+            k.clicked.connect(lambda _=False, f=on: f())
+            hl.insertWidget(3 + n, k)
+        hl.insertSpacing(6, 20)
+        self.stack = W.QStackedWidget()
+        lay.addWidget(self.stack, 1)
+        self.sat_page, self.link_page, self.set_page = W.QWidget(), None, None
+        self.stack.addWidget(self.sat_page)
+        lay = W.QVBoxLayout(self.sat_page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
         # middle: map | photo + info / sky + live
         mid = W.QHBoxLayout()
         mid.setContentsMargins(12, 10, 12, 6)
         leftc = W.QVBoxLayout()
         self.map = WorldMap()
+        self.map.setToolTip(T("Double click on the map = turn the antenna to that point (great circle)"))
+        self.map.picked.connect(self.map_picked)
         leftc.addWidget(self.map, 1)
         mb = W.QHBoxLayout()
         self.orbits = W.QSpinBox()
@@ -789,6 +919,19 @@ class RotatorView(W.QWidget):
         if self.store is not None:
             self.store.setValue(key, value)
 
+    def map_picked(self, lat, lon):
+        tools = getattr(self.sw, "rtools", None)
+        if tools is None or getattr(self.sw, "rot", None) is None:
+            self.map.setToolTip(T("Connect the rotator first (ROTATOR SETTINGS)"))
+            return
+        r = tools.map_goto(lat, lon)
+        if r and self.map.station is None and getattr(self.sw, "obs_ok", False):
+            loc = self.sw.loc.text().strip().upper() if hasattr(self.sw, "loc") else ""
+            self.map.station = (math.degrees(float(self.sw.obs.lat)), math.degrees(float(self.sw.obs.lon)), loc)
+        if r:
+            self.map.target = (lat, lon, f"AZ {r[0]:.0f}° · {r[1]:.0f} km")
+            self.map.update()
+
     def orbits_changed(self, v):
         self.save_setting("rotview_orbits", v)
         self.gt_key = None
@@ -845,8 +988,49 @@ class RotatorView(W.QWidget):
             return
         super().keyPressEvent(e)
 
+    # --- v0.74.0: pages -------------------------------------------------------------------------------------------
+    def open_settings(self):
+        """v0.78.0: third page of this window (before: a tab of the Satellites window)."""
+        if self.set_page is None:
+            self.set_page = W.QScrollArea()
+            self.set_page.setWidgetResizable(True)
+            self.set_page.setFrameShape(W.QFrame.NoFrame)
+            self.set_page.setWidget(self.sw.rotor_page)
+            self.stack.addWidget(self.set_page)
+        self.stack.setCurrentWidget(self.set_page)
+        self.k_set.setChecked(True)
+        self.h_badge.setVisible(False)
+        self.refresh()
+        self.timer.start()
+
+    def on_settings(self):
+        return self.set_page is not None and self.stack.currentWidget() is self.set_page
+
+    def on_link(self):
+        return self.link_page is not None and self.stack.currentWidget() is self.link_page
+
+    def show_station(self):
+        if self.link_page is None:
+            import link_view
+            self.link_page = link_view.LinkPage(self.sw, self.store)
+            translate_tree(self.link_page)
+            self.stack.addWidget(self.link_page)
+        self.stack.setCurrentWidget(self.link_page)
+        self.k_link.setChecked(True)
+        self.h_badge.setVisible(False)
+        self.link_page.reload()
+        self.refresh()
+        self.timer.start()
+
+    def show_sat_page(self):
+        self.stack.setCurrentWidget(self.sat_page)
+        self.show_satellite(self.name or self.sw.tracking or self.sw.sel)
+
     # --- satellite --------------------------------------------------------------------------------------------------
     def show_satellite(self, name):
+        self.stack.setCurrentWidget(self.sat_page)
+        self.k_sat.setChecked(True)
+        self.h_badge.setVisible(True)
         self.name = name
         self.body = self.sw.body(name) if name else None
         self.passes_key = self.gt_key = self.pt_key = None
@@ -878,15 +1062,31 @@ class RotatorView(W.QWidget):
             if self.offset >= SIM_RANGE_H * 3600:
                 self.play.setChecked(False)
         self.last_tick = now
+        trk = getattr(self.sw, "tracking", None)
+        if trk != getattr(self, "_trk", None):
+            self._trk = trk
+            if trk and self.on_link():                              # a tracking started: its satellite
+                self.show_satellite(trk)
         if self.isVisible():
             self.refresh()
 
     def refresh(self):
-        t = self.sim_now()
+        t = S.utcnow() if self.on_link() or self.on_settings() else self.sim_now()
         sim = abs(self.offset) >= 1
         qrz = str(self.setting("qrz", "") or "")
         loc = self.sw.loc.text().strip().upper() if hasattr(self.sw, "loc") else ""
+        key = self.findChild(W.QToolButton, "screenKey")            # v0.77.0: the clock ends before the monitor key
+        edge = key.width() + 16 if key is not None else 24          # (which grows with the text of the window)
+        if self.h_right.parentWidget().layout().contentsMargins().right() != edge:
+            self.h_right.parentWidget().layout().setContentsMargins(24, 10, edge, 10)
         self.h_right.setText("   ".join(x for x in (qrz, loc) if x) + f"   UTC {t.strftime('%H:%M:%S')}")
+        if self.on_link():
+            self.h_title.setText(self.link_page.title())
+            self.link_page.tick()
+            return
+        if self.on_settings():
+            self.h_title.setText(T("ROTATOR"))
+            return
         self.t_label.setText((("SIM " + fmt_offset(self.offset) + "  ") if sim else "LIVE  ") +
                              t.strftime("%d/%m %H:%M:%S"))
         self.t_label.setStyleSheet(f"color: {C['yellow'] if sim else C['green']}")

@@ -20,9 +20,9 @@ OMM_101101 = dict(OMM_67291, OBJECT_NAME="UNNE-1B (HADES-E2)", OBJECT_ID="2026-2
 class SatellitesTest(unittest.TestCase):
     def test_list(self):
         names = [s[0] for s in S.SATELLITES]
-        self.assertEqual(len(names), 49)
-        self.assertEqual(len(set(names)), 49)
-        self.assertEqual(len({s[1] for s in S.SATELLITES}), 49)
+        self.assertEqual(len(names), 60)
+        self.assertEqual(len(set(names)), 60)
+        self.assertEqual(len({s[1] for s in S.SATELLITES}), 60)
         self.assertTrue(all(len(n) <= 15 for n in names))           # Pd4Pdx GUI: 15 characters
         self.assertIn("UMKA-1", names)
         self.assertNotIn("IO-117", names)

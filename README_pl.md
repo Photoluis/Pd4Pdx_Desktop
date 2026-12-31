@@ -6,18 +6,34 @@
 
 Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w stylu Pd4Pdx.
 
+> 🎆 **Szczęśliwego Nowego Roku 2027 wszystkim krótkofalowcom i ich rodzinom!** 73 de IZ7PDX
+
 > 🐣 Pd4Pdx Desktop **dopiero się narodził**: już działa, ale z Twoją pomocą może być znacznie lepszy. Użyj **Narzędzia → Opinie i stopnie**, aby zgłaszać błędy, pomysły i testy.
 
 - **DATV TX** DVB-S / DVB-S2 z płytkami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** lub **HackRF One**.
 - **DATV RX** DVB-S2 z **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** lub **HackRF One** (widmo QO-100 WB, kliknij, aby dostroić).
 - **Wąskie pasmo**: SSTV RX/TX, SSDV przez RTTY, dekoder CW, CW TX (LMX2595, Pluto, HackRF), obrazy HSmodem, **odbiornik SDR QO-100 NB** (SSB / CW).
-- **Satelity**: przeloty i Doppler 49 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **RX DSP MONITOR** śledzący sygnał, program **SSTV AUTO**.
+- **Satelity**: przeloty i Doppler 60 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** śledzący sygnał, program **SSTV AUTO**.
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
-**Nowości 0.54-0.56**: DVB-S2 na wszystkich pasmach naziemnych od 4 m do 3 cm (3 cm także na **3. harmonicznej** z Pluto/HackRF: wymagany filtr pasmowy), monitory TX PROGRAM i RX obok siebie, ON AIR z wygaszaniem, **redukcja szumu** NR 1/2/3 w RX DSP MONITOR, rozmiar tekstu dla każdego okna (Ctrl +/-/0), **QSO SSTV** (znak odczytany z odebranego obrazu, CQ / odpowiedź z miniaturą / TNX QSO 73) i galeria **kodów QR**, ostrzeżenie „LNB wyłączony?”, widmo BATC zawsze włączone w WB, Pluto 4,8 MS/s przez USB, poprawiony S-metr przy sygnałach ciągłych.
+**Nowości 0.57-0.78**
 
-Wersja **0.56.3** · Pełna dokumentacja jest w [README po angielsku](README.md).
+- **Pasma HF, MF, LF i VLF**, pamięć każdego pasma, emisja **FT8 · FT4 · FT2** oraz **cyfrowa fonia** RADE z FreeDV.
+- **PLUTO+ / LibreSDR w sieci**: odbiór 10 MS/s; nadawanie wyłączone, dopóki go nie włączysz.
+- **ROTATOR** z trzema stronami: satelita, **stacja naziemna** (prawdziwy krajobraz, strefa Fresnela, profil terenu, QRZ.com) i ustawienia z presetami, Księżycem/Słońcem, wiatrem i zdalnym sterowaniem.
+- **STATION CONTROL**: przekaźniki na portach szeregowych lub płytkach ESP32 / ESP8266, sekwencja TX, **transwertery** i konwertery z LO i p.cz.
+- **Satelity**: 60 na liście, **powiadomienia o przelotach w telefonie**, status AMSAT, poziom **własnego sygnału** podczas nadawania.
+- **Radiosondy**, mapa APRS ze śladami i trasami, FSK ID i redukcja szumu w SSTV.
+- **Zestrojenie częstotliwości** między SDR, widmo całego odbieranego pasma, każde okno na dowolnym monitorze.
+
+> ⚠ Sprawdzone dotąd **bez RF** lub tylko w symulacji: TX PLUTO+, przekaźniki i płytki PDX STATION, transwertery, FT2 i cyfrowa fonia w eterze. Pierwsza próba na sztucznym obciążeniu, i napisz, jak poszło.
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
+
+Wersja **0.78.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 
@@ -83,3 +99,5 @@ Windows 10/11: instalator `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez uprawnień admin
 ## Licencja
 
 PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. Zob. `LICENSE` i `THIRD_PARTY.md`. Tylko do użytku krótkofalarskiego, w granicach Twojej licencji.
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)

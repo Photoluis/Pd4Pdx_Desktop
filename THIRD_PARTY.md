@@ -1,5 +1,8 @@
 # Licences of Pd4Pdx Desktop
 
+- **IZ7PDX – Pd4Pdx Desktop**: [https://github.com/Photoluis/Pd4Pdx_Desktop](https://github.com/Photoluis/Pd4Pdx_Desktop)
+- **SP8ESA**: [https://github.com/SP8ESA](https://github.com/SP8ESA) — original ESP32-DATV v0.1.1: [https://github.com/SP8ESA/ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV)
+
 **Pd4Pdx Desktop is under the PolyForm Noncommercial License 1.0.0** (`LICENSE`): free for any noncommercial use
 (personal, amateur radio, study, research, clubs and associations, public institutions); no commercial use. Anyone who
 passes on a copy of any part of it must also pass on the licence (or its URL) and the `Required Notice:` lines of
@@ -34,7 +37,13 @@ come with their sources or the address of their sources.
 | FFmpeg | separate program | GPL (build of gyan.dev) |
 | Firmware ESP32-S3 / ESP32-C5 (`firmware_s3`, `firmware_c5`) | runs on the board | GPL-3.0 (modulator from the ESP32-S3-CAM_PDX DATV Beacon) |
 | Python | embedded in the package | PSF |
-| Satellite images | `host/sat_img` | AI renderings: 39 CC0 1.0, 10 made from reference pictures keep their licence (CC BY 3.0 / 4.0, CC BY-SA 4.0, CC0) — see `host/sat_img/CREDITS.md` |
+| FT8 / FT4 LDPC tables `host/ftx_tables.py` (generated from ft8_lib `constants.c`, Kārlis Goba) | data in our codec | MIT |
+| FT8 / FT4 protocol (WSJT-X, K1JT and the WSJT development group) | our own encoder / decoder `host/ftx.py` (no WSJT-X code) | protocol description |
+| librade (radae C port, David Rowe VK5DGR and the FreeDV project) | DLL `sdr/rade`, built by `tools/build_rade.sh` | BSD-2-Clause (`LICENSE.rade`) |
+| Opus (inside librade: FARGAN / LPCNet) | inside the DLL | BSD-3-Clause (`COPYING.opus`) |
+| FT2 mode (IU8LMC, Decodium) | our own encoder / decoder `host/ftx.py` (no Decodium or MSHV code) | protocol parameters |
+| Message colours of the FT8 / FT4 / FT2 page | `host/ftx_colors.py`, our own code | colour scheme after MSHV by LZ2HV |
+| Satellite images | `host/sat_img` | AI renderings of the 60 satellites: 50 CC0 1.0, 10 made from reference pictures keep their licence (CC BY 3.0 / 4.0, CC BY-SA 4.0, CC0) — see `host/sat_img/CREDITS.md` |
 | Certificate backgrounds | `host/awards` | IZ7PDX compositions of the same satellite renders (licences of each reference kept, credit line printed on the certificate) — see `host/awards/CREDITS.md` |
 | World map | `host/maps` | Natural Earth "NE1_50M_SR_W" (naturalearthdata.com), public domain; darkened / lightened copies made for the Pd4Pdx |
 

@@ -24,6 +24,7 @@ import sdr_audio
 import rtty
 import ssdv_rx
 import sdr_tx
+import tx_board
 import ptt_relay
 
 try:
@@ -33,6 +34,8 @@ except Exception:
         return text
 
 FS = sstv.FS
+ATT_KEYS = {"hackrf": "sstvtx_hk_level", "plutoplus": "sstvtx_plus_att", "pluto": "sstvtx_att"}
+SDR_OUT = ("pluto", "plutoplus", "hackrf")          # v0.72.0: outputs that go on the air
 RAW_KEEP_S = 360                     # audio kept for the archive (PD 240 lasts ~4 min)
 
 
@@ -133,6 +136,7 @@ def big(label, k=1.25):
 # ======================================================================================================== RX ======
 class RxTab(W.QWidget):
     saved = QtCore.pyqtSignal(str)                # json path of a new archived picture
+    identified = QtCore.pyqtSignal(str, str)             # v0.71.0: json of the picture, call of its FSK ID
 
     def __init__(self, win):
         super().__init__()
@@ -240,7 +244,33 @@ class RxTab(W.QWidget):
         self.level.setRange(0, 100)
         self.level.setFormat(T("level") + " %p %")
         self.level.setMaximumWidth(200)
-        for w in (self.tone, self.snr, self.level):
+        # v0.57.0 (the user, 30/12): noise reduction of the picture (picture_nr.py), AUTO = from its own grain
+        import picture_nr
+        self.img_nr = W.QComboBox()
+        for lv in (-1, 0, 1, 2, 3):
+            self.img_nr.addItem(picture_nr.LEVELS[lv], lv)
+        self.img_nr.setCurrentIndex(max(0, self.img_nr.findData(int(self.win.setting("sstv_img_nr", -1)))))
+        self.img_nr.setToolTip(T("Noise reduction of the received picture (the haze of the noise): AUTO = level from "
+                                 "the noise measured in the picture. The original is kept in the raw folder of the gallery"))
+        self.img_nr.currentIndexChanged.connect(self.img_nr_changed)
+        # v0.61.0 (the user, 30/12): in series after the NR: MASK (sharpening) and colour contrast
+        self.img_mask = W.QComboBox()
+        for lv in (0, 1, 2, 3):
+            self.img_mask.addItem(picture_nr.MASK_LEVELS[lv], lv)
+        self.img_mask.setCurrentIndex(max(0, self.img_mask.findData(int(self.win.setting("sstv_img_mask", 1)))))
+        self.img_mask.setToolTip(T("Sharpening of the picture after the NR (unsharp mask): edges and letters "
+                                   "sharper, the grain left by the NR is not sharpened"))
+        self.img_mask.currentIndexChanged.connect(self.img_nr_changed)
+        self.img_color = W.QComboBox()
+        for lv in (0, 1, 2, 3):
+            self.img_color.addItem(T(picture_nr.COLOR_LEVELS[lv]), lv)
+        self.img_color.setCurrentIndex(max(0, self.img_color.findData(int(self.win.setting("sstv_img_color", 1)))))
+        self.img_color.setToolTip(T("Colour contrast after NR and MASK: contrast stretched on the picture and "
+                                    "stronger colours. NR + MASK + COLOUR = processed picture"))
+        self.img_color.currentIndexChanged.connect(self.img_nr_changed)
+        self.nr_note = W.QLabel("")
+        self._nr_t = 0.0
+        for w in (self.tone, self.snr, self.level, self.img_nr, self.img_mask, self.img_color, self.nr_note):
             info.addWidget(w)
         info.addStretch(1)
         split = W.QSplitter(QtCore.Qt.Horizontal)
@@ -437,6 +467,8 @@ class RxTab(W.QWidget):
     def start(self, path=None):
         self.stop(quiet=True)
         self.dec = sstv.SstvDecoder(FS)
+        import sstv_fskid
+        self.ids = sstv_fskid.Listener(self.id_found)      # v0.71.0: callsign in tones after the picture
         self.src_label = ""
         self.dec.auto_sync = self.auto_sync.isChecked()
         self.raw, self.raw_base, self.total = np.zeros(0, np.float32), 0, 0
@@ -515,6 +547,7 @@ class RxTab(W.QWidget):
         self.audio = self.io = None
         if self.dec is not None and not quiet:
             self.handle(self.dec.flush())
+            self.ids.poll(self.raw, self.raw_base, final=True)
         self.file_x = None
         self.position.hide()
         self.set_checked(False)
@@ -585,6 +618,7 @@ class RxTab(W.QWidget):
         if self.file_x is not None or self.player.playing():
             self.position.setValue(int(self.total / FS))
         self.handle(self.dec.feed(x))
+        self.ids.poll(self.raw, self.raw_base)
         f = self.dec.last_freq
         self.tone.setText(f"{f:.0f} Hz" if 900 < f < 2600 else "— Hz")
         s = self.dec.snr_db() if self.dec.mode is not None else None
@@ -600,16 +634,17 @@ class RxTab(W.QWidget):
         for kind, value in events:
             if kind in ("vis", "sync"):
                 self.snrs = []
-                self.picture.set_array(d.image)
+                self.show_picture(d.image, force=True)
                 self.win.sound("lock")
             elif kind == "frame":
                 frames = True
             elif kind == "abort":
                 self.picture.set_array(None)
             elif kind == "done":
-                self.picture.set_array(d.last_image)
+                self.show_picture(d.last_image, force=True)
                 path = self.archive(d)
                 info = d.last_info
+                self.ids.offer(str(path or ""), d.last_end, info.get("tone_offset_hz", 0))
                 late = info.get("placed") == "bottom"           # v0.29.0: joined late, the end of the picture
                 self.state.setText(f"{info['mode']} · {T(value)} · {info['lines']}/{info['height']} " + T("lines") +
                                    (f" · {T('joined late: lines at the bottom')}" if late else "") +
@@ -617,11 +652,56 @@ class RxTab(W.QWidget):
                 self.win.sound("slot")
         if d.mode is not None:
             if frames:
-                self.picture.set_array(d.image)
+                self.show_picture(d.image)
             m = d.mode
             start = "VIS" if d.started_by == "VIS" else T("sync")
             self.state.setText(f"{m.name} ({start}) · {d.frames_done * m.lines_per_frame}/{m.height} "
                                f"{T('lines')} · {T('clock')} {d.slant_ppm:+.0f} ppm · AFC {d.foff:+.0f} Hz")
+
+    def id_found(self, js, call):
+        """v0.71.0: FSK ID heard after a picture: in its data (gallery) and in the QSO page."""
+        self.state.setText(self.state.text() + f" · ID {call}")
+        if js:
+            try:
+                info = json.loads(Path(js).read_text(encoding="utf-8"))
+                info["fsk_id"] = call
+                Path(js).write_text(json.dumps(info, indent=1, ensure_ascii=False), encoding="utf-8")
+            except (OSError, ValueError):
+                pass
+        self.identified.emit(js, call)
+
+    # --- picture noise reduction (v0.57.0) ------------------------------------------------------------------------
+    def nr_picture(self, img):
+        import picture_nr
+        if img is None:
+            return None, 0, 0.0
+        return picture_nr.process(img, int(self.img_nr.currentData()), int(self.img_mask.currentData()),
+                                  int(self.img_color.currentData()))      # v0.61.0: NR -> MASK -> COLOUR
+
+    def show_picture(self, img, force=False):
+        """The picture being received, cleaned (at most every 0.4 s while it is drawn: CPU)."""
+        now = time.monotonic()
+        if img is None or (not force and now - self._nr_t < 0.4):
+            if img is None:
+                self.picture.set_array(None)
+            return
+        self._nr_t = now
+        out, lv, sigma = self.nr_picture(img)
+        self.picture.set_array(out)
+        auto = int(self.img_nr.currentData()) == -1
+        mk, co = int(self.img_mask.currentData()), int(self.img_color.currentData())
+        self.nr_note.setText((f"NR {lv}" if lv else "NR —") + (" (auto)" if auto else "") +
+                             (f" + MASK {mk}" if mk else "") + (f" + {T('COLOUR')} {co}" if co else "") +
+                             f" · grain {sigma:.0f}")
+
+    def img_nr_changed(self, _i=None):
+        self.win.save_setting("sstv_img_nr", int(self.img_nr.currentData()))
+        self.win.save_setting("sstv_img_mask", int(self.img_mask.currentData()))
+        self.win.save_setting("sstv_img_color", int(self.img_color.currentData()))
+        d = self.dec
+        img = d.image if d.mode is not None else getattr(d, "last_image", None)
+        if img is not None:
+            self.show_picture(img, force=True)
 
     # --- archive --------------------------------------------------------------------------------------------------
     def archive(self, d):
@@ -636,8 +716,15 @@ class RxTab(W.QWidget):
                 base = folder / f"{stamp}_{d.last_info['mode'].replace(' ', '')}_{k}"
                 k += 1
             png, wav, js = base.with_suffix(".png"), base.with_suffix(".wav"), base.with_suffix(".json")
-            if not to_qimage(d.last_image).save(str(png)):
+            clean, lv, sigma = self.nr_picture(d.last_image)
+            if not to_qimage(clean).save(str(png)):
                 return None
+            raw_png = ""
+            if lv or int(self.img_mask.currentData()) or int(self.img_color.currentData()):   # v0.57.0: the untouched picture beside the cleaned one
+                (folder / "raw").mkdir(exist_ok=True)         # not in the gallery list
+                raw = folder / "raw" / (base.name + "_raw.png")
+                if to_qimage(d.last_image).save(str(raw)):
+                    raw_png = "raw/" + raw.name
             a, b = d.last_span
             a, b = max(self.raw_base, a - FS // 2), min(self.raw_base + len(self.raw), b + FS // 2)
             audio = self.raw[a - self.raw_base:b - self.raw_base]
@@ -649,7 +736,10 @@ class RxTab(W.QWidget):
                          "from_file": bool(self.file_name),
                          "snr_db": d.last_info.get("snr_db"),
                          "seconds": round(len(audio) / FS, 1),
-                         "image": png.name, "audio": wav.name if len(audio) else ""})
+                         "image": png.name, "audio": wav.name if len(audio) else "",
+                         "picture_nr": lv, "grain": round(sigma, 1), "image_raw": raw_png,
+                         "picture_mask": int(self.img_mask.currentData()),          # v0.61.0
+                         "picture_colour": int(self.img_color.currentData())})
             js.write_text(json.dumps(info, indent=1, ensure_ascii=False), encoding="utf-8")
             self.saved.emit(str(js))
             return js
@@ -1035,6 +1125,7 @@ class GalleryTab(W.QWidget):
         rows = [(T("Mode"), f"{info.get('mode', '?')} (VIS {info.get('vis', '?')})"),
                 (T("Started by"), "VIS" if info.get("start") == "VIS" else T("sync pulses (no VIS)") if info.get("start") else ""),
                 (T("Received (UTC)"), info.get("utc", "")),
+                (T("Callsign (FSK ID)"), info.get("fsk_id", "")),
                 (T("Source"), info.get("source", "")),
                 (T("Lines"), f"{info.get('lines', '?')}/{info.get('height', '?')} · {info.get('width', '?')} px · "
                              f"{T(info.get('end', ''))}" if info.get("lines") else ""),
@@ -1117,7 +1208,8 @@ class GalleryTab(W.QWidget):
         self.stop()
         for it, info in zip(items, infos):
             png = Path(info["image_path"])
-            for p in (png, png.with_suffix(".json"), Path(info["audio_path"]) if info["audio_path"] else None):
+            raw = png.parent / info["image_raw"] if info.get("image_raw") else None      # v0.57.0
+            for p in (png, png.with_suffix(".json"), Path(info["audio_path"]) if info["audio_path"] else None, raw):
                 try:
                     if p is not None and p.exists():
                         p.unlink()
@@ -1278,6 +1370,11 @@ class TxTab(W.QWidget):
         self.text2 = W.QLineEdit(str(win.setting("sstvtx_text2", "QO-100 SSTV")))
         form.addRow(T("Text 1"), self.text1)
         form.addRow(T("Text 2"), self.text2)
+        self.fsk_id = W.QCheckBox(T("My callsign in tones after the picture (FSK ID)"))      # v0.71.0
+        self.fsk_id.setToolTip(T("As MMSSTV and QSSTV: about 2 s more; their programs show who sent the picture"))
+        self.fsk_id.setChecked(str(win.setting("sstvtx_fskid", "true")).lower() == "true")
+        self.fsk_id.toggled.connect(lambda on: (win.save_setting("sstvtx_fskid", on), self.compose()))
+        form.addRow(self.fsk_id)
         self.where = W.QComboBox()
         self.where.addItem(T("top"), "top")
         self.where.addItem(T("bottom"), "bottom")
@@ -1294,8 +1391,9 @@ class TxTab(W.QWidget):
             self.device.setCurrentIndex(self.device.findText(last))
         self.output = W.QComboBox()
         self.output.addItem(T("Sound card (to a radio)"), "audio")
-        self.output.addItem(T("ADALM-Pluto SSB (uplink)"), "pluto")
-        self.output.addItem(T("HackRF One SSB (uplink)"), "hackrf")
+        self.output.addItem(T("ADALM-Pluto SSB · FM (uplink)"), "pluto")
+        self.output.addItem(T("PLUTO+ SSB · FM (uplink)"), "plutoplus")
+        self.output.addItem(T("HackRF One SSB · FM (uplink)"), "hackrf")
         self.output.addItem(T("IQ file of the Pluto (test, no RF)"), "file")
         self.output.setCurrentIndex(max(0, self.output.findData(win.setting("sstvtx_output", "audio"))))
         form.addRow(T("Output"), self.output)
@@ -1311,7 +1409,9 @@ class TxTab(W.QWidget):
         self.up.setValue(float(win.setting("sstvtx_up", 2400.37)))
         self.up.setToolTip(T("Uplink dial frequency (suppressed carrier). QO-100 NB: 2400.000-2400.500 MHz"))
         self.side = W.QComboBox()
-        self.side.addItems(["USB", "LSB"])
+        self.side.addItems(["USB", "LSB", "FM", "FM wide"])            # v0.57.0: FM too (±2.5 / ±5 kHz)
+        self.side.setToolTip(T("USB / LSB = SSB (QO-100, HF, 2 m SSB). FM = ±2.5 kHz (12.5 kHz channel), FM wide = "
+                               "±5 kHz (25 kHz channel, ISS style)"))
         self.side.setCurrentText(str(win.setting("sstvtx_side", "USB")))
         self.att = W.QDoubleSpinBox()
         self.att.setRange(-89.75, 0.0)
@@ -1423,10 +1523,10 @@ class TxTab(W.QWidget):
     def show_output(self):
         out = self.output.currentData()
         prev = getattr(self, "_att_kind", None)
-        kind = "hackrf" if out == "hackrf" else "pluto"
+        kind = out if out in ("hackrf", "plutoplus") else "pluto"
         if prev != kind:                                 # level: Pluto attenuation or HackRF TX VGA, kept apart
             if prev is not None:
-                self.win.save_setting("sstvtx_hk_level" if prev == "hackrf" else "sstvtx_att", self.att.value())
+                self.win.save_setting(ATT_KEYS[prev], self.att.value())
             self._att_kind = kind
             if kind == "hackrf":
                 self.att.setRange(-47.0, 0.0)
@@ -1435,10 +1535,12 @@ class TxTab(W.QWidget):
                 self.up.setRange(1.0, 6000.0)
             else:
                 self.att.setRange(-89.75, 0.0)
-                self.att.setValue(float(self.win.setting("sstvtx_att", self.win.setting("pluto_tx_gain", -20.0))))
+                self.att.setValue(float(self.win.setting("sstvtx_plus_att", self.win.setting("plutoplus_tx_gain", -40.0))
+                                        if kind == "plutoplus" else
+                                        self.win.setting("sstvtx_att", self.win.setting("pluto_tx_gain", -20.0))))
                 self.att.setToolTip(T("Pluto TX attenuation (0 = maximum power)"))
                 self.up.setRange(70.0, 6000.0)
-        self.sdr_label.setText("HackRF" if kind == "hackrf" else T("Pluto"))
+        self.sdr_label.setText({"hackrf": "HackRF", "plutoplus": "PLUTO+"}.get(kind, T("Pluto")))
         self.win.save_setting("sstvtx_output", out)
         self.pluto_row.setVisible(out != "audio")
         self.device.setEnabled(out == "audio")
@@ -1447,7 +1549,7 @@ class TxTab(W.QWidget):
 
     def idle_text(self):
         out = self.output.currentData()
-        return "▶ " + (T("PLAY TX AUDIO") if out == "audio" else T("TX PLUTO") if out == "pluto" else
+        return "▶ " + (T("PLAY TX AUDIO") if out == "audio" else T("TX PLUTO") if out == "pluto" else "TX PLUTO+" if out == "plutoplus" else
                        T("TX HACKRF") if out == "hackrf" else T("WRITE IQ FILE"))
 
     def current_mode(self):
@@ -1543,8 +1645,15 @@ class TxTab(W.QWidget):
                     self.packets = ssdv_rx.encode_jpeg(jpg, self.callsign(), self.ssdv_id.value(), self.ssdv_q.value())
                 self.track = rtty.freq_track(self.packets, self.fmt.currentData(), 8, 2.0, SSDV_MARK, SSDV_SPACE)
             else:
-                self.track = sstv.freq_track(from_qimage(self.image), self.current_mode())
+                self.track = np.concatenate([sstv.freq_track(from_qimage(self.image), self.current_mode()),
+                                             self.id_track()])
         return self.track
+
+    def id_track(self):
+        """v0.71.0: tones of my callsign after the picture (nothing without a callsign in the Settings)."""
+        import sstv_fskid
+        on = self.fsk_id.isChecked() and not self.is_ssdv()
+        return sstv_fskid.freq_track(self.win.setting("qrz", "") if on else "")
 
     def tx_seconds(self):
         return len(self.make_track()) / FS
@@ -1608,7 +1717,8 @@ class TxTab(W.QWidget):
             except (IOError, OSError) as e:
                 self.duration.setText(str(e))
         else:
-            self.duration.setText(f"{m.seconds:.0f} s  ({m.name})")
+            n = len(self.id_track())                             # v0.71.0
+            self.duration.setText(f"{m.seconds + n / FS:.0f} s  ({m.name}" + (" + ID)" if n else ")"))
         w_ = self.win
         w_.save_setting("sstvtx_fmt", self.fmt.currentData())
         w_.save_setting("sstvtx_ssdv_size", self.ssdv_size.currentIndex())
@@ -1820,9 +1930,20 @@ class TxTab(W.QWidget):
             self.ocr_done.emit(str(png), calls)
         threading.Thread(target=work, daemon=True).start()
 
+    def id_received(self, png, call):
+        """v0.71.0: the call sent in tones after the picture: sure, so it goes before what the OCR reads."""
+        if call == self.my_call():
+            return
+        self.id_call = (png, call)
+        if png and png == self.his_png and self.qso_note.text() != T("Reading the call…"):
+            self.ocr_result(png, [self.his_call.itemText(i) for i in range(self.his_call.count())])
+
     def ocr_result(self, png, calls):
         if png != self.his_png:
             return
+        tagged = getattr(self, "id_call", ("", ""))
+        if png and tagged[0] == png:
+            calls = [tagged[1]] + [c for c in calls if c != tagged[1]]
         self.his_call.blockSignals(True)
         cur = self.his_call.currentText()
         self.his_call.clear()
@@ -1895,7 +2016,7 @@ class TxTab(W.QWidget):
 
     def make_audio(self):
         if self.audio is None:
-            self.audio = (0.7 * np.sin(np.cumsum(2 * np.pi * self.make_track() / FS))).astype(np.float32)
+            self.audio = (0.7 * np.sin(np.cumsum(2 * np.pi * self.make_track() / FS, dtype=np.float64))).astype(np.float32)
         return self.audio
 
     def preview_spectrum(self):
@@ -1923,7 +2044,8 @@ class TxTab(W.QWidget):
             self.time.setText(str(e))
             return
         self.win.save_setting("sstvtx_device", self.device.currentText())
-        ptt_relay.before_tx()                              # v0.51.0: external relay ON + pre-delay
+        if not self.relays_ready():                        # v0.51.0: external relay ON + pre-delay
+            return
         self.scope.clear()
         self.player.set_volume(self.volume.value() / 100)
         self.player.play(x, device=self.device.currentData(), tap=self.scope.feed)
@@ -1935,11 +2057,28 @@ class TxTab(W.QWidget):
         self.clock.start()
         self.win.sound("tx_on")
 
+    def relays_ready(self):
+        """v0.73.0: False = STATION CONTROL could not switch the station: nothing goes on the air."""
+        import station_ctl
+        try:
+            ptt_relay.before_tx()
+            return True
+        except station_ctl.StationError as e:
+            self.sender = None
+            if getattr(self, "playlist", None) is not None:
+                self.playlist.stop_auto()
+            self.time.setText(f"STATION CONTROL: {e}")
+            return False
+
     def play_pluto(self):
         out = self.output.currentData()
+        if tx_board.refused(out, "SSTV / SSDV"):           # v0.77.0: ESP32 as TX tile
+            if getattr(self, "playlist", None) is not None:
+                self.playlist.stop_auto()
+            return
         w = self.win
         for k, v in (("sstvtx_up", self.up.value()), ("sstvtx_side", self.side.currentText()),
-                     ("sstvtx_hk_level" if out == "hackrf" else "sstvtx_att", self.att.value())):
+                     (ATT_KEYS.get(out, "sstvtx_att"), self.att.value())):
             w.save_setting(k, v)
         try:
             track = self.make_track()
@@ -1947,7 +2086,7 @@ class TxTab(W.QWidget):
             self.time.setText(str(e))
             return
         name = self.tx_name()
-        if out in ("pluto", "hackrf"):
+        if out in SDR_OUT:
             # v0.41.0 (the user): PLAY = on the air at once, no confirmation
             uri = "hackrf" if out == "hackrf" else str(w.setting("pluto_uri", sdr_tx.pluto.DEFAULT_URI))
         elif getattr(self, "_auto_send", False):        # TX AUTO to the IQ file: no question, one file each
@@ -1960,8 +2099,8 @@ class TxTab(W.QWidget):
             if not path:
                 return
             uri = "file:" + path
-        tones = sdr_tx.ToneIq(track, FS, lsb=self.side.currentText() == "LSB")
-        if out in ("pluto", "hackrf") and getattr(w, "takeover", None) is not None:
+        tones = sdr_tx.make_tones(track, FS, self.side.currentText())
+        if out in SDR_OUT and getattr(w, "takeover", None) is not None:
             w.takeover("SSTV TX", out)                  # v0.29.0: the main window stops receiving first
         if out == "hackrf":
             import hackrf
@@ -1969,21 +2108,23 @@ class TxTab(W.QWidget):
                                               str(w.setting("hackrf_amp", "false")).lower() == "true", uri,
                                               log=lambda *_: None)
         else:
-            self.sender = sdr_tx.PlutoSender(tones, self.up.value(), self.att.value(), uri, log=lambda *_: None)
-        if out != "file":
-            ptt_relay.before_tx()                          # v0.51.0
+            self.sender = sdr_tx.plus_sender(tones, self.up.value(), self.att.value(), w.store, log=lambda *_: None) \
+                if out == "plutoplus" else \
+                sdr_tx.PlutoSender(tones, self.up.value(), self.att.value(), uri, log=lambda *_: None)
+        if out != "file" and not self.relays_ready():      # v0.51.0
+            return
         self.sender.start()
         self.bump_id = self.is_ssdv()
         self.audio_now = self.make_audio()
         self.fed = 0
         self.scope.clear()
-        self.play_button.setText("● " + (T("ON AIR (Pluto)") if out == "pluto" else T("ON AIR (HackRF)")
+        self.play_button.setText("● " + (T("ON AIR (Pluto)") if out == "pluto" else T("ON AIR (PLUTO+)") if out == "plutoplus" else T("ON AIR (HackRF)")
                                          if out == "hackrf" else T("writing IQ…")))
         self.picture.sweep = 0.0
         self.picture.update()
         self.clock.setInterval(40)
         self.clock.start()
-        if out in ("pluto", "hackrf"):
+        if out in SDR_OUT:
             w.sound("tx_on")
 
     def show_time(self):
@@ -1998,9 +2139,9 @@ class TxTab(W.QWidget):
                 err = s.error
                 self.sender = None
                 self.stopped()
-                dev = "HackRF" if self.output.currentData() == "hackrf" else "Pluto"
+                dev = {"hackrf": "HackRF", "plutoplus": "PLUTO+"}.get(self.output.currentData(), "Pluto")
                 self.time.setText(f"{dev}: {err}" if err else T("transmission ended"))
-                if self.output.currentData() in ("pluto", "hackrf"):
+                if self.output.currentData() in SDR_OUT:
                     self.win.sound("tx_off")
                 return
             self.time.setText(f"{a:.0f} / {b:.0f} s · " + self.progress_text(a))
@@ -2084,6 +2225,8 @@ class SstvWindow(W.QWidget):
         self.size_tabs(self.tabs.currentIndex())
         lay.addWidget(self.tabs)
         self.rx.saved.connect(lambda js: self.gallery.add(Path(js).with_suffix(".png")))
+        self.rx.identified.connect(lambda js, call: js and self.gallery.add(Path(js).with_suffix(".png")))   # v0.71.0
+        self.rx.identified.connect(lambda js, call: self.tx.id_received(str(Path(js).with_suffix(".png")) if js else "", call))
         self.rx.saved.connect(lambda js: self.tx.qso_received(Path(js).with_suffix(".png")))   # v0.56.0: QSO
         self.gallery.load()
 

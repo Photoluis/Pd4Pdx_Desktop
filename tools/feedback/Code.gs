@@ -9,7 +9,12 @@
  * GET  (no action)                             ->  public page: leaderboard, scroll (PNG / PDF) and medals (PNG)
  *                                                  drawn in the browser with the callsign and the date
  *
- * Sheets (created at the first call): Feedback, Users.
+ * v0.67.0 (only the stations that gave their consent in the program; never in the public page or in the leaderboard):
+ * POST {action:"station", token, call, version, os, cpu, threads, ram_gb, gpu, score, class, rate, rate_pct, cpu_load}
+ *      {action:"station_forget", token}        ->  the row of that PC is deleted
+ * GET  ?action=stations                       ->  private page: asks for the key (Script property STATIONS_KEY)
+ *
+ * Sheets (created at the first call): Feedback, Users, Stations.
  */
 var KINDS = {rating: 1, comment: 5, idea: 5, bug: 10, review: 10};
 var MIN_TEXT = {comment: 20, idea: 20, bug: 40, review: 40};
@@ -46,6 +51,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var d = JSON.parse(e.postData.contents);
+    if (d.action === 'station' || d.action === 'station_forget') return json_(station_(d));
     if (d.action !== 'feedback') return json_({ok: false, error: 'action'});
     if (!/^[0-9a-f]{32}$/.test(String(d.token))) return json_({ok: false, error: 'token'});
     var call = String(d.call || '').toUpperCase();
@@ -82,6 +88,51 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// --- v0.67.0: stations (private) -------------------------------------------------------------------------------------
+var STATION_COLS = ['token', 'call', 'version', 'os', 'cpu', 'threads', 'ram_gb', 'gpu', 'score', 'class', 'rate',
+                    'rate_pct', 'cpu_load', 'first', 'last', 'starts'];
+var MAX_STATIONS = 5000;
+
+/** One row per PC (token), updated at every message. */
+function station_(d) {
+  if (!/^[0-9a-f]{32}$/.test(String(d.token))) return {ok: false, error: 'token'};
+  var sh = sheet_('Stations', STATION_COLS), rows = sh.getDataRange().getValues(), at = 0;
+  for (var i = 1; i < rows.length; i++) if (rows[i][0] === d.token) { at = i + 1; break; }
+  if (d.action === 'station_forget') {
+    if (at) sh.deleteRow(at);
+    return {ok: true};
+  }
+  var call = String(d.call || '').toUpperCase();
+  if (!/^[A-Z0-9\/]{3,12}$/.test(call)) return {ok: false, error: 'callsign'};
+  if (!at && rows.length > MAX_STATIONS) return {ok: false, error: 'full'};
+  function num(x) { return x == null || x === '' || !isFinite(Number(x)) ? '' : Number(x); }
+  var cls = ['LOW', 'MEDIUM', 'HIGH'].indexOf(d['class']) >= 0 ? d['class'] : '';
+  var row = [d.token, call, clean_(d.version, 20), clean_(d.os, 60), clean_(d.cpu, 80), num(d.threads), num(d.ram_gb),
+             clean_(d.gpu, 120), num(d.score), cls, num(d.rate), num(d.rate_pct), num(d.cpu_load),
+             at ? rows[at - 1][13] : new Date(), new Date(), at ? (Number(rows[at - 1][15]) || 0) + 1 : 1];
+  if (at) sh.getRange(at, 1, 1, row.length).setValues([row]);
+  else sh.appendRow(row);
+  return {ok: true};
+}
+
+/** Called by the private page. The key is the Script property STATIONS_KEY (16 characters or more), set by the author. */
+function stationsRows(key) {
+  var want = PropertiesService.getScriptProperties().getProperty('STATIONS_KEY') || '';
+  if (want.length < 16) return {ok: false, error: 'STATIONS_KEY not set (16 characters or more): see SETUP.md'};
+  if (String(key) !== want) {
+    Utilities.sleep(2000);
+    return {ok: false, error: 'wrong key'};
+  }
+  var rows = sheet_('Stations', STATION_COLS).getDataRange().getValues().slice(1).map(function (r) {
+    var o = {};
+    STATION_COLS.forEach(function (c, i) { if (c !== 'token') o[c] = r[i]; });
+    o.first = day_(r[13]);
+    o.last = day_(r[14]);
+    return o;
+  });
+  return {ok: true, rows: rows};
 }
 
 function totalOf_(rows, token) {
@@ -159,6 +210,10 @@ function board_() {
 function doGet(e) {
   var action = e && e.parameter ? e.parameter.action : '';
   if (action === 'leaderboard') return json_({ok: true, rows: board_()});
+  if (action === 'stations') {
+    return HtmlService.createHtmlOutput(STATIONS_PAGE_).setTitle('Pd4Pdx Desktop · stations (private)')
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
   if (action) return json_({ok: false, error: 'action'});
   var data = JSON.stringify(board_()).replace(/</g, '\\x3c');
   return HtmlService.createHtmlOutput(PAGE_.replace('/*DATA*/[]', data))
@@ -328,4 +383,69 @@ ROWS.forEach(function(r,i){
   var tr=document.createElement('tr'),mk=(r.medal_keys||[]).map(function(k){return '<span class="med" title="'+esc(L[k])+'" style="background:radial-gradient(circle,'+MCOL[k]+' 45%,#f2c428 47% 70%,transparent 72%)"></span>'}).join('');
   tr.innerHTML='<td class="n">'+(i+1)+'</td><td><b>'+esc(r.call)+'</b></td><td>'+esc(r.rank)+'</td><td class="n">'+r.points+'</td><td>'+mk+'</td><td><button>'+L.open+'</button></td>';
   tr.querySelector('button').onclick=function(){open_(i)};tb.appendChild(tr)});
+</script></body></html>`;
+
+var STATIONS_PAGE_ = String.raw`<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+body{margin:0;background:#0d1117;color:#dfe6ee;font:14px/1.45 "Segoe UI",Roboto,Arial,sans-serif}
+main{padding:18px 24px}
+h1{font:700 26px/1 "Courier New",monospace;margin:0 0 12px}
+input,button{font:inherit;padding:7px 10px;border-radius:5px;border:1px solid #3a4658;background:#151d28;color:#dfe6ee}
+button{background:#1e46aa;cursor:pointer}
+table{border-collapse:collapse;width:100%;margin-top:14px}
+th,td{padding:7px 9px;border-bottom:1px solid #253041;text-align:left;white-space:nowrap}
+td.w{white-space:normal;min-width:180px}
+th{color:#f2c428;cursor:pointer}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+a{color:#6fb0ff}
+.sum{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.sum div{background:#151d28;border:1px solid #253041;border-radius:8px;padding:8px 14px}
+.sum b{display:block;font-size:22px}
+.HIGH{color:#3cdc78}.MEDIUM{color:#ffd23c}.LOW{color:#ff7a5c}
+#msg{color:#ffb020;margin-left:10px}
+.scroll{overflow-x:auto}
+</style></head><body><main>
+<h1>Pd4Pdx DESKTOP · stazioni</h1>
+<form id="f"><input id="k" type="password" autocomplete="current-password" placeholder="chiave privata" size="34">
+<button>APRI</button><span id="msg"></span></form>
+<div id="out" hidden>
+<div class="sum" id="sum"></div>
+<input id="q" placeholder="cerca nominativo, CPU, GPU…" size="34">
+<div class="scroll"><table><thead><tr id="h"></tr></thead><tbody id="b"></tbody></table></div>
+<p>Indice = spettri da 8192 punti al millisecondo su un core. Classe: BASSA / MEDIA / ALTA dal programma (indice, core, RAM).
+Righe/s = velocità misurata della cascata, con la percentuale di quella attesa.</p>
+</div></main>
+<script>
+var COL=[['call','Nominativo'],['class','Classe'],['score','Indice',1],['cpu','CPU',0,1],['threads','Thread',1],['ram_gb','RAM GB',1],
+ ['gpu','GPU',0,1],['rate','Righe/s',1],['rate_pct','% attesa',1],['cpu_load','CPU %',1],['os','Sistema'],['version','Versione'],
+ ['first','Prima volta'],['last','Ultima'],['starts','Invii',1]];
+var IT={HIGH:'ALTA',MEDIUM:'MEDIA',LOW:'BASSA'},ROWS=[],by='last',up=false;
+function $(i){return document.getElementById(i)}
+function el(t,s,c){var e=document.createElement(t);e.textContent=s==null?'':s;if(c)e.className=c;return e}
+function card(v,l,c){var d=document.createElement('div');d.appendChild(el('b',v,c));d.appendChild(el('span',l));return d}
+function draw(){
+  var q=$('q').value.toLowerCase(),b=$('b');b.textContent='';
+  ROWS.filter(function(r){return !q||JSON.stringify(r).toLowerCase().indexOf(q)>=0})
+   .sort(function(x,y){var a=x[by],c=y[by];return (a===c?0:a<c?-1:1)*(up?1:-1)}).forEach(function(r){
+    var tr=document.createElement('tr');
+    COL.forEach(function(c){var v=r[c[0]],td;
+      if(c[0]==='call'){td=el('td');var a=el('a',v);a.href='https://www.qrz.com/db/'+encodeURIComponent(String(v).split('/')[0]);a.target='_blank';a.rel='noopener';td.appendChild(a)}
+      else td=el('td',c[0]==='class'?IT[v]||'':v,(c[2]?'n':c[3]?'w':'')+(c[0]==='class'?v:''));
+      tr.appendChild(td)});
+    b.appendChild(tr)})}
+function show(a){
+  if(!a.ok){$('msg').textContent=a.error;return}
+  $('msg').textContent='';ROWS=a.rows;$('f').hidden=true;$('out').hidden=false;
+  var s=$('sum'),calls={},n={HIGH:0,MEDIUM:0,LOW:0},ram=0,slow=0;
+  ROWS.forEach(function(r){calls[r.call]=1;if(r['class'] in n)n[r['class']]++;ram+=Number(r.ram_gb)||0;if(r.rate_pct!==''&&r.rate_pct<90)slow++});
+  s.appendChild(card(Object.keys(calls).length,'nominativi'));s.appendChild(card(ROWS.length,'PC'));
+  ['HIGH','MEDIUM','LOW'].forEach(function(k){s.appendChild(card(n[k],'PC classe '+IT[k],k))});
+  s.appendChild(card(ROWS.length?(ram/ROWS.length).toFixed(0)+' GB':'-','RAM media'));
+  s.appendChild(card(slow,'PC con la cascata lenta (< 90 %)'));
+  COL.forEach(function(c){var h=el('th',c[1]);h.onclick=function(){up=by===c[0]?!up:true;by=c[0];draw()};$('h').appendChild(h)});
+  draw()}
+$('q').oninput=draw;
+$('f').onsubmit=function(e){e.preventDefault();$('msg').textContent='…';
+  google.script.run.withSuccessHandler(show).withFailureHandler(function(x){$('msg').textContent=x.message}).stationsRows($('k').value)};
 </script></body></html>`;

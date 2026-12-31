@@ -905,6 +905,7 @@ class RxPanel(W.QWidget):
         self.view.setToolTip(T("Click a signal to centre the RX on it"))
         self.before_start = None
         self.busy_check = None                       # (key) -> why this receiver cannot start now (HackRF in TX)
+        self.wide_ok = lambda kind: False        # v0.74.0: set by the main window (one clock with a Pluto DATV TX)
         self.direct_rx = False                   # v0.30.0: DATV TROPO = the band received directly, no LNB
         self.freq.valueChanged.connect(lambda _v: self.emit_tuned())
         self.sr.currentIndexChanged.connect(lambda _i: self.emit_tuned())
@@ -930,7 +931,7 @@ class RxPanel(W.QWidget):
         layout.addLayout(vrow)
         self.vrow = vrow                             # v0.54.0: video over spectrum when the column is wide
         self.timer = QtCore.QTimer(self)
-        self.timer.setInterval(100)
+        self.timer.setInterval(50)
         self.timer.timeout.connect(self.refresh)
         self.status = W.QLabel("LOCK —   MER — dB   SR —   offset —")
         self.status.setObjectName("monitorInfo")
@@ -1109,6 +1110,20 @@ class RxPanel(W.QWidget):
         """LNB LO in MHz (0 = direct reception: DATV TROPO)."""
         return 0.0 if self.direct_rx else float(self.setting("lnb_lo", 9750.0))
 
+    def rx_lo(self, mhz):
+        """v0.76.0: LO in front of the receiver for mhz: a converter of the station, else the LNB (0 = direct)."""
+        import converters
+        return converters.rx_lo(mhz, self.lnb_lo())
+
+    def board_sr(self, sr):
+        """v0.75.1: the Pluto boards halve 2.4 MS/s by themselves up to 400 kS: on the terrestrial bands no, so also the
+        narrow reception (TX of the same board on the air, network link) shows its 1.92 MHz."""
+        return max(sr, 500000) if self.direct_rx else sr
+
+    def has_band(self):
+        """The running reception gives more than its channel (datv_wide)."""
+        return self.engine is not None and hasattr(self.engine.src, "wides_after")
+
     def start(self):
         if self.before_start:
             self.before_start()
@@ -1132,41 +1147,53 @@ class RxPanel(W.QWidget):
                 src = rx.S2SimSource(sr=sr, sps=4 if sr <= 500000 else 2, fec="3/4", esn0_db=12.0, offset_hz=sr * .006)
                 self.span_center = f
             elif key == "rtl":
-                lo = self.lnb_lo()
+                lo = self.rx_lo(f)
                 f_if = rx.if_frequency(f, lo)
                 if not rx.RTL_RANGE_MHZ[0] <= f_if <= rx.RTL_RANGE_MHZ[1]:
                     raise ValueError(T("RTL frequency outside 24..1766 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
                 gain = self.setting("rtl_gain", "30")
-                src = rx.RtlSource(f_if * 1e6, rx.rtl_rate(sr), None if str(gain) == "auto" else float(gain),
+                rate = 2.4e6 if self.direct_rx else rx.rtl_rate(sr)     # v0.74.0: the widest
+                src = rx.RtlSource(f_if * 1e6, rate, None if str(gain) == "auto" else float(gain),
                                    int(float(self.setting("rtl_ppm", 0))))
                 self.span_center = f
             elif key == "pluto":
                 import pluto
-                lo = self.lnb_lo()
+                lo = self.rx_lo(f)
                 f_if = rx.if_frequency(f, lo)
                 if not pluto.RANGE_MHZ[0] <= f_if <= pluto.RANGE_MHZ[1]:
                     raise ValueError(T("Pluto frequency outside 70..6000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
                 gain = self.setting("pluto_rx_gain", "auto")
-                src = pluto.PlutoRx(f_if * 1e6, sr, None if str(gain) == "auto" else float(gain),
-                                    str(self.setting("pluto_uri", pluto.DEFAULT_URI)))
+                src = pluto.PlutoRx(f_if * 1e6, self.board_sr(sr), None if str(gain) == "auto" else float(gain),
+                                    str(self.setting("pluto_uri", pluto.DEFAULT_URI)), wide=self.wide_ok("pluto"))
+                self.span_center = f
+            elif key == "plutoplus":              # v0.64.0
+                import pluto_plus
+                lo = self.rx_lo(f)
+                f_if = rx.if_frequency(f, lo)
+                if not 70.0 <= f_if <= 6000.0:
+                    raise ValueError(T("Pluto frequency outside 70..6000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
+                src = pluto_plus.open_rx(self.store, f_if * 1e6, self.board_sr(sr), wide=self.wide_ok("plutoplus"),
+                                         tx_idle=True)                                # v0.74.0: 8 MHz
                 self.span_center = f
             elif key == "hackrf":
                 why = self.busy_check("hackrf") if self.busy_check else ""
                 if why:
                     raise ValueError(why)
-                lo = self.lnb_lo()
+                lo = self.rx_lo(f)
                 f_if = rx.if_frequency(f, lo)
                 if not rx.HACKRF_RANGE_MHZ[0] <= f_if <= rx.HACKRF_RANGE_MHZ[1]:
                     raise ValueError(T("HackRF frequency outside 1..6000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
-                src = rx.HackrfSource(f_if * 1e6, rx.hackrf_rate(sr), int(float(self.setting("hackrf_lna", 24))),
+                src = rx.HackrfSource(f_if * 1e6, 10e6 if self.direct_rx else rx.hackrf_rate(sr), int(float(self.setting("hackrf_lna", 24))),
                                       int(float(self.setting("hackrf_vga", 20))),
                                       str(self.setting("hackrf_rx_amp", "false")).lower() == "true")
                 self.span_center = f
             elif key == "sdrplay":
-                lo = self.lnb_lo()
+                lo = self.rx_lo(f)
                 f_if = rx.if_frequency(f, lo)
                 if not rx.SDRPLAY_RANGE_MHZ[0] <= f_if <= rx.SDRPLAY_RANGE_MHZ[1]:
                     raise ValueError(T("SDRplay frequency outside 0..2000 MHz") + f": {f_if:.3f} MHz (LNB LO {lo:g})")
+                if lo != self.lnb_lo():            # v0.76.0: its shared stream is made for the QO-100 LNB
+                    raise ValueError(T("SDRplay: DVB-S2 through a converter is not possible, choose another RX tile"))
                 gain = self.setting("sdrplay_gain", "auto")
                 import sdrplay_hub                    # a channel of the one 10 MS/s stream (spectrum stays live)
                 src = sdrplay_hub.open_channel(f, sr, lo, None if str(gain) == "auto" else float(gain),
@@ -1180,6 +1207,10 @@ class RxPanel(W.QWidget):
             self.run_button.setChecked(False)
             self.run_button.blockSignals(False)
             return
+        if key in ("pluto", "plutoplus") and getattr(src, "wide", False) or \
+                key in ("rtl", "hackrf", "pluto", "plutoplus") and self.direct_rx:
+            import datv_wide                             # v0.74.0: channel for the demodulator, whole band on screen
+            src = datv_wide.wrap(src, sr, f)
         self.demod, self.decoder = None, None
         self.demod_error = ""
         try:
@@ -1417,13 +1448,21 @@ class RxPanel(W.QWidget):
         snap = e.snapshot()
         if not snap:
             return
+        if hasattr(e.src, "wides_after"):                # v0.74.0: the whole band received, each spectrum once
+            for w in e.src.wides_after(getattr(self, "_wide_last", None)):
+                self._wide_last = w
+                self.spectrum.emit(*w)
+        now = time.time()                             # v0.67.0: looked for 20 times per second, drawn once each (the
+        if snap.get("t") == getattr(self, "_drawn_t", None) and now - self._drawn_at < .25:    # state goes on)
+            return
+        self._drawn_t, self._drawn_at = snap.get("t"), now
         # only the flat part of the receiver band (central 80 %): at the edges the analog filter and the
         # decimation filter roll off, and the noise inside them looked like a 1 MHz wide signal ("panettone")
         db_all = snap["db"]
         k = int(len(db_all) * self.rx_iq.EDGE_CUT)
         db, span = db_all[k:len(db_all) - k], snap["rate"] * (len(db_all) - 2 * k) / len(db_all)
         self.view.feed(db, self.span_center, span, e.sr)
-        side = self.view.video_live()
+        side = self.view.video_live() and getattr(self, "side_room", True)   # v0.57.0: only if it fits
         if side != self.side.isVisible():
             self.side.setVisible(side)
             self.view.strip = not side
@@ -1431,7 +1470,10 @@ class RxPanel(W.QWidget):
             self.side.feed(db, self.span_center, span, e.sr)
         if self.monwin is not None:                  # the external window too: never a stale "RX stopped"
             self.monwin.view.feed(db, self.span_center, span, e.sr)
-        self.spectrum.emit(self.span_center, span, db)
+        if snap.get("t") != getattr(self, "_emitted_t", None):      # v0.66.0: each analysis once
+            self._emitted_t = snap.get("t")
+            if not hasattr(e.src, "wides_after"):
+                self.spectrum.emit(self.span_center, span, db)
         self.iq.set_points(snap["iq"])
         d = self.demod
         if d is None:
@@ -1578,6 +1620,7 @@ class MonitorColumn(W.QWidget):
             self.set_wide(wide)
         if self.wide:
             return self.fit_wide(width, height)
+        self.rx.side_room = True                      # stacked: the spectrum beside the picture as before
         w = max(160, width - 12)
         video, square = w * 9 // 16, min((w - 6) // 2, int(w * .30))
         square = min(square, max(48, (w - self.rx.player_box.sizeHint().width() - 48) // 2))
@@ -1632,6 +1675,16 @@ class MonitorColumn(W.QWidget):
         rx_over = self.cells[1].sizeHint().height() - self.rx.view.height() - \
             (self.rx.side.height() if n_rx == 2 else 0) - row
         sq = max(square, sq_min)
+        # v0.57.0: a short dock (1600x900) cannot hold picture + spectrum under it + squares even at their minimum:
+        # then the spectrum goes back to the strip over the picture (as with the panels stacked)
+        room = int(60 * 1.4) + sq_min + rx_over + 8 <= avail
+        if room != getattr(self.rx, "side_room", True):
+            self.rx.side_room = room
+            if not room and n_rx == 2:
+                self.rx.side.hide()
+                self.rx.view.strip = True
+                n_rx = 1
+                rx_over = self.cells[1].sizeHint().height() - self.rx.view.height() - row
         rx_v, side_k = video, (1.0 if n_rx == 2 else 0.0)
         need = lambda: int(rx_v * (1 + side_k)) + sq + rx_over
         if need() > avail:                           # first the squares (down to the player column),

@@ -41,11 +41,10 @@ def geo_look(lat, lon, sat_lon=QO100_LON):
 def satellite_for(preset_key, dial_mhz, lo_mhz):
     """Name of the satellite a module listens to: the preset (sat:NAME / iss), QO-100 through the LNB, or a listed
     downlink within 20 kHz of the dial (direct reception). None = no satellite."""
-    if preset_key == "iss":
-        return "ISS"
-    if preset_key and preset_key.startswith("sat:"):
-        return preset_key[4:]
-    if lo_mhz > 6000 or NB_RANGE[0] <= dial_mhz <= WB_RANGE[1]:
+    name = "ISS" if preset_key == "iss" else preset_key[4:] if (preset_key or "").startswith("sat:") else None
+    if name and not left_satellite(name, dial_mhz):
+        return name
+    if 6000 < lo_mhz < dial_mhz and not 10000.0 <= dial_mhz < NB_RANGE[0] or NB_RANGE[0] <= dial_mhz <= WB_RANGE[1]:
         return "QO-100"
     best = None
     for s in satellites.SATELLITES:
@@ -55,6 +54,13 @@ def satellite_for(preset_key, dial_mhz, lo_mhz):
         if abs(f - dial_mhz) < 0.020:
             return name
     return best[0] if best else None
+
+
+def left_satellite(name, dial_mhz):
+    """v0.74.0: the dial went away from the satellite of the preset (another band or > 100 kHz from its downlinks)."""
+    known = [s[5] for s in satellites.SATELLITES if s[0] == name and s[5] > 0] + \
+        [f for n, f in satellites.sstv_satellites() if n == name]
+    return bool(known) and dial_mhz > 0 and min(abs(f - dial_mhz) for f in known) > (.1 if name != "QO-100" else 1e9)
 
 
 def band_of(dial_mhz):
@@ -393,6 +399,8 @@ class SourceInfo(W.QWidget):
         self.table.setSizePolicy(W.QSizePolicy.Preferred, W.QSizePolicy.Ignored)   # v0.56.0: no height of its own
         row.addWidget(self.table, 5)
         lay.addLayout(row, 1)
+        self.link = None                                    # v0.74.0: path to the ground station, made when needed
+        self.row = row
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self.refresh)
@@ -445,12 +453,20 @@ class SourceInfo(W.QWidget):
                 (T("Dial"), f"{self.dial:.6f} MHz {self.mode}"),
                 ("LO", f"{self.lo:.6f} MHz · IF {self.dial - self.lo:.6f} MHz" if self.lo > 0 else T("0 = direct"))]
         self.photo.setVisible(name is not None)
+        self.sky.setVisible(name is not None)               # v0.74.0: no sky nor satellite on a path on the ground
         self.photo.set_satellite(name)
+        if name is None and self.link is None:
+            import link_view
+            self.link = link_view.LinkCard(self.store)
+            self.row.insertWidget(0, self.link, 7)
+        if self.link is not None:
+            self.link.setVisible(name is None)
         if name is None:
+            self.link.set_frequency(self.dial)
             band, seg = band_of(self.dial)
             self.title.setText(f"{band} · {T(seg)}" if band and seg else (band or T("Direct reception")))
             rows.append((T("Band"), f"{band} · {T(seg)}" if band else T("outside the amateur bands of the band plan")))
-            self.sky.set_data([], None, "", "")
+            rows += self.link.rows()
             self.table.setText(self.rows_html(rows))
             return
         sat = satellites.by_name(name)

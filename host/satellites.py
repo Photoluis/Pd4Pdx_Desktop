@@ -66,14 +66,40 @@ SATELLITES = (
     ("SPRITE", 100954, "LEO", "TLM", 0.0, 0.0, "Telemetry"),
     ("CSC-1", 58022, "LEO", "TLM", 0.0, 0.0, "Telemetry"),
     ("UO-11", 14781, "LEO", "TLM", 0.0, 0.0, "UoSat 2 (1984): telemetry"),
+    # v0.58.1: the satellites of the AMSAT status page not yet in the list (NORAD from SatNOGS DB, 30/12/2026)
+    ("AO-123", 61781, "LEO", "FM", 145.850, 435.400, "ASRTU-1: FM repeater, SSDV BPSK 9600"),
+    ("IO-86", 40931, "LEO", "FM", 145.880, 435.880, "LAPAN-A2: FM repeater, APRS 145.825"),
+    ("TEVEL2-7", 63238, "LEO", "FM", 145.970, 436.400, "FM transponder, scheduled"),
+    ("NO-44", 26931, "LEO", "APRS", 145.825, 145.825, "PCSAT: APRS digipeater"),
+    ("CHOLBON", 67290, "LEO", "SSTV", 0.0, 437.350, "SAKHACUBE-CHOLBON, RS18S: SSTV FM"),
+    ("CAS-2T", 41847, "LEO", "TLM", 0.0, 435.710, "CW beacon"),
+    ("OTP-2", 63235, "LEO", "TLM", 0.0, 400.500, "GFSK 4800 telemetry, music"),
+    ("GEOSCAN-1", 64880, "LEO", "TLM", 0.0, 435.970, "RS92S1: GFSK 9600, SSDV"),
+    ("GEOSCAN-2", 64890, "LEO", "TLM", 0.0, 436.160, "RS92S2: GFSK 9600, SSDV"),
+    ("GEOSCAN-4", 64892, "LEO", "TLM", 0.0, 435.335, "RS92S4: GFSK 9600, SSDV"),
+    ("GEOSCAN-5", 64891, "LEO", "TLM", 0.0, 436.660, "RS92S5: GFSK 9600, SSDV"),
 )
 SSTV_DL = {"JAMX01": 435.075}            # SSTV downlink when the listed downlink is another service
-ALIASES = {"RS40S": "UMKA-1", "RS38S": "VIZARD-METEO"}
+# other names of the listed satellites (R4UAB RSnnS numbers, OSCAR numbers, AMSAT status page names): one list for
+# every tool of Pd4Pdx (Satellites, SSTV AUTO, telemetry, AMSAT status, pictures)
+ALIASES = {"RS40S": "UMKA-1", "RS38S": "VIZARD-METEO", "RS58S": "MONITOR-3", "RS57S": "MONITOR-4",
+           "RS95S": "QMR-KWT-2", "RS83S": "LOBACHEVSKY", "RS90S": "LUCA-1", "RS27S": "UTMN-2",
+           "HC1PX": "GALAPAGOS-UTE", "CO-128": "MARMOTSAT", "AO-129": "ERMINAZ-2U", "AO-130": "ERMINAZ-2V",
+           "RS18S": "CHOLBON", "RS92S1": "GEOSCAN-1", "RS92S2": "GEOSCAN-2", "RS92S4": "GEOSCAN-4",
+           "RS92S5": "GEOSCAN-5", "RS61S": "239ALFEROV", "RS67S": "COLIBRI-S", "EU11S": "CUBEBEL-2",
+           "ASRTU-1": "AO-123", "LAPAN-A2": "IO-86", "PCSAT": "NO-44", "SAKHACUBE-CHOLBON": "CHOLBON",
+           "JY1SAT": "JO-97", "FUNCUBE-1": "AO-73", "SAUDISAT-1C": "SO-50", "ZARYA": "ISS", "ES'HAIL-2": "QO-100"}
+
+
+def canonical(name):
+    """Name of the list for any of its names (case ignored); unknown names come back in capitals."""
+    n = (name or "").strip().upper()
+    return ALIASES.get(n, n)
 A5 = "ABCDEFGHJKLMNPQRSTUVWXYZ"          # Alpha-5: A = 10 ... Z = 33, no I and O
 
 
 def by_name(name):
-    name = ALIASES.get(name.upper(), name).upper()
+    name = canonical(name)
     for s in SATELLITES:
         if s[0].upper() == name:
             return s

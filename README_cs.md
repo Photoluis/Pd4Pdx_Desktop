@@ -6,18 +6,34 @@
 
 Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/11 a Linux**) ve stylu Pd4Pdx.
 
+> 🎆 **Šťastný nový rok 2027 všem radioamatérům a jejich rodinám!** 73 de IZ7PDX
+
 > 🐣 Pd4Pdx Desktop **se právě narodil**: už funguje, ale s vaší pomocí se může hodně zlepšit. Chyby, nápady a zkoušky hlaste přes **Nástroje → Zpětná vazba a hodnosti**.
 
 - **DATV TX** DVB-S / DVB-S2 s deskami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** nebo **HackRF One**.
 - **DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).
 - **Úzké pásmo**: SSTV RX/TX, SSDV přes RTTY, dekodér CW, CW TX (LMX2595, Pluto, HackRF), obrázky HSmodem, **přijímač SDR QO-100 NB** (SSB / CW).
-- **Družice**: přelety a Doppler 49 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel D, Combi-Track), **RX DSP MONITOR** sledující signál, program **SSTV AUTO**.
+- **Družice**: přelety a Doppler 60 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** sledující signál, program **SSTV AUTO**.
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
-**Novinky 0.54-0.56**: DVB-S2 na všech pozemních pásmech od 4 m do 3 cm (3 cm také na **3. harmonické** s Pluto/HackRF: nutný pásmový filtr), monitory TX PROGRAM a RX vedle sebe, ON AIR s prolínáním, **potlačení šumu** NR 1/2/3 v RX DSP MONITOR, velikost textu pro každé okno (Ctrl +/-/0), **SSTV QSO** (značka přečtená z přijatého obrázku, CQ / odpověď s náhledem / TNX QSO 73) a galerie **QR kódů**, upozornění „LNB vypnutý?“, spektrum BATC ve WB vždy zapnuté, Pluto 4,8 MS/s přes USB, opravený S-metr u trvalých signálů.
+**Novinky 0.57-0.78**
 
-Verze **0.56.3** · Úplná dokumentace je v [anglickém README](README.md).
+- **Pásma HF, MF, LF a VLF**, paměť každého pásma, provoz **FT8 · FT4 · FT2** a **digitální hlas** RADE z FreeDV.
+- **PLUTO+ / LibreSDR po síti**: příjem 10 MS/s; vysílání vypnuté, dokud ho nepovolíte.
+- **ROTATOR** se třemi stránkami: družice, **pozemní stanice** (skutečná krajina, Fresnelova zóna, profil terénu, QRZ.com) a nastavení s předvolbami, Měsícem/Sluncem, větrem a dálkovým ovládáním.
+- **STATION CONTROL**: relé na sériových portech nebo deskách ESP32 / ESP8266, sekvence TX, **transvertory** a konvertory s LO a MF.
+- **Družice**: 60 v seznamu, **upozornění na přelety v telefonu**, stav AMSAT, úroveň **vlastního signálu** při vysílání.
+- **Radiosondy**, mapa APRS se stopami a cestami, FSK ID a potlačení šumu v SSTV.
+- **Sladění kmitočtů** mezi SDR, spektrum celého přijímaného pásma, každé okno na libovolném monitoru.
+
+> ⚠ Zatím vyzkoušeno **bez RF** nebo jen v simulaci: TX PLUTO+, relé a desky PDX STATION, transvertory, FT2 a digitální hlas na pásmu. První zkoušku dělejte do umělé zátěže a dejte nám vědět.
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
+
+Verze **0.78.0** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 
@@ -83,3 +99,5 @@ Windows 10/11: instalátor `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (bez práv správce)
 ## Licence
 
 PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. Viz `LICENSE` a `THIRD_PARTY.md`. Pouze pro radioamatérský provoz v mezích vaší licence.
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)

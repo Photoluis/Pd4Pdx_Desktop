@@ -15,6 +15,7 @@ from qt import QtWidgets as W
 
 import lmx2595 as L
 import lmx_cw
+import tx_board
 from i18n import T
 
 # band: (label, NB centre MHz, beacon window, default multiplier)
@@ -38,6 +39,7 @@ SDR_BANDS = [
 TRANSMITTERS = {
     "lmx": ("LMX2595 (USBDAALBFER)", None, None, None),
     "pluto": ("ADALM-Pluto", (70.0, 6000.0), (-89.75, 0.0), -20.0),
+    "plutoplus": ("PLUTO+", (70.0, 6000.0), (-89.75, 0.0), -40.0),
     "hackrf": ("HackRF One", (1.0, 6000.0), (-47.0, 0.0), -20.0),
     "file": ("IQ file (test, no RF)", (1.0, 6000.0), (-89.75, 0.0), -20.0),
 }
@@ -327,7 +329,7 @@ class CwWindow(W.QWidget):
         return lab
 
     def is_sdr(self):
-        return self.kind in ("pluto", "hackrf", "file")
+        return self.kind in ("pluto", "plutoplus", "hackrf", "file")
 
     def apply_kind(self, *_):
         """Show the controls of the chosen transmitter; band list, frequency range and level per transmitter."""
@@ -431,7 +433,7 @@ class CwWindow(W.QWidget):
             f = self.freq.value()
             rng = TRANSMITTERS[self.kind][1]
             self.synth_ok = rng[0] <= f <= rng[1]
-            note = {"pluto": "ADALM-Pluto", "hackrf": "HackRF One (no filters: use a band-pass filter after it)",
+            note = {"pluto": "ADALM-Pluto", "plutoplus": "PLUTO+", "hackrf": "HackRF One (no filters: use a band-pass filter after it)",
                     "file": "IQ file in the temp folder, no RF"}[self.kind]
             self.synth_label.setText(
                 f"Carrier on {f:.6f} MHz · SDR LO {f - 0.1:.6f} MHz (100 kHz below, leakage out of the channel) · "
@@ -546,6 +548,8 @@ class CwWindow(W.QWidget):
         if self.kind == "hackrf":
             import hackrf
             sender = hackrf.HackrfSender(iq, f, self.sdr_level.value(), self.hackrf_amp.isChecked(), log=log)
+        elif self.kind == "plutoplus":                     # v0.72.0
+            sender = sdr_tx.plus_sender(iq, f, self.sdr_level.value(), self.store, log=log)
         else:
             import pluto
             uri = str(self.setting("pluto_uri", pluto.DEFAULT_URI))
@@ -553,10 +557,10 @@ class CwWindow(W.QWidget):
                 import tempfile
                 uri = "file:" + os.path.join(tempfile.gettempdir(), "pd4pdx_cw_tx.cf32")
             sender = sdr_tx.PlutoSender(iq, f, self.sdr_level.value(), uri, log=log)
-        self.cw_iq, self.sender = iq, sender
         if self.kind != "file":
             import ptt_relay
-            ptt_relay.before_tx()                          # v0.51.0
+            ptt_relay.before_tx()                          # v0.51.0 (v0.73.0: before the sender counts as on the air)
+        self.cw_iq, self.sender = iq, sender
         sender.start()
         self.sdr_timer = QtCore.QTimer(self)
         self.sdr_timer.timeout.connect(self.sdr_poll)
@@ -612,7 +616,7 @@ class CwWindow(W.QWidget):
 
     def send(self):
         if self.is_sdr():
-            if self.sender is not None:
+            if self.sender is not None or tx_board.refused(self.kind, "CW"):      # v0.77.0: ESP32 as TX tile
                 return
             if not self.rf_confirm("Transmit CW"):
                 return
@@ -626,6 +630,7 @@ class CwWindow(W.QWidget):
                 self.set_rf(False)
             return
         if not self.dev:
+            tx_board.refused("none", "CW")
             return
         try:
             self.program()
@@ -648,7 +653,7 @@ class CwWindow(W.QWidget):
         if self.is_sdr():
             try:
                 if on and self.sender is None:
-                    if not self.rf_confirm("TUNE carrier"):
+                    if tx_board.refused(self.kind, "CW") or not self.rf_confirm("TUNE carrier"):
                         self.tune_button.blockSignals(True)
                         self.tune_button.setChecked(False)
                         self.tune_button.blockSignals(False)
@@ -661,6 +666,7 @@ class CwWindow(W.QWidget):
             except Exception as e:
                 self.info.setText(f"error: {e}")
                 self.set_rf(False)
+                self.tune_off_key()
             self.enable_tx(True)
             return
         if not self.dev:
@@ -677,7 +683,15 @@ class CwWindow(W.QWidget):
         except Exception as e:
             self.info.setText(f"error: {e}")
             self.safe_off()
+            self.tune_off_key()
         self.enable_tx(True)
+
+    def tune_off_key(self):
+        """v0.73.0: TUNE that did not start: its key goes back (it counted as 'on the air')."""
+        if self.sender is None:
+            self.tune_button.blockSignals(True)
+            self.tune_button.setChecked(False)
+            self.tune_button.blockSignals(False)
 
     def begin_sent(self, text, wpm, repeat_s):
         import time

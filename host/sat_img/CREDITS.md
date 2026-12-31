@@ -19,3 +19,7 @@ All 49 images are **AI renderings** (ChatGPT / OpenAI ImageGen), photorealistic 
 | UWE-4 | [UWE-4: First Electric Propulsion on a 1U CubeSat—In-Orbit Experiments and Characterization, Figure 1](https://www.mdpi.com/2226-4310/7/7/98) | Alexander Kramer, Philip Bangert and Klaus Schilling | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 CC0 1.0: QO-100, RS-44, FO-29, AO-7, SO-50, JO-97, XW-3, AO-91, LILACSAT-2, SO-131, SO-132, TEVEL2-1, FO-126, UMKA-1, VIZARD-METEO, MONITOR-3, MONITOR-4, QMR-KWT-2, LOBACHEVSKY, LUCA-1, UTMN-2, GALAPAGOS-UTE, JAMX01, MARMOTSAT, ERMINAZ-2U, ERMINAZ-2V, BY70-4, MARINA, GRBBETA, KOSTKA, CUBEBEL-2, 239ALFEROV, COLIBRI-S, HADES-SA, ERMIS-1, PEARL-1B, SPRITE, CSC-1, UO-11.
+
+## 11 more satellites (30/12/2026)
+
+AO-123, CAS-2T, CHOLBON, GEOSCAN-1, GEOSCAN-2, GEOSCAN-4, GEOSCAN-5, IO-86, NO-44, OTP-2, TEVEL2-7: AI renderings (OpenAI image generation) from public technical descriptions, no third-party picture as input, 800 x 800 JPEG with the name and the Pd4Pdx Desktop logo. Illustrative reconstructions, not photographs (the exact form of OTP-2 is not confirmed by public sources). CC0 1.0 for the illustrations; the Pd4Pdx logo is not included in that licence. SHA-256 in credits.json.

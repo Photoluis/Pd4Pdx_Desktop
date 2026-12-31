@@ -10,7 +10,7 @@ import time
 
 FORMAT = "pd4pdx-desktop-settings"
 VERSION = 1
-SKIP_ON_IMPORT = ("geometry", "windowstate", "_screen", "dock_state", "layout_last")
+SKIP_ON_IMPORT = ("geometry", "windowstate", "_screen", "dock_state", "layout_last", "station_id", "station_sent", "station_share")
 
 
 def encode(value):

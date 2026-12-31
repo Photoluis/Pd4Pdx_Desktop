@@ -103,7 +103,7 @@ class TropoPanel(W.QWidget):
         self.stop_btn.setStyleSheet("background:#a02020;color:white")
         self.stop_btn.clicked.connect(self.rot_stop)
         self.conn_btn = W.QPushButton(T("CONNECT ROTATOR"))
-        self.conn_btn.setToolTip(T("Connects the rotator chosen in Satellites → ROTATOR"))
+        self.conn_btn.setToolTip(T("Connects the rotator chosen in ROTATOR → ROTATOR SETTINGS"))
         self.conn_btn.clicked.connect(self.rot_connect)
         self.rot_lab = W.QLabel(T("Rotator: not connected"))
         rows = ((T("Call"), self.call), (T("His locator"), self.his_loc), (T("My locator"), self.my_loc))
@@ -189,6 +189,12 @@ class TropoPanel(W.QWidget):
                                   T("Write the locator of the correspondent") if not his else "")
             self.goto_btn.setEnabled(False)
             return None
+        near = tropo.near(self.my_loc.text(), self.his_loc.text())
+        if near:                                         # v0.77.0: AZ 0.0 would be an invented direction
+            self.path_lab.setText(f"< {near['km']} km")
+            self.back_lab.setText(T("Stations too close: no azimuth"))
+            self.goto_btn.setEnabled(False)
+            return None
         self.path_lab.setText(f"{p['km']:.0f} km   AZ {p['az']:.1f}°")
         self.back_lab.setText(T("His antenna toward you: AZ {a:.1f}° · long path {k:.0f} km")
                               .format(a=p["back_az"], k=p["long_km"]))
@@ -208,14 +214,9 @@ class TropoPanel(W.QWidget):
             w.rconnect.setChecked(True)
         w, rot = self.rotor()
         if rot is None:
-            self.say(T("Rotator: choose and set it in Satellites → ROTATOR"))
-            tabs = getattr(w, "tabs", None)
-            if tabs is not None:
-                for i in range(tabs.count()):
-                    if tabs.tabText(i) == T("ROTATOR"):
-                        tabs.setCurrentIndex(i)
-                w.show()
-                w.raise_()
+            self.say(T("Rotator: choose and set it in ROTATOR → ROTATOR SETTINGS"))
+            if hasattr(w, "open_rotor_settings"):
+                w.open_rotor_settings()
         self.tick()
 
     def goto(self):
@@ -294,6 +295,12 @@ class TropoPanel(W.QWidget):
             return {}
 
     def tick(self):
+        for box, key in ((self.call, "tropo_call"), (self.his_loc, "tropo_loc")):      # v0.74.0: station chosen in the
+            v = str(self.setting(key, "") or "")                                        # ROTATOR or SSTV window
+            if self.store is not None and v != getattr(self, "_seen_" + key, None):
+                setattr(self, "_seen_" + key, v)
+                if not box.hasFocus() and box.text() != v:
+                    box.setText(v)
         rx = self.read_rx()
         if rx.get("running"):
             if rx.get("lock") and rx.get("mer") is not None:
@@ -327,7 +334,7 @@ class TropoPanel(W.QWidget):
             pos = f"AZ {rot.az:.1f}°" if getattr(rot, "online", False) and rot.az is not None else \
                 (getattr(rot, "error", "") or "…")
             p = self.current_path()
-            if p is not None and getattr(rot, "az", None) is not None:
+            if p is not None and getattr(rot, "az", None) is not None and self.goto_btn.isEnabled():
                 err = (p["az"] - rot.az + 180) % 360 - 180
                 pos += "   " + T("error {e:+.1f}°").format(e=err)
             if getattr(w, "tracking", None):

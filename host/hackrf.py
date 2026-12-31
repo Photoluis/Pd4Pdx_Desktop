@@ -75,14 +75,21 @@ class HackrfSender(threading.Thread):
                 self.log("HackRF " + line.lower())
 
     def run(self):
+        import converters
         import harmonic as H
-        h = H.factor(self.dial)                           # v0.56.0: 3 cm = f / 3 with cube-root samples
+        try:
+            lo, h = converters.tx_plan(self.dial)         # v0.56.0: 3 cm = f / 3 with cube-root samples; v0.76.0: IF
+        except ValueError as e:
+            self.error, self.running = str(e), False
+            return
         root = H.Root(h) if h > 1 else None
-        f_lo = (self.dial * 1e6 - sdr_tx.LO_OFFSET) / h
+        f_lo = ((self.dial - lo) * 1e6 - sdr_tx.LO_OFFSET) / h
+        if lo:
+            self.log(f"CONVERTER: SDR at {self.dial - lo:.6f} MHz + LO {lo:.6f} = {self.dial:.6f} MHz")
         n = int(sdr_tx.RATE * sdr_tx.BLOCK_S)
         nxt = (lambda k: root.run(self.tones.next(k))) if root else self.tones.next
         try:
-            if not RANGE_MHZ[0] <= self.dial / h <= RANGE_MHZ[1]:
+            if not RANGE_MHZ[0] <= (self.dial - lo) / h <= RANGE_MHZ[1]:
                 raise ValueError(f"HackRF: {self.dial:.3f} MHz outside 1..6000 MHz")
             file_out = self.uri.startswith("file:")
             self.log(f"HACKRF TX {self.dial:.6f} MHz (LO {f_lo / 1e6:.6f}), VGA {self.vga} dB, "

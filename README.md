@@ -8,14 +8,16 @@
 
 Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in the style of Pd4Pdx.
 
+> 🎆 **Happy New Year 2027 to all radio amateurs and their families!** 73 de IZ7PDX
+
 > 🐣 Pd4Pdx Desktop is **just born**: it already works, but it can be much improved with your help.
 > Use **Tools → Feedback and ranks** to report bugs, ideas and tests on the air.
 
-- **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards, an **ADALM-Pluto** or a **HackRF One**.
+- **DATV TX** DVB-S / DVB-S2 with **ESP32-C3 / S3 / C5** boards, an **ADALM-Pluto**, a **PLUTO+** or a **HackRF One**.
 - **DATV RX** DVB-S2 with **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** or **HackRF One** (QO-100 WB spectrum, click to tune).
 - **Narrow band**: SSTV RX/TX, SSDV over RTTY, CW RX decoder, CW TX with an LMX2595 synthesizer, an ADALM-Pluto or
   a **HackRF One**, HSmodem (DJ0ABR) pictures on QO-100 NB, **QO-100 NB SDR receiver** (SSB / CW).
-- **Satellites**: passes and Doppler of 49 amateur satellites, their transmitters (SatNOGS DB), antenna
+- **Satellites**: passes and Doppler of 60 amateur satellites, their transmitters (SatNOGS DB), antenna
   **rotator** (Prosistel D, Combi-Track, Yaesu GS-232, SPID, any Hamlib rotctld), **RX DSP MONITOR** that follows the signal, **SSTV AUTO** program.
 - **Top bar**: receivers (RX), transmitters (TX) and the tool keys **SATELLITE TRACKER**, **ROTATOR**, **APRS**.
 - **Operating mode** (MODE row): DATV QO-100, DATV TROPO (correspondent from the locator, rotator GOTO, QSO log
@@ -24,14 +26,27 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
-**New in 0.54-0.56**: DVB-S2 on every terrestrial band from 4 m to 3 cm; the **3 cm band** directly or as the
-**3rd harmonic** of a Pluto / HackRF (Settings → 3 cm band; a band-pass filter is mandatory); TX PROGRAM and RX
-monitor side by side; ON AIR fading while the signal is really on the air; **noise reduction** NR 1/2/3 in the RX DSP
-MONITOR; text size of every window and panel (Ctrl + / - / 0, View → Text size); **SSTV QSO** (callsign read from the
-received picture, CQ / reply with his thumbnail / TNX QSO 73) and a **QR code gallery**; "LNB off?" warning; BATC
-spectrum always on in the WB; Pluto at 4.8 MS/s on the USB link; S-meter right on continuous signals (beacons).
+**New in 0.57-0.78**
 
-Version **0.56.3**.
+- **HF, MF, LF and VLF bands**, a memory for each band, **FT8 · FT4 · FT2** mode and FreeDV RADE **digital voice**.
+- **PLUTO+ / LibreSDR on the network**: 10 MS/s reception; transmission stays off until you enable it.
+- **ROTATOR** in three pages: satellite, **ground station** (real landscape, Fresnel zone, terrain profile, QRZ.com) and settings
+  with presets, Moon / Sun, wind and remote control.
+- **STATION CONTROL**: relays on serial ports or on ESP32 / ESP8266 boards, TX sequence, **transverters** and converters with LO and IF.
+- **Satellites**: 60 in the list, **pass alerts on the phone**, AMSAT status, level of **your own signal** while you transmit.
+- **Radiosondes**, APRS map with tracks and paths, FSK ID and picture noise reduction in SSTV.
+- **Frequency alignment** between the SDRs, spectrum of the whole band received, every window on any monitor.
+
+> ⚠ Tested so far **without RF** or only in simulation: PLUTO+ TX, relays and PDX STATION boards, transverters, FT2 and
+> digital voice on the air. First try on a dummy load, and tell us how it went.
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
+
+Every change is in the [CHANGELOG](CHANGELOG.md).
+
+Version **0.78.0**.
 
 ## Main window
 
@@ -63,6 +78,7 @@ DATV TROPO, the NB = voice). The centre of the window follows the mode; every pa
 | SSTV / SSDV | the SSTV window (RX, SSDV, TX, gallery) | SSTV RX on the chosen SDR | picture TX |
 | CW | CW TX + CW RX, RX DSP MONITOR in CW above | RX DSP MONITOR in CW + decoder | CW TX |
 | Voice FM·AM·SSB | RX DSP MONITOR + the **VOICE page** | RX DSP MONITOR | voice TX with the microphone |
+| FT8·FT4·FT2 | the FTx page | FTx decoder | FTx TX |
 | Telemetry | **MISSION CONTROL** (own window, full screen) | RX DSP MONITOR on the satellite downlink + decoder | none (receive only) |
 
 ![DATV TROPO](docs/img/tropo.png)
@@ -77,23 +93,25 @@ ADIF: MODE ATV (DATV is not an ADIF mode), PROP_MODE TR, DVB-S2 data in the comm
 
 **VOICE mode** (RX): demodulator FM / AM / USB / LSB, filter of each mode (SSB 1.8-3.0 kHz, AM 4-9 kHz, FM channel
 6.25 / 12.5 / 25 kHz), AGC FAST / MED / SLOW / OFF, squelch over the noise floor, tuning step 10 Hz - 25 kHz,
-S-meter (S/N over the floor, level in dBFS).
+S-meter (S/N over the floor, level in dBFS). **DV** = FreeDV RADE digital voice, RX and TX.
 **VOICE TX** with the microphone: USB / LSB / AM / FM (±2.5 or ±5 kHz, CTCSS) on an **ADALM-Pluto** or a
 **HackRF One** (or an IQ file to test without RF); microphone gain, compressor, level, time-out. With TX⇄RX SYNC the
-TX follows the receiver (QO-100 NB: its uplink). RF only after a confirmation; the receiver is muted while you
+TX follows the receiver (QO-100 NB: its uplink). **PTT goes on the air at once**, without a question; the receiver is muted while you
 transmit, except on QO-100 where you hear your own downlink.
 
 **CW mode**: the CW decoder reads the RX DSP MONITOR audio; with TX⇄RX SYNC the CW TX follows the listened carrier
-(QO-100 NB: its uplink); the TX tile (Pluto / HackRF) is the CW transmitter; RF with the Pluto or the HackRF only
-after a confirmation.
+(QO-100 NB: its uplink); the TX tile (Pluto / HackRF) is the CW transmitter: TX CW and TUNE go
+on the air at once.
+
+**ESP32 boards (C3, S3, C5) transmit DVB-S2 only**: with one of them as TX tile the PTT of the other modes gives an error.
 
 ## Tools menu
 
-### Satellites (tracking - rotator - RX DSP MONITOR - SSTV AUTO)
+### Satellites (tracking - RX DSP MONITOR - SSTV AUTO) and ROTATOR
 
 ![Satellites](docs/img/satellites.png)
 
-- **SATELLITES**: the 49 satellites with search, mode filter (FM, SSB, CW, SSTV, SSDV, APRS, DATA, DATV) and band
+- **SATELLITES**: the 60 satellites with search, mode filter (FM, SSB, CW, SSTV, SSDV, APRS, DATA, DATV) and band
   filter; azimuth and elevation now and the next AOS for your locator. For the chosen satellite: position, range,
   Doppler, the next passes and its **transmitters** with the downlink corrected for Doppler. *Update elements and
   transmitters* downloads the CelesTrak elements and the SatNOGS DB transmitters (~10 s).
@@ -104,10 +122,13 @@ after a confirmation.
 
 ![RX DSP MONITOR](docs/img/monitor_sdr.png)
 
-- **ROTATOR**: Prosistel D (Wi-Fi board or USB, azimuth only) or Prosistel Combi-Track (AZ + EL, USB). GOTO,
-  STOP and **TRACKING** of the chosen satellite, pre-positioned on the AOS azimuth 5 minutes before. Only position
-  readings, GOTO and STOP are ever sent to the controller. The **ROTATOR MOTION** panel shows direction and angular speed of each axis with a
-  2-minute chart, and raises an alarm when an axis does not start, stops before the target or runs too slowly.
+- **ROTATOR** window (its own key in the top bar), three pages. **SATELLITE**: map, sky, passes, simulation of the next 12 hours,
+  ROTATOR MOTION with direction, speed and alarms (an axis that does not start, stops early or runs slowly). **GROUND STATION**:
+  the path to another station from the locators, over the real landscape, with the Fresnel zone, the terrain profile, the worst
+  obstacle and the data of QRZ.com. **ROTATOR SETTINGS**: Prosistel D (Wi-Fi or USB), Combi-Track, Yaesu GS-232, SPID or any
+  Hamlib rotctld; travel limits, soft start and stop, 12 presets, parking, Moon / Sun, wind, offset, remote control (UDP, rotctld,
+  web page). Only position readings, GOTO and STOP are ever sent to the controller. **TRACKING** goes to the AOS azimuth 5 minutes before.
+
 ![ROTATOR](docs/img/rotator.png)
 
 - **SSTV AUTO**: the program receives the next SSTV satellite by itself (Doppler, rotator if wanted), skips to the
@@ -131,7 +152,19 @@ MISSION CONTROL has an **S-meter** of the receiver. APRS: **big map** window, st
 new station and for a message to your call, and a **digipeater** (fill-in WIDE1-1 or WIDEn-N, off by default, FM
 AFSK 1200 with the Pluto or the HackRF on the frequency listened to; an IQ file for the tests).
 
-### Station: PTT relay, sound cards, QRZ.com, zoom
+### FT8 · FT4 · FT2
+Our own encoder and decoder: weak signals (OSD, a priori), colours for new and worked stations, auto sequence, ADIF log, full
+screen on any monitor. TX through a sound card (external radio), the Pluto, the PLUTO+ or the HackRF, or into an IQ file.
+
+### Station: STATION CONTROL, sound cards, QRZ.com, zoom
+
+- **STATION CONTROL** (Tools): named setups of relays on the RTS / DTR lines of several serial ports, or on **PDX STATION** boards
+  (ESP32, ESP32-C3, ESP8266; Wi-Fi or USB; [web installer](https://photoluis.github.io/Pd4Pdx_Desktop/install/station.html)). TX
+  sequence with a drawing and a try without RF. If a relay does not answer, the RF does not start; if it is lost, the TX stops.
+- **Converters**: LO and IF of transverters, upconverters and downconverters, for TX and RX apart; the displays keep the frequency
+  at the antenna.
+- **Frequency alignment**, **my own signal** (level of your downlink against the beacon), **pass alerts** (ntfy or WhatsApp),
+  **AMSAT status** and **radiosondes** are in the Tools menu too.
 
 - **PTT relay / sequencer** (Settings): a USB-serial adapter keys an external relay box (PA, coax relay) with RTS,
   DTR or both, normal or inverted; pre-delay relay → RF and tail RF → relay, TEST button. Opening the port never
@@ -228,6 +261,9 @@ Why it is worth it:
 - **For everyone:** the [public leaderboard](https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec), where each tester downloads their scroll and medals.
 - **Privacy:** nothing leaves the PC before you register and press SEND; the leaderboard shows only callsign,
   rank and points, and only if you tick it. The e-mail is optional and never shown.
+- **Data of the PC (optional):** only with your consent the program sends the author your callsign, its version, the
+  system, CPU, GPU, RAM and measured speed: a private sheet, never public. *Settings > Station* switches it off and
+  deletes your row.
 
 ## ESP32 boards (C3, S3, C5): which firmware
 
@@ -273,7 +309,7 @@ shortcuts, offers the drivers at the end; an update keeps the settings. Uninstal
 
 **First start:** a short registration asks your **callsign** (required, checked) and the **language** of the
 program: it starts in English and proposes the language of your callsign prefix (e.g. IQ7GC → Italiano), which you
-choose by hand. Nothing is sent anywhere. **Updates:** at start the program asks GitHub (in the background, no
+choose by hand. Nothing is sent unless you tick the optional box (callsign and data of the PC). **Updates:** at start the program asks GitHub (in the background, no
 personal data) whether a newer release exists and tells you in your language (*Download*, *Later*, *Skip this
 version*; the check can be switched off there).
 
@@ -323,6 +359,8 @@ group and adds a menu entry.
 radio, study, clubs and associations); no commercial use. Whoever passes it on keeps the licence and its
 `Required Notice:` lines and credits **"Pd4Pdx Desktop by IZ7PDX"**. Parts with their own licence (separate
 programs and libraries) are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md).
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)
 
 Amateur radio use only, within the limits of your licence. The program checks hardware limits, not band plans
 or power.

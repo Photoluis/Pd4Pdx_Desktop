@@ -1,7 +1,7 @@
 """Satellites window (Tools -> Satellites): list, passes, transmitters with Doppler, antenna rotator, RX DSP MONITOR with
 signal following and the SSTV AUTO TRACKING PROGRAM (as the Pd4Pdx EXP v0120-v0125).
 
-- SATELLITES: the 49 satellites of the Pd4Pdx list, search / mode / band filters, AZ EL now, next AOS; for the chosen
+- SATELLITES: the 60 satellites of the Pd4Pdx list, search / mode / band filters, AZ EL now, next AOS; for the chosen
   one: position, Doppler, next passes and transmitters (SatNOGS DB). Double click on a transmitter = RX DSP MONITOR.
 - RX DSP MONITOR: receiver (RTL, Pluto, SDRplay, HackRF, SIM) on the downlink + Doppler of the satellite, demodulator
   from the transmitter (FM / USB / LSB / CW), FOLLOW SIGNAL: the strongest signal in a window around the predicted
@@ -25,6 +25,7 @@ from qt import QtWidgets as W
 
 import rotor as R
 import rotor_motion as RM
+import rotor_limits as RLIM
 
 RM_TEXT = {"STALLED": "STALLED: the axis does not start", "BLOCKED": "BLOCKED before the target",
            "SLOW": "SLOW: much slower than usual"}
@@ -114,11 +115,13 @@ class BackgroundPage(W.QWidget):
 
 
 class SatWindow(W.QWidget):
-    def __init__(self, store=None, sounds=None, open_sstv=None, parent=None, monitor_host=None):
+    def __init__(self, store=None, sounds=None, open_sstv=None, parent=None, monitor_host=None, open_alerts=None):
         super().__init__(parent)
+        self.open_alerts = open_alerts
         # v0.27.0: monitor_host = callable of the main window that shows its RX DSP MONITOR panel: the monitor page
         # (self.monitor_page) lives there, resizable and detachable, not in a tab of this window
         self.monitor_host = monitor_host
+        self.mode_hint = None                      # v0.66.0: callable() = class of the mode in use (SSTV, SSDV)
         self.row_host = None                       # v0.45.2: callable(sat, row) of the main window
         self.setWindowTitle("Pd4Pdx Desktop — " + T("Satellites"))
         self.store, self.sounds, self.open_sstv = store, sounds, open_sstv
@@ -137,6 +140,7 @@ class SatWindow(W.QWidget):
         self.auto = None
         self.rview = None                            # v0.38.0: ROTATOR window
         self.motion = RM.Motion()                    # v0.53.0: speed, direction, alarms of the rotator
+        self.ramp = RLIM.RampDriver()                # v0.57.0: soft start / stop with GOTO steps
         self.motion_alarm = None                     # (axis, alarm, time) of the last alarm raised
         self.log_hook = None                         # the main window's log
         self.sel_passes, self.sel_track = [], []
@@ -161,7 +165,7 @@ class SatWindow(W.QWidget):
         self.monitor_page = self.build_monitor()
         if monitor_host is None:
             self.tabs.addTab(self.monitor_page, "RX DSP MONITOR")
-        self.tabs.addTab(self.build_rotor(), T("ROTATOR"))
+        self.rotor_page = self.build_rotor()       # v0.78.0 (the user): shown in the ROTATOR window, not in a tab here
         self.tabs.addTab(self.build_auto(), "SSTV AUTO")
         lay.addWidget(self.tabs, 1)
         self.make_observer()
@@ -178,6 +182,7 @@ class SatWindow(W.QWidget):
         self.motion_timer.timeout.connect(self.motion_poll)
         self.refresh_passes()
         translate_tree(self)
+        translate_tree(self.rotor_page)
         self.status_data()
 
     # --- settings -----------------------------------------------------------------------------------------------
@@ -390,6 +395,9 @@ class SatWindow(W.QWidget):
         self.v_every.setToolTip(T("Azimuth and elevation spoken during the pass"))
         test = W.QPushButton(T("Test"))
         test.clicked.connect(self.voice_test)
+        voices = W.QPushButton(T("Voices…"))
+        voices.setToolTip(T("Which Windows voices are used; install the missing English ones"))
+        voices.clicked.connect(lambda: voice_dialog(self))
         row.addWidget(self.v_on)
         row.addWidget(W.QLabel(T("Voice")))
         row.addWidget(self.v_kind)
@@ -398,6 +406,12 @@ class SatWindow(W.QWidget):
         row.addWidget(W.QLabel(T("Position every")))
         row.addWidget(self.v_every)
         row.addWidget(test)
+        row.addWidget(voices)
+        if self.open_alerts:                                      # v0.68.0
+            phone = W.QPushButton("📱 " + T("Phone…"))
+            phone.setToolTip(T("Pass alerts on the phone"))
+            phone.clicked.connect(lambda: self.open_alerts())
+            row.addWidget(phone)
         row.addStretch(1)
         for sig in (self.v_on.toggled, self.v_kind.currentIndexChanged, self.v_vol.valueChanged,
                     self.v_every.currentIndexChanged):
@@ -414,6 +428,38 @@ class SatWindow(W.QWidget):
         sp = self.speaker
         sp.on, sp.key, sp.volume = self.v_on.isChecked(), self.v_kind.currentData(), self.v_vol.value() / 100
         return sp
+
+    def eq_set(self, bands, key):
+        """v0.57.0: new EQ bands (heard at once) and saved."""
+        self.eq.set_bands(bands)
+        self.eq_preset = key
+        self.save_setting("rx_eq_preset", key)
+        self.save_setting("rx_eq_bands", self.eq.to_json())
+        i = self.meq.findData(key)
+        if i >= 0 and self.meq.currentIndex() != i:
+            self.meq.blockSignals(True)
+            self.meq.setCurrentIndex(i)
+            self.meq.blockSignals(False)
+
+    def eq_choose(self, key):
+        import param_eq
+        if key == "custom":
+            self.open_eq()
+            return
+        self.eq_set(param_eq.preset_bands(key), key)
+        w = getattr(self, "eq_win", None)
+        if w is not None and w.isVisible():
+            w.show_bands(self.eq.bands)
+
+    def open_eq(self):
+        import eq_window
+        w = getattr(self, "eq_win", None)
+        if w is None:
+            w = self.eq_win = eq_window.EqWindow(self.eq.bands, self.eq_preset, self.eq_set, sdr_audio.FS, self)
+            w.setWindowFlag(QtCore.Qt.Window, True)
+        w.show()
+        w.raise_()
+        return w
 
     def voice_settings(self):
         self.save_setting("sat_voice_on", self.v_on.isChecked())
@@ -599,6 +645,18 @@ class SatWindow(W.QWidget):
             self.next_pass = res
         threading.Thread(target=work, daemon=True).start()
 
+    def first_row(self, rows):
+        """v0.66.0: the row proposed for a satellite: the one of the picture mode in use (SSTV / SSDV) or of the main
+        service of the satellite. Before it was always the first (a repeater), and RX DSP MONITOR opened that one."""
+        s = satellites.by_name(self.sel)
+        want = [self.mode_hint() if self.mode_hint is not None else None, s[3] if s else None]
+        for cls in want:
+            if cls in ("SSTV", "SSDV"):
+                for i, r in enumerate(rows):
+                    if r[6] == cls and S.centre(r[3], r[4]):
+                        return i
+        return 0
+
     def choose(self):
         r = self.table.currentRow()
         if r < 0:
@@ -619,7 +677,7 @@ class SatWindow(W.QWidget):
                     it.setToolTip(r[9])
                 self.ttable.setItem(i, c, it)
         if rows:
-            self.ttable.selectRow(0)
+            self.ttable.selectRow(self.first_row(rows))
         self.ptable.blockSignals(True)
         self.ptable.setRowCount(0)
         self.sel_passes, self.sel_track = [], []
@@ -682,24 +740,35 @@ class SatWindow(W.QWidget):
         # v0.38.1: the pass shown is LIVE only while it is in progress, otherwise it is a PREVIEW
         live = geo or (bool(self.sel_track) and self.sel_track[0][0] <= now <= self.sel_track[-1][0])
         self.ssky.set_badge("live" if live else ("preview" if self.sel_track else ""))
-        self.scomp.set_live(sat[0] if sat else None, rotor[0] if rotor else None)
+        self.scomp.set_live(sat[0] if sat else None, rotor[0] if rotor else None, sat[1] if sat else None,
+                            self.sel or "")
 
     def monitor_key(self):
         self.monitor_row(self.ttable.currentRow(), user=True)
         self.open_rotator_view()
 
-    def open_rotator_view(self, name=None):
+    def open_rotator_view(self, name=None, station=False):
         """v0.38.0: the ROTATOR window (the Pd4Pdx SAT TRACKING HDMI panel) on the chosen satellite."""
         name = name or self.tracking or self.sel
         if self.rview is None:
             self.rview = RV.RotatorView(self, self.store)
-        self.rview.show_satellite(name)
+        if station and not self.tracking:                 # v0.74.0: a path on the ground, not the last satellite
+            self.rview.name = self.rview.name or name
+            self.rview.show_station()
+        else:
+            self.rview.show_satellite(name)
         if not self.rview.isVisible():
             main = next((w for w in W.QApplication.topLevelWidgets() if hasattr(w, "open_sat_images")), None)
             RV.place_on_screen(self.rview, main or self)
         self.rview.raise_()
         self.rview.activateWindow()
         return self.rview
+
+    def open_rotor_settings(self):
+        """v0.78.0: the ROTATOR window on its settings page (rotator, limits, ramp, tools)."""
+        if self.rview is None or not self.rview.isVisible():
+            self.open_rotator_view()
+        self.rview.open_settings()
 
     def show_position(self):
         if not self.sel:
@@ -767,12 +836,27 @@ class SatWindow(W.QWidget):
                               "Only what you hear: the decoders get the untouched audio"))
         self.mnr.currentIndexChanged.connect(lambda _i: (self.nr.set_level(self.mnr.currentData()),
                                                          self.save_setting("rx_nr", self.mnr.currentData())))
+        # v0.57.0 (the user, 30/12): parametric EQ of the audio to the speakers, after the NR (param_eq.py)
+        import param_eq
+        self.eq_preset = str(self.setting("rx_eq_preset", "flat") or "flat")
+        self.eq = param_eq.ParamEq.from_json(str(self.setting("rx_eq_bands", "") or ""), sdr_audio.FS)
+        if self.eq_preset in param_eq.PRESETS and not self.eq.bands:
+            self.eq.set_bands(param_eq.preset_bands(self.eq_preset))
+        self.meq = W.QComboBox()
+        for k, (label, _b) in param_eq.PRESETS.items():
+            self.meq.addItem("EQ " + T(label), k)
+        self.meq.addItem("EQ " + T("Custom"), "custom")
+        self.meq.setCurrentIndex(max(0, self.meq.findData(self.eq_preset)))
+        self.meq.setToolTip(T("Parametric equaliser of the received audio (after the NR). EQ… = the 5 bands"))
+        self.meq.activated.connect(lambda _i: self.eq_choose(self.meq.currentData()))
+        self.meq_edit = W.QPushButton(T("EQ…"))
+        self.meq_edit.clicked.connect(self.open_eq)
         self.mstart = W.QPushButton("▶ START")
         self.mstart.setCheckable(True)
         self.mstart.setMinimumWidth(120)
         self.mstart.toggled.connect(self.toggle_monitor)
         for t, w in ((T("Receiver"), self.mrx), ("LO", self.mlo), (T("Mode"), self.mmode), ("", self.follow),
-                     (T("Volume"), self.vol), ("", self.mnr), ("", self.mstart)):
+                     (T("Volume"), self.vol), ("", self.mnr), ("", self.meq), ("", self.meq_edit), ("", self.mstart)):
             if t:
                 row.addWidget(W.QLabel(t))
             row.addWidget(w)
@@ -792,6 +876,7 @@ class SatWindow(W.QWidget):
         self.mrx.currentIndexChanged.connect(lambda _i: (self.save_setting("satmon_rx", self.mrx.currentData()),
                                                          self.reopen_monitor()))
         self.manual = 0.0                          # Hz added by a click on the spectrum
+        self.voice_hook = None                    # v0.75.0: audio -> decoded speech (DV), None = the audio itself
         self.mon_setup = None                      # v0.34.0: callable(SdrAudio) after every opening
         return page
 
@@ -975,7 +1060,8 @@ class SatWindow(W.QWidget):
             if m is not getattr(self, "_nr_mon", None):     # a new opening: learn the noise again
                 self._nr_mon = m
                 self.nr.reset()
-            self.live.write(self.nr.run(a))
+            said = self.voice_hook(a) if self.voice_hook is not None else None   # v0.75.0: digital voice
+            self.live.write(self.eq.run(self.nr.run(a)) if said is None else said)
         y = m.rf()
         if len(y):
             self.mrf.feed(y)
@@ -1016,7 +1102,7 @@ class SatWindow(W.QWidget):
             self.mstate.setText(T("Pluto retuned by another program") + f": {foreign}")
             self.mstate.setStyleSheet("color:#ff5050;font-weight:bold")
 
-    # --- ROTATOR tab --------------------------------------------------------------------------------------------
+    # --- ROTATOR settings page --------------------------------------------------------------------------------------------
     def build_rotor(self):
         page = BackgroundPage(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rotator_bg.jpg"))
         outer = W.QHBoxLayout(page)                       # v0.51.0: controls on a dark panel, picture behind
@@ -1025,8 +1111,11 @@ class SatWindow(W.QWidget):
         panel.setObjectName("rotorPanel")
         panel.setStyleSheet("QFrame#rotorPanel{background:rgba(10,14,22,215);border:1px solid #2c3a52;"
                             "border-radius:8px} QFrame#rotorPanel QLabel{color:#dfe6ee;background:transparent}")
-        panel.setMaximumWidth(700)
-        outer.addWidget(panel, 1)
+        panel.setMaximumWidth(900)
+        outer.addWidget(panel, 5)
+        import rotor_tools_panel                          # v0.57.1: presets, Moon/Sun, wind, offset, remote
+        self.rtools = rotor_tools_panel.RotorToolsPanel(self)
+        outer.addWidget(self.rtools, 5, QtCore.Qt.AlignTop)
         outer.addStretch(1)
         g = W.QGridLayout(panel)
         self.rkind = W.QComboBox()
@@ -1083,15 +1172,54 @@ class SatWindow(W.QWidget):
         g.addWidget(self.minel, i + 1, 1)
         g.addWidget(W.QLabel(T("Move when the error is over")), i + 2, 0)
         g.addWidget(self.rstep, i + 2, 1)
-        g.addWidget(self.rlog, i + 3, 0, 1, 4)
-        rv = W.QPushButton(T("ROTATOR window (map, sky, passes, time)"))
-        rv.clicked.connect(lambda: self.open_rotator_view())
-        g.addWidget(rv, i + 4, 0, 1, 4)
-        g.setRowStretch(i + 5, 1)
+        # v0.57.0 (the user): manual travel limits + ramp near the end of travel
+        lim = RLIM.Limits.from_settings(self.setting)
+        self.lim_box = {}
+        lrow = W.QHBoxLayout()
+        for key, label, lo, hi, val in (("rot_az_min", "AZ min", 0, 359.9, lim.az_min),
+                                        ("rot_az_max", "AZ max", 0, 360, lim.az_max),
+                                        ("rot_el_min", "EL min", -5, 90, lim.el_min),
+                                        ("rot_el_max", "EL max", 0, 180, lim.el_max)):
+            b = W.QDoubleSpinBox()
+            b.setRange(lo, hi)
+            b.setDecimals(0)
+            b.setSuffix("°")
+            b.setValue(val)
+            b.setToolTip(T("Travel limits of the installed rotator: every GOTO and the tracking stay inside. "
+                           "AZ from MIN clockwise to MAX (it may cross North, e.g. 300 -> 60); 0 -> 360 = no limit"))
+            b.valueChanged.connect(lambda v, k=key: self.save_setting(k, v))
+            self.lim_box[key] = b
+            lrow.addWidget(W.QLabel(T(label)))
+            lrow.addWidget(b)
+        g.addWidget(W.QLabel(T("Travel limits")), i + 3, 0)
+        g.addLayout(lrow, i + 3, 1, 1, 3)
+        self.ramp_mode = W.QComboBox()
+        for k, label in (("off", "OFF"), ("limits", "near the limits"), ("always", "every long move")):
+            self.ramp_mode.addItem(T(label), k)
+        self.ramp_mode.setCurrentIndex(max(0, self.ramp_mode.findData(self.setting("rot_ramp_mode", "limits"))))
+        self.ramp_mode.currentIndexChanged.connect(
+            lambda _i: self.save_setting("rot_ramp_mode", self.ramp_mode.currentData()))
+        self.ramp_deg = W.QDoubleSpinBox()
+        self.ramp_deg.setRange(2, 45)
+        self.ramp_deg.setDecimals(0)
+        self.ramp_deg.setSuffix("°")
+        self.ramp_deg.setValue(float(self.setting("rot_ramp_deg", 10)))
+        self.ramp_deg.valueChanged.connect(lambda v: self.save_setting("rot_ramp_deg", v))
+        self.ramp_mode.setToolTip(T("Soft start and soft stop: short GOTO steps while the rotator starts and "
+                                    "while it arrives (on/off controllers have no speed control)"))
+        rrow = W.QHBoxLayout()
+        rrow.addWidget(self.ramp_mode)
+        rrow.addWidget(W.QLabel(T("over")))
+        rrow.addWidget(self.ramp_deg)
+        rrow.addStretch(1)
+        g.addWidget(W.QLabel(T("Ramp")), i + 4, 0)
+        g.addLayout(rrow, i + 4, 1, 1, 3)
+        g.addWidget(self.rlog, i + 5, 0, 1, 4)
+        g.setRowStretch(i + 7, 1)
         rnote = W.QLabel(T("The rotator moves only with GOTO or TRACKING. Combi-Track: elevation 0-90°, "
                            "no flip; Prosistel D: azimuth only."))
         rnote.setWordWrap(True)
-        g.addWidget(rnote, i + 6, 0, 1, 4)
+        g.addWidget(rnote, i + 8, 0, 1, 4)
         self.rkind.currentIndexChanged.connect(lambda _i: self.save_setting("rotor_kind", self.rkind.currentData()))
         return page
 
@@ -1120,6 +1248,9 @@ class SatWindow(W.QWidget):
             try:
                 self.rot = R.open_rotor(kind, self.raddr.text().strip(), self.rport.currentText().strip(),
                                          background=True)
+                if self.rot is not None and hasattr(self, "rtools"):     # v0.57.1: offset / calibration
+                    import rotor_tools as RT
+                    self.rot = RT.OffsetRotor(self.rot, *self.rtools.offsets())
             except Exception as e:
                 self.rlog.setText(f"{T('Rotator')}: {e}")
                 self.rot = None
@@ -1147,13 +1278,32 @@ class SatWindow(W.QWidget):
         if self.rot is None:
             self.rlog.setText(T("Connect the rotator first"))
             return False
-        ok = self.rot.goto(az, el if self.rot.has_el else None)
-        self.rlog.setText(f"GOTO AZ {az:.1f}" + (f" EL {el:.1f}" if self.rot.has_el and el is not None else "") +
+        el = el if self.rot.has_el else None
+        lim = self.limits()
+        az, el, clipped = lim.clamp(az, el)               # v0.57.0: manual travel limits
+        cur_el = self.rot.el if self.rot.has_el else None
+        mode = self.ramp_mode.currentData() if hasattr(self, "ramp_mode") else "off"
+        deg = self.ramp_deg.value() if hasattr(self, "ramp_deg") else 10.0
+        pts = RLIM.plan(lim, self.rot.az, cur_el, az, el, deg, mode)
+        first = self.ramp.start(pts, time.time())
+        ok = self.send_goto(*first)
+        self.rlog.setText(f"GOTO AZ {az:.1f}" + (f" EL {el:.1f}" if el is not None else "") +
+                          (f" · {T('limited to')} {lim.describe()}" if clipped else "") +
+                          (f" · {T('ramp')} {len(pts) - 1} {T('steps')}" if len(pts) > 1 else "") +
                           ("" if ok else " · " + self.rot.error))
+        return ok
+
+    def limits(self):
+        if hasattr(self, "lim_box"):
+            v = {k: b.value() for k, b in self.lim_box.items()}
+            return RLIM.Limits(v["rot_az_min"], v["rot_az_max"], v["rot_el_min"], v["rot_el_max"])
+        return RLIM.Limits.from_settings(self.setting)
+
+    def send_goto(self, az, el):
+        ok = self.rot.goto(az, el)
         self.last_goto = time.time()
         if ok:
-            self.motion.goto(time.time(), az, el if self.rot.has_el else None, self.rot.az,
-                             self.rot.el if self.rot.has_el else None)
+            self.motion.goto(time.time(), az, el, self.rot.az, self.rot.el if self.rot.has_el else None)
         return ok
 
     def rotor_stop(self):
@@ -1162,6 +1312,7 @@ class SatWindow(W.QWidget):
         if self.rot is not None:
             self.rot.stop()
             self.rlog.setText("STOP")
+        self.ramp.stop()
         self.motion.stop()
         self.motion_alarm = None
 
@@ -1176,9 +1327,13 @@ class SatWindow(W.QWidget):
             return
         for axis, alarm in self.motion.feed(time.time(), r.az, r.el if r.has_el else None):
             self.rotor_alarm(axis, alarm)
+            self.ramp.stop()                              # an alarm ends the ramp too
+        nxt = self.ramp.feed(time.time(), r.az, r.el if r.has_el else None)
+        if nxt is not None:
+            self.send_goto(*nxt)
 
     def rotor_alarm(self, axis, alarm):
-        """STALLED / BLOCKED / SLOW of an axis: text in the ROTATOR tab and window, sound (ON), nothing (OFF)."""
+        """STALLED / BLOCKED / SLOW of an axis: text in the ROTATOR settings and window, sound (ON), nothing (OFF)."""
         mode = self.alarm_mode()
         if mode == "off":
             return
@@ -1193,7 +1348,7 @@ class SatWindow(W.QWidget):
         if on:
             name = name or self.sel
             if not name or self.rot is None:
-                self.rlog.setText(T("Choose a satellite and connect the rotator (ROTATOR tab)"))
+                self.rlog.setText(T("Choose a satellite and connect the rotator (ROTATOR SETTINGS)"))
                 if name:
                     self.open_rotator_view(name)
                 self.trk_key.blockSignals(True)
@@ -1222,6 +1377,9 @@ class SatWindow(W.QWidget):
             else:
                 return
         az, el = target
+        az, el, _clip = self.limits().clamp(az, el if self.rot.has_el else None)   # v0.57.0: stays at the limit
+        if self.ramp.active():                             # a ramp in progress ends first
+            return
         if R.needs_move(self.rot.az, self.rot.el, az, el, self.rstep.value()) and time.time() - self.last_goto > 2:
             self.rotor_goto(az, el)
 
@@ -1508,3 +1666,39 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def voice_dialog(parent, missing_only=False):
+    """v0.57.0: the 4 alert voices (2 male, 2 female) found on this PC; missing English voices = installer of
+    Windows (administrator). Returns the dialog (shown, not modal)."""
+    slots, missing = SV.voice_status()
+    d = W.QDialog(parent)
+    d.setWindowTitle("Pd4Pdx Desktop · " + T("Voices of the alerts"))
+    lay = W.QVBoxLayout(d)
+    rows = []
+    for key, (label, name, pitch, own) in slots.items():
+        what = name or T("none")
+        if not own and name:
+            what += " · " + T("same voice, other pitch") + f" ({pitch:.2f})"
+        rows.append(f"<tr><td><b>{T(label)}</b></td><td>{'✓' if own else '⚠'}</td><td>{what}</td></tr>")
+    lay.addWidget(W.QLabel("<table cellspacing=6>" + "".join(rows) + "</table>"))
+    if missing:
+        note = W.QLabel(T("Missing English voices of Windows") + ": <b>" + ", ".join(missing) + "</b>. " +
+                        T("Install them now (Windows Update, administrator; then restart Pd4Pdx Desktop) or in "
+                          "Windows Settings → Time & language → Speech → Add voices."))
+    else:
+        note = W.QLabel(T("All the 4 voices are on this PC."))
+    note.setWordWrap(True)
+    lay.addWidget(note)
+    keys = W.QDialogButtonBox()
+    if missing:
+        inst = keys.addButton(T("Install the missing voices"), W.QDialogButtonBox.AcceptRole)
+        inst.clicked.connect(lambda: (SV.install_voices(), d.accept()))
+        sett = keys.addButton(T("Windows speech settings"), W.QDialogButtonBox.ActionRole)
+        sett.clicked.connect(lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl("ms-settings:speech")))
+    close = keys.addButton(T("Close"), W.QDialogButtonBox.RejectRole)
+    close.clicked.connect(d.reject)
+    lay.addWidget(keys)
+    d.missing = missing
+    d.show()
+    return d

@@ -6,18 +6,34 @@
 
 Station radioamateur DATV et bande étroite pour PC (**Windows 10/11 et Linux**) dans le style de Pd4Pdx.
 
+> 🎆 **Bonne année 2027 à tous les radioamateurs et à leurs familles !** 73 de IZ7PDX
+
 > 🐣 Pd4Pdx Desktop **vient de naître** : il fonctionne déjà, mais peut beaucoup s'améliorer avec votre aide. Utilisez **Outils → Feedback et grades** pour signaler erreurs, idées et essais.
 
 - **DATV TX** DVB-S / DVB-S2 avec cartes **ESP32-C3 / S3 / C5**, **ADALM-Pluto** ou **HackRF One**.
 - **DATV RX** DVB-S2 avec **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (spectre QO-100 WB, clic pour accorder).
 - **Bande étroite** : SSTV RX/TX, SSDV sur RTTY, décodeur CW, CW TX (LMX2595, Pluto, HackRF), images HSmodem, **récepteur SDR QO-100 NB** (SSB / CW).
-- **Satellites** : passages et Doppler de 49 satellites, leurs émetteurs (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **RX DSP MONITOR** qui suit le signal, programme **SSTV AUTO**.
+- **Satellites** : passages et Doppler de 60 satellites, leurs émetteurs (SatNOGS DB), **rotator** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** qui suit le signal, programme **SSTV AUTO**.
 - **Mode opératoire** (ligne MODE) : DATV QO-100, DATV TROPO (correspondant d'après le locator, GOTO du rotator, journal des QSO envoyé à Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, phonie : un seul mode à la fois possède récepteur, afficheurs, spectre et PTT.
 - Interface en **12 langues** (Paramètres → Langue).
 
-**Nouveautés 0.54-0.56** : DVB-S2 sur toutes les bandes terrestres de 4 m à 3 cm (3 cm aussi en **3e harmonique** avec Pluto/HackRF : filtre passe-bande obligatoire), moniteurs TX PROGRAM et RX côte à côte, ON AIR en fondu, **réduction de bruit** NR 1/2/3 dans le RX DSP MONITOR, taille du texte par fenêtre (Ctrl +/-/0), **QSO SSTV** (indicatif lu dans l'image reçue, CQ / réponse avec vignette / TNX QSO 73) et galerie de **QR codes**, alerte « LNB éteint ? », spectre BATC toujours actif en WB, Pluto à 4,8 MS/s en USB, S-mètre corrigé sur les signaux continus.
+**Nouveautés 0.57-0.78**
 
-Version **0.56.3** · La documentation complète est dans le [README en anglais](README.md).
+- **Bandes HF, MF, LF et VLF**, mémoire de chaque bande, mode **FT8 · FT4 · FT2** et **voix numérique** RADE de FreeDV.
+- **PLUTO+ / LibreSDR en réseau** : réception à 10 MS/s ; émission désactivée tant que vous ne l'autorisez pas.
+- **ROTATOR** en trois pages : satellite, **station au sol** (paysage réel, zone de Fresnel, profil du terrain, QRZ.com) et réglages avec presets, Lune/Soleil, vent et commande à distance.
+- **STATION CONTROL** : relais sur ports série ou cartes ESP32 / ESP8266, séquence d'émission, **transverters** et convertisseurs avec LO et FI.
+- **Satellites** : 60 dans la liste, **alertes de passage sur le téléphone**, état AMSAT, niveau de **votre propre signal** pendant l'émission.
+- **Radiosondes**, carte APRS avec traces et trajets, FSK ID et réduction du bruit en SSTV.
+- **Alignement des fréquences** entre les SDR, spectre de toute la bande reçue, chaque fenêtre sur n'importe quel écran.
+
+> ⚠ Essayés jusqu'ici **sans RF** ou seulement en simulation : TX du PLUTO+, relais et cartes PDX STATION, transverters, FT2 et voix numérique sur l'air. Premier essai sur charge fictive, et dites-nous le résultat.
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
+
+Version **0.78.0** · La documentation complète est dans le [README en anglais](README.md).
 
 ## Satellites
 
@@ -83,3 +99,5 @@ Windows 10/11 : installateur `Pd4Pdx.Desktop.Setup.X.Y.Z.exe` (sans droits d'adm
 ## Licence
 
 PolyForm Noncommercial 1.0.0 · **Pd4Pdx Desktop by IZ7PDX**. Voir `LICENSE` et `THIRD_PARTY.md`. Usage radioamateur uniquement, dans les limites de votre licence.
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)

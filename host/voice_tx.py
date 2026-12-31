@@ -113,13 +113,17 @@ class MicChain:
     """Microphone samples at `fs_in` -> processed audio at AF (band-pass, equaliser, noise gate, gain, compressor,
     soft clip) + meter."""
 
-    def __init__(self, fs_in, gain_db=0.0, compressor=True, eq="flat", gate_db=0, comp_db=20):
+    def __init__(self, fs_in, gain_db=0.0, compressor=True, eq="flat", gate_db=0, comp_db=20,
+                 wide=False):
+        """wide = 80..5400 Hz: the speech coder of the digital voice wants all of it (v0.75.0)."""
         self.fs_in = float(fs_in)
-        self.aa = Fir(lowpass(3400.0, self.fs_in, 127)) if self.fs_in > AF * 1.01 else None
+        self.aa = Fir(lowpass(5500.0 if wide else 3400.0, self.fs_in, 127)) if self.fs_in > AF * 1.01 else None
         self.step = self.fs_in / AF
         self.t = 0.0
         self.last = np.zeros(1, np.float64)
         bp = lowpass(1275.0, AF, 255) * np.cos(2 * np.pi * 1525.0 / AF * (np.arange(255) - 127)) * 2
+        if wide:
+            bp = lowpass(5400.0, AF, 255) - lowpass(80.0, AF, 255)
         self.bp = Fir(bp)                                    # 250..2800 Hz
         self.gain = 10 ** (gain_db / 20)
         self.compressor = compressor
@@ -278,6 +282,10 @@ class VoiceIq:
     def stop(self):
         self.stopping = True
 
+    def ramping(self):
+        """The final ramp may start (v0.75.0: the digital voice sends its last frames first)."""
+        return self.stopping
+
     def done(self):
         return self.finished
 
@@ -325,7 +333,7 @@ class VoiceIq:
             self.out = np.concatenate([self.out, self.interp.run(self.baseband(a))])
         y = self.out[:n]
         self.out = self.out[len(y):]
-        if len(y) < n and self.stopping:
+        if len(y) < n and self.ramping():
             y = np.concatenate([y, np.zeros(min(n - len(y), int(0.01 * self.rate)), np.complex64)])
         m = len(y)
         if m == 0:
@@ -342,7 +350,7 @@ class VoiceIq:
         over = mag > self.amp                                # limiter: never over the amplitude of the senders
         if over.any():
             y[over] *= self.amp / mag[over]
-        if self.stopping:                                    # 10 ms ramp down, then finished
+        if self.ramping():                                   # 10 ms ramp down, then finished
             k = int(0.01 * self.rate)
             r = np.clip(self.ramp - np.arange(1, m + 1) / k, 0.0, 1.0)
             self.ramp = float(r[-1])
@@ -358,6 +366,8 @@ def make_sender(kind, iq, dial_mhz, level_db, store=None, hackrf_amp=False, file
     if kind == "hackrf":
         import hackrf
         return hackrf.HackrfSender(iq, dial_mhz, level_db, hackrf_amp, log=log)
+    if kind == "plutoplus":                                  # v0.72.0
+        return sdr_tx.plus_sender(iq, dial_mhz, level_db, store, log=log)
     import pluto
     uri = str(store.value("pluto_uri", pluto.DEFAULT_URI)) if store is not None else pluto.DEFAULT_URI
     if kind == "file":

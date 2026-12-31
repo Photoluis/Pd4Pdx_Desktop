@@ -47,6 +47,7 @@ LOCAL_PARTS = [
     ("sdr/hackrf", ["libhackrf.dll", "libusb-1.0.dll"]),
     ("sdr/ssdv", ["ssdv.exe"]),
     ("sdr/hsmodem", ["hsmodem.exe"]),
+    ("sdr/rade", ["librade.dll"]),          # v0.75.0: digital voice (tools/build_rade.sh)
     ("sdr/wdi", ["wdi-simple.exe"]),
     ("sdr/picotool", []),
 ]

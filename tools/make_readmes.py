@@ -7,7 +7,7 @@ NAMES = (("en", "English", "README.md"), ("it", "Italiano", "README_it.md"), ("d
          ("fr", "Français", "README_fr.md"), ("es", "Español", "README_es.md"), ("pt", "Português", "README_pt.md"),
          ("nl", "Nederlands", "README_nl.md"), ("pl", "Polski", "README_pl.md"), ("cs", "Čeština", "README_cs.md"),
          ("ru", "Русский", "README_ru.md"), ("ja", "日本語", "README_ja.md"), ("zh", "中文", "README_zh.md"))
-VERSION = "0.56.3"
+VERSION = "0.78.0"
 
 # keys: intro, b_tx, b_rx, b_nb, b_sat, b_lang, ver, full, h_sat, sat, h_mon, mon, h_rot, rot, h_auto, auto, h_nb, nb,
 #       h_sstv, sstv, h_cw, cw, h_inst, inst, h_lic, lic
@@ -17,7 +17,7 @@ L["it"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 con schede **ESP32-C3 / S3 / C5**, **ADALM-Pluto** o **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 con **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** o **HackRF One** (spettro QO-100 WB, clic per sintonizzare).",
     b_nb="**Banda stretta**: SSTV RX/TX, SSDV su RTTY, decoder CW, CW TX (LMX2595, Pluto, HackRF), immagini HSmodem, **ricevitore SDR QO-100 NB** (SSB / CW).",
-    b_sat="**Satelliti**: passaggi e Doppler di 49 satelliti, i loro trasmettitori (SatNOGS DB), **rotore** (Prosistel D, Combi-Track), **RX DSP MONITOR** che segue il segnale, programma **SSTV AUTO**.",
+    b_sat="**Satelliti**: passaggi e Doppler di 60 satelliti, i loro trasmettitori (SatNOGS DB), **rotore** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** che segue il segnale, programma **SSTV AUTO**.",
     b_mode="**Modalità operativa** (riga MODO): DATV QO-100, DATV TROPO (corrispondente dal locatore, GOTO del rotore, registro QSO inviato a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: un solo modo alla volta possiede ricevitore, display, spettro e PTT.",
     b_lang="Interfaccia in **12 lingue** (Impostazioni → Lingua).",
     ver="Versione", full="La documentazione completa è nel [README in inglese](README.md).",
@@ -36,7 +36,7 @@ L["de"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 mit **ESP32-C3 / S3 / C5**, **ADALM-Pluto** oder **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 mit **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** oder **HackRF One** (QO-100-WB-Spektrum, Klick zum Abstimmen).",
     b_nb="**Schmalband**: SSTV RX/TX, SSDV über RTTY, CW-Dekoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-Bilder, **QO-100-NB-SDR-Empfänger** (SSB / CW).",
-    b_sat="**Satelliten**: Überflüge und Doppler von 49 Satelliten, ihre Sender (SatNOGS DB), **Rotor** (Prosistel D, Combi-Track), **RX DSP MONITOR** mit Signalverfolgung, Programm **SSTV AUTO**.",
+    b_sat="**Satelliten**: Überflüge und Doppler von 60 Satelliten, ihre Sender (SatNOGS DB), **Rotor** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** mit Signalverfolgung, Programm **SSTV AUTO**.",
     b_mode="**Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.",
     b_lang="Oberfläche in **12 Sprachen** (Einstellungen → Sprache).",
     ver="Version", full="Die vollständige Dokumentation steht im [englischen README](README.md).",
@@ -55,7 +55,7 @@ L["fr"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 avec cartes **ESP32-C3 / S3 / C5**, **ADALM-Pluto** ou **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 avec **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (spectre QO-100 WB, clic pour accorder).",
     b_nb="**Bande étroite** : SSTV RX/TX, SSDV sur RTTY, décodeur CW, CW TX (LMX2595, Pluto, HackRF), images HSmodem, **récepteur SDR QO-100 NB** (SSB / CW).",
-    b_sat="**Satellites** : passages et Doppler de 49 satellites, leurs émetteurs (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **RX DSP MONITOR** qui suit le signal, programme **SSTV AUTO**.",
+    b_sat="**Satellites** : passages et Doppler de 60 satellites, leurs émetteurs (SatNOGS DB), **rotator** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** qui suit le signal, programme **SSTV AUTO**.",
     b_mode="**Mode opératoire** (ligne MODE) : DATV QO-100, DATV TROPO (correspondant d'après le locator, GOTO du rotator, journal des QSO envoyé à Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, phonie : un seul mode à la fois possède récepteur, afficheurs, spectre et PTT.",
     b_lang="Interface en **12 langues** (Paramètres → Langue).",
     ver="Version", full="La documentation complète est dans le [README en anglais](README.md).",
@@ -74,7 +74,7 @@ L["es"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 con placas **ESP32-C3 / S3 / C5**, **ADALM-Pluto** o **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 con **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** o **HackRF One** (espectro QO-100 WB, clic para sintonizar).",
     b_nb="**Banda estrecha**: SSTV RX/TX, SSDV sobre RTTY, decodificador CW, CW TX (LMX2595, Pluto, HackRF), imágenes HSmodem, **receptor SDR QO-100 NB** (SSB / CW).",
-    b_sat="**Satélites**: pases y Doppler de 49 satélites, sus transmisores (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **RX DSP MONITOR** que sigue la señal, programa **SSTV AUTO**.",
+    b_sat="**Satélites**: pases y Doppler de 60 satélites, sus transmisores (SatNOGS DB), **rotor** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** que sigue la señal, programa **SSTV AUTO**.",
     b_mode="**Modo operativo** (fila MODO): DATV QO-100, DATV TROPO (corresponsal desde el locator, GOTO del rotor, registro de QSO enviado a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonía: un solo modo a la vez posee receptor, displays, espectro y PTT.",
     b_lang="Interfaz en **12 idiomas** (Ajustes → Idioma).",
     ver="Versión", full="La documentación completa está en el [README en inglés](README.md).",
@@ -93,7 +93,7 @@ L["pt"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 com placas **ESP32-C3 / S3 / C5**, **ADALM-Pluto** ou **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 com **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** ou **HackRF One** (espetro QO-100 WB, clique para sintonizar).",
     b_nb="**Banda estreita**: SSTV RX/TX, SSDV sobre RTTY, descodificador CW, CW TX (LMX2595, Pluto, HackRF), imagens HSmodem, **recetor SDR QO-100 NB** (SSB / CW).",
-    b_sat="**Satélites**: passagens e Doppler de 49 satélites, os seus transmissores (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **RX DSP MONITOR** que segue o sinal, programa **SSTV AUTO**.",
+    b_sat="**Satélites**: passagens e Doppler de 60 satélites, os seus transmissores (SatNOGS DB), **rotor** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** que segue o sinal, programa **SSTV AUTO**.",
     b_mode="**Modo operativo** (linha MODO): DATV QO-100, DATV TROPO (correspondente a partir do locator, GOTO do rotor, registo de QSO enviado para Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: um só modo de cada vez possui recetor, mostradores, espectro e PTT.",
     b_lang="Interface em **12 idiomas** (Definições → Idioma).",
     ver="Versão", full="A documentação completa está no [README em inglês](README.md).",
@@ -112,7 +112,7 @@ L["nl"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 met **ESP32-C3 / S3 / C5**-borden, **ADALM-Pluto** of **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 met **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** of **HackRF One** (QO-100 WB-spectrum, klik om af te stemmen).",
     b_nb="**Smalband**: SSTV RX/TX, SSDV via RTTY, CW-decoder, CW TX (LMX2595, Pluto, HackRF), HSmodem-beelden, **QO-100 NB SDR-ontvanger** (SSB / CW).",
-    b_sat="**Satellieten**: overgangen en Doppler van 49 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel D, Combi-Track), **RX DSP MONITOR** die het signaal volgt, programma **SSTV AUTO**.",
+    b_sat="**Satellieten**: overgangen en Doppler van 60 satellieten, hun zenders (SatNOGS DB), **rotor** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** die het signaal volgt, programma **SSTV AUTO**.",
     b_mode="**Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.",
     b_lang="Interface in **12 talen** (Instellingen → Taal).",
     ver="Versie", full="De volledige documentatie staat in de [Engelse README](README.md).",
@@ -131,7 +131,7 @@ L["pl"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 z płytkami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** lub **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 z **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** lub **HackRF One** (widmo QO-100 WB, kliknij, aby dostroić).",
     b_nb="**Wąskie pasmo**: SSTV RX/TX, SSDV przez RTTY, dekoder CW, CW TX (LMX2595, Pluto, HackRF), obrazy HSmodem, **odbiornik SDR QO-100 NB** (SSB / CW).",
-    b_sat="**Satelity**: przeloty i Doppler 49 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel D, Combi-Track), **RX DSP MONITOR** śledzący sygnał, program **SSTV AUTO**.",
+    b_sat="**Satelity**: przeloty i Doppler 60 satelitów, ich nadajniki (SatNOGS DB), **rotator** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** śledzący sygnał, program **SSTV AUTO**.",
     b_mode="**Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.",
     b_lang="Interfejs w **12 językach** (Ustawienia → Język).",
     ver="Wersja", full="Pełna dokumentacja jest w [README po angielsku](README.md).",
@@ -150,7 +150,7 @@ L["cs"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 s deskami **ESP32-C3 / S3 / C5**, **ADALM-Pluto** nebo **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 s **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** nebo **HackRF One** (spektrum QO-100 WB, kliknutím naladíte).",
     b_nb="**Úzké pásmo**: SSTV RX/TX, SSDV přes RTTY, dekodér CW, CW TX (LMX2595, Pluto, HackRF), obrázky HSmodem, **přijímač SDR QO-100 NB** (SSB / CW).",
-    b_sat="**Družice**: přelety a Doppler 49 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel D, Combi-Track), **RX DSP MONITOR** sledující signál, program **SSTV AUTO**.",
+    b_sat="**Družice**: přelety a Doppler 60 družic, jejich vysílače (SatNOGS DB), **rotátor** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** sledující signál, program **SSTV AUTO**.",
     b_mode="**Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.",
     b_lang="Rozhraní ve **12 jazycích** (Nastavení → Jazyk).",
     ver="Verze", full="Úplná dokumentace je v [anglickém README](README.md).",
@@ -169,7 +169,7 @@ L["ru"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2 с платами **ESP32-C3 / S3 / C5**, **ADALM-Pluto** или **HackRF One**.",
     b_rx="**DATV RX** DVB-S2 с **RTL-SDR**, **ADALM-Pluto**, **SDRplay RSP** или **HackRF One** (спектр QO-100 WB, щелчок для настройки).",
     b_nb="**Узкая полоса**: SSTV RX/TX, SSDV по RTTY, декодер CW, CW TX (LMX2595, Pluto, HackRF), изображения HSmodem, **SDR-приёмник QO-100 NB** (SSB / CW).",
-    b_sat="**Спутники**: пролёты и Доплер 49 спутников, их передатчики (SatNOGS DB), **поворотное устройство** (Prosistel D, Combi-Track), **RX DSP MONITOR** со слежением за сигналом, программа **SSTV AUTO**.",
+    b_sat="**Спутники**: пролёты и Доплер 60 спутников, их передатчики (SatNOGS DB), **поворотное устройство** (Prosistel, Yaesu GS-232, SPID, Hamlib), **RX DSP MONITOR** со слежением за сигналом, программа **SSTV AUTO**.",
     b_mode="**Режим работы** (строка MODE): DATV QO-100, DATV TROPO (корреспондент по локатору, GOTO поворотного устройства, журнал QSO с передачей в Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, телефония: приёмник, индикаторы, спектр и PTT принадлежат только одному режиму.",
     b_lang="Интерфейс на **12 языках** (Настройки → Язык).",
     ver="Версия", full="Полная документация — в [README на английском](README.md).",
@@ -188,7 +188,7 @@ L["ja"] = dict(
     b_tx="**DATV TX** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** ボード、**ADALM-Pluto**、**HackRF One**。",
     b_rx="**DATV RX** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP**、**HackRF One**（QO-100 WB スペクトラム、クリックで同調）。",
     b_nb="**狭帯域**：SSTV 送受信、RTTY による SSDV、CW デコーダ、CW 送信（LMX2595、Pluto、HackRF）、HSmodem 画像、**QO-100 NB SDR 受信機**（SSB / CW）。",
-    b_sat="**衛星**：49 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **RX DSP MONITOR**、**SSTV AUTO** プログラム。",
+    b_sat="**衛星**：60 衛星のパスとドップラー、送信機一覧（SatNOGS DB）、**ローテーター**（Prosistel D、Combi-Track）、信号を追従する **RX DSP MONITOR**、**SSTV AUTO** プログラム。",
     b_mode="**運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。",
     b_lang="インターフェースは **12 言語**（設定 → 言語）。",
     ver="バージョン", full="完全なドキュメントは[英語の README](README.md) にあります。",
@@ -207,7 +207,7 @@ L["zh"] = dict(
     b_tx="**DATV 发射** DVB-S / DVB-S2：**ESP32-C3 / S3 / C5** 板卡、**ADALM-Pluto** 或 **HackRF One**。",
     b_rx="**DATV 接收** DVB-S2：**RTL-SDR**、**ADALM-Pluto**、**SDRplay RSP** 或 **HackRF One**（QO-100 宽带频谱，点击即可调谐）。",
     b_nb="**窄带**：SSTV 收发、基于 RTTY 的 SSDV、CW 解码、CW 发射（LMX2595、Pluto、HackRF）、HSmodem 图像、**QO-100 窄带 SDR 接收机**（SSB / CW）。",
-    b_sat="**卫星**：49 颗卫星的过境与多普勒、其发射机列表（SatNOGS DB）、**天线转台**（Prosistel D、Combi-Track）、跟踪信号的 **RX DSP MONITOR**、**SSTV AUTO** 程序。",
+    b_sat="**卫星**：60 颗卫星的过境与多普勒、其发射机列表（SatNOGS DB）、**天线转台**（Prosistel D、Combi-Track）、跟踪信号的 **RX DSP MONITOR**、**SSTV AUTO** 程序。",
     b_mode="**操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。",
     b_lang="界面支持 **12 种语言**（设置 → 语言）。",
     ver="版本", full="完整文档见[英文 README](README.md)。",
@@ -229,7 +229,7 @@ BORN = {'it': 'Pd4Pdx Desktop è **appena nato**: funziona già, ma può miglior
 FEEDBACK_PAGE = "https://script.google.com/macros/s/AKfycbxIhFOUISKT3NlHpPmaq3PzTaF8rhw9yaz9TgCjgxG8OXs4Bqly4uB4aVdgdGcfqggq/exec"
 
 
-NEW = {'it': "**Novità 0.54-0.56**: DVB-S2 su tutte le bande terrestri da 4 m a 3 cm (3 cm anche in **3a armonica** con Pluto/HackRF: serve un filtro passa banda), monitor TX PROGRAM e RX affiancati, ON AIR a dissolvenza, **riduzione del rumore** NR 1/2/3 nel RX DSP MONITOR, dimensione del testo di ogni finestra (Ctrl +/-/0), **QSO SSTV** (nominativo letto dall'immagine ricevuta, CQ / risposta con miniatura / TNX QSO 73) e galleria di **QR code**, avviso «LNB spento?», spettro BATC sempre acceso nel WB, Pluto a 4,8 MS/s con il collegamento USB, S-meter corretto sui segnali continui.", 'de': '**Neu in 0.54-0.56**: DVB-S2 auf allen terrestrischen Bändern von 4 m bis 3 cm (3 cm auch über die **3. Harmonische** mit Pluto/HackRF: Bandpassfilter nötig), TX PROGRAM und RX-Monitor nebeneinander, ON AIR mit Überblendung, **Rauschminderung** NR 1/2/3 im RX DSP MONITOR, Textgröße je Fenster (Strg +/-/0), **SSTV-QSO** (Rufzeichen aus dem empfangenen Bild gelesen, CQ / Antwort mit Miniatur / TNX QSO 73) und **QR-Code**-Galerie, Warnung „LNB aus?“, BATC-Spektrum im WB immer an, Pluto mit 4,8 MS/s über USB, S-Meter bei Dauersignalen korrigiert.', 'fr': "**Nouveautés 0.54-0.56** : DVB-S2 sur toutes les bandes terrestres de 4 m à 3 cm (3 cm aussi en **3e harmonique** avec Pluto/HackRF : filtre passe-bande obligatoire), moniteurs TX PROGRAM et RX côte à côte, ON AIR en fondu, **réduction de bruit** NR 1/2/3 dans le RX DSP MONITOR, taille du texte par fenêtre (Ctrl +/-/0), **QSO SSTV** (indicatif lu dans l'image reçue, CQ / réponse avec vignette / TNX QSO 73) et galerie de **QR codes**, alerte « LNB éteint ? », spectre BATC toujours actif en WB, Pluto à 4,8 MS/s en USB, S-mètre corrigé sur les signaux continus.", 'es': '**Novedades 0.54-0.56**: DVB-S2 en todas las bandas terrestres de 4 m a 3 cm (3 cm también en **3.er armónico** con Pluto/HackRF: hace falta un filtro pasa banda), monitores TX PROGRAM y RX lado a lado, ON AIR con fundido, **reducción de ruido** NR 1/2/3 en el RX DSP MONITOR, tamaño del texto por ventana (Ctrl +/-/0), **QSO SSTV** (indicativo leído de la imagen recibida, CQ / respuesta con miniatura / TNX QSO 73) y galería de **códigos QR**, aviso «¿LNB apagado?», espectro BATC siempre activo en WB, Pluto a 4,8 MS/s por USB, S-meter corregido con señales continuas.', 'pt': '**Novidades 0.54-0.56**: DVB-S2 em todas as bandas terrestres de 4 m a 3 cm (3 cm também na **3.ª harmónica** com Pluto/HackRF: é preciso um filtro passa-banda), monitores TX PROGRAM e RX lado a lado, ON AIR com desvanecimento, **redução de ruído** NR 1/2/3 no RX DSP MONITOR, tamanho do texto por janela (Ctrl +/-/0), **QSO SSTV** (indicativo lido da imagem recebida, CQ / resposta com miniatura / TNX QSO 73) e galeria de **códigos QR**, aviso «LNB desligado?», espectro BATC sempre ativo no WB, Pluto a 4,8 MS/s por USB, S-meter corrigido em sinais contínuos.', 'nl': '**Nieuw in 0.54-0.56**: DVB-S2 op alle terrestrische banden van 4 m tot 3 cm (3 cm ook via de **3e harmonische** met Pluto/HackRF: bandfilter verplicht), TX PROGRAM- en RX-monitor naast elkaar, ON AIR met vervaging, **ruisonderdrukking** NR 1/2/3 in de RX DSP MONITOR, tekstgrootte per venster (Ctrl +/-/0), **SSTV-QSO** (roepnaam gelezen uit het ontvangen beeld, CQ / antwoord met miniatuur / TNX QSO 73) en **QR-code**-galerij, waarschuwing „LNB uit?”, BATC-spectrum in WB altijd aan, Pluto op 4,8 MS/s via USB, S-meter gecorrigeerd bij continue signalen.', 'pl': '**Nowości 0.54-0.56**: DVB-S2 na wszystkich pasmach naziemnych od 4 m do 3 cm (3 cm także na **3. harmonicznej** z Pluto/HackRF: wymagany filtr pasmowy), monitory TX PROGRAM i RX obok siebie, ON AIR z wygaszaniem, **redukcja szumu** NR 1/2/3 w RX DSP MONITOR, rozmiar tekstu dla każdego okna (Ctrl +/-/0), **QSO SSTV** (znak odczytany z odebranego obrazu, CQ / odpowiedź z miniaturą / TNX QSO 73) i galeria **kodów QR**, ostrzeżenie „LNB wyłączony?”, widmo BATC zawsze włączone w WB, Pluto 4,8 MS/s przez USB, poprawiony S-metr przy sygnałach ciągłych.', 'cs': '**Novinky 0.54-0.56**: DVB-S2 na všech pozemních pásmech od 4 m do 3 cm (3 cm také na **3. harmonické** s Pluto/HackRF: nutný pásmový filtr), monitory TX PROGRAM a RX vedle sebe, ON AIR s prolínáním, **potlačení šumu** NR 1/2/3 v RX DSP MONITOR, velikost textu pro každé okno (Ctrl +/-/0), **SSTV QSO** (značka přečtená z přijatého obrázku, CQ / odpověď s náhledem / TNX QSO 73) a galerie **QR kódů**, upozornění „LNB vypnutý?“, spektrum BATC ve WB vždy zapnuté, Pluto 4,8 MS/s přes USB, opravený S-metr u trvalých signálů.', 'ru': '**Новое в 0.54-0.56**: DVB-S2 на всех наземных диапазонах от 4 м до 3 см (3 см также на **3-й гармонике** с Pluto/HackRF: нужен полосовой фильтр), мониторы TX PROGRAM и RX рядом, ON AIR с плавным миганием, **шумоподавление** NR 1/2/3 в RX DSP MONITOR, размер текста для каждого окна (Ctrl +/-/0), **SSTV QSO** (позывной читается с принятой картинки, CQ / ответ с миниатюрой / TNX QSO 73) и галерея **QR-кодов**, предупреждение «LNB выключен?», спектр BATC в WB всегда включён, Pluto 4,8 MS/s по USB, исправлен S-метр на непрерывных сигналах.', 'ja': '**0.54〜0.56 の新機能**: 4 m から 3 cm までの全地上バンドで DVB-S2(3 cm は Pluto/HackRF の **第3高調波** でも可:バンドパスフィルター必須)、TX PROGRAM と RX モニターの横並び、ON AIR のフェード表示、RX DSP MONITOR の **ノイズリダクション** NR 1/2/3、ウィンドウごとの文字サイズ(Ctrl +/-/0)、**SSTV QSO**(受信画像からコールサインを読み取り、CQ / サムネイル付き返信 / TNX QSO 73)と **QR コード** ギャラリー、「LNB オフ?」の警告、WB で常に BATC スペクトラム、USB 接続の Pluto で 4.8 MS/s、連続信号での S メーター修正。', 'zh': '**0.54-0.56 新功能**：4 m 至 3 cm 所有地面波段支持 DVB-S2（3 cm 也可用 Pluto/HackRF 的 **三次谐波**：必须加带通滤波器），TX PROGRAM 与 RX 监视并排显示，ON AIR 渐变闪烁，RX DSP MONITOR **降噪** NR 1/2/3，每个窗口的文字大小（Ctrl +/-/0），**SSTV QSO**（从收到的图像读取呼号，CQ / 带缩略图回复 / TNX QSO 73）和 **二维码** 图库，“LNB 关闭？”提示，WB 中 BATC 频谱始终开启，USB 连接的 Pluto 4.8 MS/s，修正连续信号的 S 表。'}
+from readme_new import GREET, NEW
 
 
 def bar(code):
@@ -249,6 +249,8 @@ def page(code):
 
 {t['intro']}
 
+> 🎆 {GREET[code]}
+
 > 🐣 {BORN[code]}
 
 - {t['b_tx']}
@@ -259,6 +261,10 @@ def page(code):
 - {t['b_lang']}
 
 {NEW[code]}
+
+| ROTATOR · GROUND STATION | FT8 · FT4 · FT2 | STATION CONTROL |
+|---|---|---|
+| ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
 {t['ver']} **{VERSION}** · {t['full']}
 
@@ -326,6 +332,8 @@ def page(code):
 ## {t['h_lic']}
 
 {t['lic']}
+
+**IZ7PDX – Pd4Pdx Desktop**: <https://github.com/Photoluis/Pd4Pdx_Desktop> · **SP8ESA**: <https://github.com/SP8ESA> ([ESP32-DATV](https://github.com/SP8ESA/ESP32-DATV), original code)
 """
 
 
