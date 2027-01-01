@@ -206,7 +206,7 @@ class SerialRotor(Rotor):
         self.port_name = port
         if port_factory is None:
             import serial
-            port_factory = lambda p: serial.Serial(p, 9600, timeout=0.2)   # noqa: E731
+            port_factory = lambda p: serial.Serial(p, 9600, timeout=0.2, write_timeout=1)   # noqa: E731
         self.ser = port_factory(port)
         self.buf = b""
         self.last_rx = 0.0
@@ -357,7 +357,7 @@ class SerialPolled(PolledRotor):
     def open_link(self):
         if self.port_factory is None:
             import serial
-            self.port_factory = lambda p: serial.Serial(p, self.baud, timeout=0.3)   # noqa: E731
+            self.port_factory = lambda p: serial.Serial(p, self.baud, timeout=0.3, write_timeout=1)   # noqa: E731
         self.ser = self.port_factory(self.port_name)
 
     def close_link(self):

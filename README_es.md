@@ -17,6 +17,19 @@ Estación de radioaficionado DATV y banda estrecha para PC (**Windows 10/11 y Li
 - **Modo operativo** (fila MODO): DATV QO-100, DATV TROPO (corresponsal desde el locator, GOTO del rotor, registro de QSO enviado a Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonía: un solo modo a la vez posee receptor, displays, espectro y PTT.
 - Interfaz en **12 idiomas** (Ajustes → Idioma).
 
+**Novedades 0.79-0.81**
+
+- **STATION**: esquema de bloques animado del SDR a la antena, con potencias, PIRE, ganancia y avisos; 13 ejemplos listos y modelos propios. Relés coaxiales A-B-C-D e **instrumentos de medida** (vatímetros, medidores de ROE, Bird 43, cargas ficticias, analizador de espectro con sondas).
+- **STATION CONTROL**: conmutadores de antena con comandos serie, **antena de cada banda**, relés biestables, esquema de conexiones de cada relé.
+- **Movimiento del rotor** (velocidad, sentido, alarmas) también en los ajustes del ROTATOR.
+- **Capturas** también con los menús abiertos: F12 ventana, F10 menú, F9 todos los monitores, Mayús+F12 cada ventana. HF / VHF+ es ahora Mayús+F9.
+
+> ⚠ Potencias, niveles y ROE del esquema son **estimaciones a partir de los datos de los bloques**, no medidas. Transverters y sensores de potencia aún no probados con equipos reales.
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **Novedades 0.57-0.78**
 
 - **Bandas HF, MF, LF y VLF**, memoria de cada banda, modo **FT8 · FT4 · FT2** y **voz digital** RADE de FreeDV.
@@ -33,7 +46,7 @@ Estación de radioaficionado DATV y banda estrecha para PC (**Windows 10/11 y Li
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-Versión **0.78.0** · La documentación completa está en el [README en inglés](README.md).
+Versión **0.81.1** · La documentación completa está en el [README en inglés](README.md).
 
 ## Satélites
 

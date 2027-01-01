@@ -5,6 +5,7 @@ outside the GUI. Range 1-6000 MHz; TX gain = IF VGA 0..47 dB + RF amplifier (~+1
 On Windows the HackRF needs the WinUSB driver (installer, or Zadig) and libhackrf.dll + libusb-1.0.dll in
 sdr/hackrf (from MSYS2 mingw-w64-ucrt-x86_64-hackrf). An IQ file ('file:PATH', complex64) replaces the device in tests.
 The transmission runs only when the user presses TX or TUNE."""
+import math
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import time
 import numpy as np
 
 import sdr_tx
+import tx_limit
 import win_job
 win_job.kill_children_on_exit()       # the helper (and its TX) ends with this process
 
@@ -46,7 +48,7 @@ def to_int8(iq):
 
 def gain_split(level_db):
     """Level 0..-47 dB below the maximum (amp off) -> VGA dB."""
-    return int(max(0, min(VGA_MAX, round(VGA_MAX + float(level_db)))))
+    return int(max(0, min(VGA_MAX, math.floor(VGA_MAX + tx_limit.cap(level_db) + 0.5))))
 
 
 class HackrfSender(threading.Thread):
@@ -154,7 +156,7 @@ class HackrfTx:
         self.block = 1 << 16
         self.pending = np.zeros(0, np.complex64)
         self.sent = 0
-        self.gain_db = max(-float(VGA_MAX), min(0.0, float(gain_db)))
+        self.gain_db = max(-float(VGA_MAX), min(0.0, tx_limit.cap(gain_db)))
         self.error = ""
         if not RANGE_MHZ[0] * 1e6 <= freq_hz <= RANGE_MHZ[1] * 1e6:
             raise ValueError(f"HackRF: {freq_hz / 1e6:.3f} MHz outside 1..6000 MHz")
@@ -178,7 +180,7 @@ class HackrfTx:
         threading.Thread(target=status, daemon=True).start()
 
     def set_gain(self, gain_db):
-        self.gain_db = max(-float(VGA_MAX), min(0.0, float(gain_db)))
+        self.gain_db = max(-float(VGA_MAX), min(0.0, tx_limit.cap(gain_db)))
         return self.gain_db
 
     def foreign_change(self):

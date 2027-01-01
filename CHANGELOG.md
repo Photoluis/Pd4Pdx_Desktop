@@ -2,6 +2,70 @@
 
 Earlier versions: see the git tags (`git tag -n99`).
 
+## v0.81.1 (2027-01-01)
+
+- ROTATOR SETTINGS: the motion of the rotator (direction, angular speed, target and time to arrive, alarms, speed chart of the last
+  120 s) also in this page, under the settings. The choice of the alarms is the same in both pages.
+
+## v0.81.0 (2027-01-01)
+
+- STATION: coax relay with four connectors A-B-C-D (SPINNER and others): A-C and B-D in reception, A-D and B-C in transmission, with
+  its contacts drawn. Example station with the preamplifier on a dummy load during the TX.
+- STATION: measuring instruments. Wattmeters and SWR meters with their scales and bands (Daiwa, Diamond, generic), Bird 43 with its
+  plug-in elements, dummy loads, spectrum analyzer, power meter, frequency counter, oscilloscope, noise figure meter, generators,
+  VNA, near-field and contact probes, bench meters. Needle, level and SWR are estimates from the data of the blocks; warnings for a
+  signal out of the band, above the highest scale or too strong for the instrument. Two measuring benches as examples.
+- STATION: a warning for a relay without an output and for an output given to a block that does not switch.
+- STATION CONTROL: if an output sends commands to the port of the PTT relay of SETTINGS (moved by RTS / DTR), it says so and
+  corrects it with one key; the same key adds that relay to a setup.
+- Screenshots also with a menu, a list or a dialog open: F12 the window with its menus, F10 only the open menu or window, F9 all
+  the monitors in one picture, Ctrl+F9 the monitor under the mouse, Shift+F12 every window. HF / VHF+ keys: now Shift+F9.
+- The program always opens on the main monitor of Windows, not where the mouse is.
+- Window bar: on the right edge, names written whole, half transparent and solid under the mouse; after 3 s it slides away and
+  leaves a small handle.
+
+## v0.80.0 (2027-01-01)
+
+- STATION CONTROL: antenna of each band. A table says which antenna of the switch goes with every band of the program; the
+  antenna follows the band, never during a TX, and the TX can be refused if the right antenna is not confirmed. An antenna
+  chosen by hand stays until the next change of band. Off until you turn it on.
+- STATION CONTROL: a warning when an antenna of a switch is moved by the PTT sequence (the switch would open during the TX).
+- WIRING DIAGRAM of every relay, drawn while you type its data: normal or bistable, coil voltage and current, control to ground
+  or to the positive, limiting resistors, diode, driver, fuse, position contacts, pin numbers of the relay and GPIO of the
+  board. It calculates currents and resistors and says what would break. Library of relays, your own included; picture in PNG.
+- STATION: blocks can be flipped left / right and top / bottom (right click, or F and V); amplifiers show the direction of the
+  signal; six complete stations as examples; a new profile can start from one of yours; the relay outputs a diagram needs can
+  be made in one step, in the right order. Warnings for connectors without a cable and for a diagram without an antenna.
+
+## v0.79.1 (2027-01-01)
+
+- Corrected: with an antenna switch or relay board with serial commands the program could close by itself when its data were
+  changed. The port was closed while it was still being read.
+
+## v0.79.0 (2027-01-01)
+
+- **STATION** (Tools > STATION): animated block diagram from the SDR to the antenna. Examples to start from (direct, transverter,
+  upconverter + LNB, LNB only), blocks and cables moved with the mouse, a library of transverters, driver and power amplifiers,
+  preamplifiers, relays, lines, filters, couplers, sensors and antennas; every value can be changed, every block can be saved as
+  your own model. Home-made parts: the CUSTOM block. Named profiles, export and import (without keys or addresses).
+- Power on every block, EIRP, gain and noise figure in reception: an estimate from the data of the blocks. Warnings for overload, IF
+  out of range, a preamplifier still on during the TX, RF before a converter is ready. HIGHEST SAFE LEVEL limits the TX level of
+  Pluto, PLUTO+ and HackRF while the profile is in use (not of the ESP32 boards).
+- USE THIS PROFILE switches the converters and the relay setup; the diagram follows the relays and the TX.
+- STATION CONTROL: bistable relays with two coils (SPINNER) driven by pulses, with position contacts; **antenna switches and relay
+  boards with their own serial commands** (Arduino and others): the antenna in use is read and followed, never changed by opening
+  or closing the program.
+- Sensors on the analog inputs of a PDX STATION board (firmware 0.2.0): AD8318 and similar, temperature, current. Forward and
+  reflected power and SWR with a directional coupler; an alarm can stop the TX.
+- Not tried yet on real transverters, relays and sensors. Library values are typical: check them with your own manuals.
+- Limit: a bistable relay on a network board does not go back to RX by itself if the PC disappears.
+
+## v0.78.1 (2026-12-31)
+
+- ROTATOR SETTINGS: a rotator on the network (Prosistel Wi-Fi, Hamlib rotctld) shows only its address, one on USB only its port;
+  the port is no more passed to a network rotator nor stored. Type, address and port cannot be changed while connected.
+- Text size of a window: the text of an editable list (USB port) was enlarged twice and cut.
+
 ## v0.78.0 (2026-12-31)
 
 - **Happy New Year 2027!**

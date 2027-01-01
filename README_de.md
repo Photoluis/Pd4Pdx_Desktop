@@ -17,6 +17,19 @@ Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**)
 - **Betriebsart** (MODE-Zeile): DATV QO-100, DATV TROPO (Gegenstation aus dem Locator, Rotor-GOTO, QSO-Log an Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, Sprechfunk: immer nur eine Betriebsart besitzt Empfänger, Anzeigen, Spektrum und PTT.
 - Oberfläche in **12 Sprachen** (Einstellungen → Sprache).
 
+**Neu in 0.79-0.81**
+
+- **STATION**: animiertes Blockschaltbild vom SDR bis zur Antenne mit Leistung, EIRP, Gewinn und Warnungen; 13 fertige Beispiele und eigene Modelle. Koaxrelais A-B-C-D und **Messgeräte** (Wattmeter, SWR-Meter, Bird 43, Dummy Loads, Spektrumanalysator mit Sonden).
+- **STATION CONTROL**: Antennenumschalter mit seriellen Befehlen, **Antenne für jedes Band**, bistabile Relais, Anschlussplan für jedes Relais.
+- **Rotorbewegung** (Geschwindigkeit, Richtung, Alarme) auch in den ROTATOR-Einstellungen.
+- **Screenshots** auch mit offenen Menüs: F12 Fenster, F10 Menü, F9 alle Monitore, Umschalt+F12 jedes Fenster. HF / VHF+ liegt jetzt auf Umschalt+F9.
+
+> ⚠ Leistungen, Pegel und SWR im Schaltbild sind **Schätzungen aus den Blockdaten**, keine Messungen. Transverter und Leistungssensoren noch nicht an echten Geräten getestet.
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **Neu in 0.57-0.78**
 
 - **HF-, MF-, LF- und VLF-Bänder**, Speicher für jedes Band, Betriebsart **FT8 · FT4 · FT2** und **digitale Sprache** (RADE von FreeDV).
@@ -33,7 +46,7 @@ Amateurfunk-Station für DATV und Schmalband am PC (**Windows 10/11 und Linux**)
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-Version **0.78.0** · Die vollständige Dokumentation steht im [englischen README](README.md).
+Version **0.81.1** · Die vollständige Dokumentation steht im [englischen README](README.md).
 
 ## Satelliten
 

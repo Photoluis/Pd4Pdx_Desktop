@@ -194,6 +194,235 @@ class StationTest(unittest.TestCase):
     def esp(self, name="PA", ch=1, **k):
         return sc.clean_output(dict(name=name, kind="esp", board="AA", ch=ch, **k))
 
+    def test_controller_with_commands(self):
+        """An antenna switch that answers ANT=n: group of antennas, no answer = error, its own panel is followed."""
+        import queue
+
+        class Switch:
+            sent, mute, levels, box = [], False, [], queue.Queue()
+            in_waiting = 0
+            rts = dtr = True
+
+            def open(self):
+                Switch.levels.append((self.rts, self.dtr, self.baudrate))
+
+            def read(self, _n):
+                try:
+                    return Switch.box.get(timeout=0.02)
+                except queue.Empty:
+                    return b""
+
+            def write(self, data):
+                Switch.sent.append(data)
+                if not Switch.mute:
+                    Switch.box.put(b"STATUS,MODE=MAN,ANT=" + data.strip()[1:] + b",TX=0\r\n")
+
+            def close(self):
+                pass
+        a = [sc.clean_output(dict(name=f"ANT {i}", kind="text", port="COM3", role="manual", group="ANT", on_cmd=f"A{i}\\n", on_ok=f"ANT={i}")) for i in (1, 2, 12)]
+        self.assertEqual(sc.problems({"outputs": a, "rf_gap_ms": 0}), [])
+        self.assertTrue(sc.problems({"outputs": a + [out("PTT", "COM3")], "rf_gap_ms": 0}))           # RTS of the same port
+        c = sc.Controller({"outputs": a, "rf_gap_ms": 0}, {}, serial_factory=Switch)
+        self.addCleanup(c.close)
+        c.start()
+        self.assertEqual(Switch.sent, [])                                                       # nothing sent by opening
+        c.set_manual(0, True)
+        self.assertEqual((Switch.sent, Switch.levels), ([b"A1\n"], [(False, False, 115200)]))
+        c.set_manual(2, True)
+        time.sleep(0.1)
+        self.assertEqual(c.on, [False, False, True])                                             # ANT=12 is not ANT=1
+        Switch.box.put(b"STATUS,MODE=MAN,ANT=2,TX=0\r\n")                                       # turned by hand
+        time.sleep(0.1)
+        self.assertEqual(c.on, [False, True, False])
+        Switch.box.put(b"ERR,MANUAL\r\n")
+        Switch.mute = True
+        t0 = time.monotonic()
+        with self.assertRaisesRegex(sc.StationError, "refuses: ERR,MANUAL"):
+            real, Switch.write = Switch.write, lambda s, d: Switch.box.put(b"ERR,MANUAL\r\n")
+            try:
+                c.set_manual(0, True)
+            finally:
+                Switch.write = real
+        self.assertLess(time.monotonic() - t0, 1)
+        n = len(Switch.sent)
+        with self.assertRaises(sc.StationError):
+            c.set_manual(0, True)
+        c.close()
+        self.assertEqual(len(Switch.sent), n + 1)                                                # closing leaves the antenna in use
+        x = sc.switch_outputs("COM3", 115200, ["A", "B"], "ANT{n}\\nSTATUS\\n", "ANT={n}", "OFF\\nSTATUS\\n", "ANT=0", "ANT")[1]
+        self.assertEqual([sc.told(x, s) for s in ("STATUS,MODE=AUTO,ANT=2,TX=0", "STATUS,MODE=AUTO,ANT=0,TX=0", "STATUS,ANT=1", "PONG")],
+                         [True, False, False, None])
+        self.assertEqual(sc.unescape(r"\xA0\x01A\r\n\\"), b"\xa0\x01A\r\n\\")
+
+    def antennas(self, need=True):
+        outs = sc.switch_outputs("COM3", 9600, ["A", "B", "C"], "ANT{n}\\n", "", "OFF\\n", "", "ANT")
+        c = sc.Controller({"outputs": outs + [sc.clean_output({"name": "PTT", "kind": "text", "port": "COM3", "on_cmd": "TX", "off_cmd": "RX"})], "rf_gap_ms": 0},
+                          sleep=lambda _s: None)
+        c.sent = []
+
+        def write(i, v):
+            c.sent.append((c.outs[i]["name"], v))
+            c.on[i] = v
+        c.write, c.need = write, need
+        c.on = [True, False, False, False]
+        return c
+
+    def test_antenna_of_the_band(self):
+        """v0.80.0"""
+        c = self.antennas()
+        c.arrange({"ANT": "A"})
+        self.assertEqual(c.sent, [])                                       # already so
+        c.arrange({"ANT": "B"})
+        self.assertEqual(c.sent, [("A", False), ("B", True)])              # first off, then on
+        c.plan = lambda: {"ANT": "C"}
+        c.key()
+        self.assertEqual(c.sent[2:], [("B", False), ("C", True), ("PTT", True)])
+        with self.assertRaises(sc.StationError):
+            c.arrange({"ANT": "A"})                                        # never during a TX
+        c.closed = True
+
+    def test_antenna_by_hand_or_lost(self):
+        c = self.antennas()
+        c.plan = lambda: {"ANT": "B"}
+        c.set_manual(2, True)
+        with self.assertRaisesRegex(sc.StationError, "by hand"):
+            c.key()
+        self.assertNotIn(("PTT", True), c.sent)
+        c.need = False
+        c.key()                                                            # the choice by hand stays
+        self.assertTrue(c.on[2] and not c.on[1])
+        c.closed = True
+        c = self.antennas()
+        c.plan, real = (lambda: {"ANT": "B"}), c.write
+
+        def cut(i, v):
+            real(i, v)
+            if i == 3 and v:                                               # a PTT that opens the whole switch
+                c.on[:3] = [False] * 3
+        c.write = cut
+        with self.assertRaisesRegex(sc.StationError, "not connected"):
+            c.key()
+        self.assertEqual((c.on[3], c.keyed), (False, False))
+        c.plan = lambda: {"ANT": "-"}
+        with self.assertRaisesRegex(sc.StationError, "no antenna"):
+            c.key()
+        c.closed = True
+
+    def test_old_file_and_table(self):
+        d = sc.clean({"setups": {"a": {"outputs": [{"name": "X", "role": "rx", "kind": "text", "port": "COM3", "off_cmd": "OFF"},
+                                                   {"name": "Y", "role": "manual", "kind": "text", "port": "COM3", "off_cmd": "OFF", "group": "ANT"}],
+                                       "auto": {"on": 1, "bands": {"20m": {"ANT": "Y"}, "x": 3}}}}})
+        s = d["setups"]["a"]
+        self.assertEqual(s["auto"], {"on": True, "need": True, "bands": {"20m": {"ANT": "Y"}}})
+        self.assertEqual((sc.cut_by_tx(s), sc.groups(s)), (["X"], {"ANT": ["Y"]}))
+        self.assertIsNone(s["outputs"][0]["wiring"])
+
+    def test_text_port_closed_by_its_reader(self):
+        """v0.79.1: closing the port under a read of another thread crashed the program."""
+        import threading
+        log = []
+
+        class Slow:
+            in_waiting = 0
+
+            def open(self):
+                pass
+
+            def read(self, _n):
+                log.append("read")
+                time.sleep(0.05)
+                log.append("end")
+                return b""
+
+            def close(self):
+                log.append(threading.current_thread().name)
+        t = sc.TextPort("COM3", 9600, Slow)
+        for _ in range(3):
+            t.open()
+            name = t.reader.name
+            time.sleep(0.02)
+            t.close()
+            self.assertEqual(log[-2:], ["end", name])                      # after the read, by the same thread, before close() returns
+
+    def test_bistable_two_coils(self):
+        """Pulses, never both coils together, position sent to rest at the start, at the end and after an error."""
+        c = self.make([out("SPINNER", latch=True, pulse_ms=40), out("PA", "COM6", on_ms=60)])
+        self.assertTrue(c.start())
+        self.assertEqual(Port.opened[0], ("COM5", {"rts": False, "dtr": False}))     # no coil fed by opening the port
+        mine = lambda: [(t, ln, v) for t, p, ln, v in Port.log if p == "COM5"]       # noqa: E731
+        up = lambda: [(ln, v) for _t, ln, v in mine()]                               # noqa: E731
+        self.assertEqual(up(), [("RTS", False), ("DTR", True), ("DTR", False)])      # to rest: the position was not known
+        Port.log.clear()
+        c.key()
+        self.assertEqual(up(), [("DTR", False), ("RTS", True), ("RTS", False)])
+        t = mine()
+        self.assertTrue(0.035 < t[2][0] - t[1][0] < 0.15, t)
+        self.assertEqual(c.on, [True, True])
+        Port.log.clear()
+        c.tx_state(False)
+        self.assertTrue(until(lambda: not c.keyed))
+        self.assertEqual(up()[-3:], [("RTS", False), ("DTR", True), ("DTR", False)])
+        Port.gone.add("COM6")                                                        # the PA is not there: the relay goes back
+        Port.log.clear()
+        self.assertRaises(sc.StationError, c.key)
+        self.assertEqual([x for x in up() if x[1]], [("RTS", True), ("DTR", True)])
+        Port.log.clear()
+        c.close()
+        self.assertEqual([x for x in up() if x[1]], [("DTR", True)])
+        self.assertEqual(sc.problems({"outputs": [out("A", latch=True), out("B", line="DTR")]}), [(1, "same relay as another output")])
+        inv = self.make([out("S", latch=True, invert=True, pulse_ms=10)])
+        inv.start()
+        self.assertEqual(Port.opened[-1], ("COM5", {"rts": True, "dtr": True}))      # inverted driver: coils off = lines high
+        self.assertTrue(inv.ports["COM5"].ser.rts and inv.ports["COM5"].ser.dtr)
+
+    def test_bistable_on_a_board(self):
+        b = FakeBoard()
+        cfg = {"AA": {"name": "S", "host": "10.0.0.1", "key": b.key, "chip": "ESP32", "n": 4}}
+        c = self.make([self.esp("SP", 1, latch=True, ch2=3, pulse_ms=20), self.esp("PA", 2, on_ms=5)], boards=cfg, ask=b.ask)
+        self.assertTrue(c.start())
+        b.log.clear()
+        c.key()
+        self.assertEqual([x for x in b.log if x.startswith("SET")][:3], ["SET 3 0 0", "SET 1 1 20", "SET 1 0 0"])   # fake: no timer
+        self.assertEqual(b.on, 0b010)
+        self.assertTrue(until(lambda: any(x.startswith("KEEP") for x in b.log)))
+        time.sleep(0.1)
+        self.assertEqual(c.lost, "")                                                 # its coil is off and it is not "dropped"
+        c.tx_state(False)
+        self.assertTrue(until(lambda: not c.keyed))
+        self.assertIn("SET 3 1 20", b.log)
+
+    def test_position_contacts(self):
+        made = []
+
+        class WithContacts(Port):
+            stuck = False
+
+            def __init__(self):
+                super().__init__()
+                made.append(self)
+            cts = property(lambda s: False if s.stuck else s._l["rts"])
+        c = sc.Controller({"rf_gap_ms": 0, "outputs": [out("ANT", sense="CTS")]}, {}, WithContacts)
+        self.made.append(c)
+        self.assertTrue(c.start())
+        self.assertTrue(c.key())
+        made[0].stuck = True                                                         # it drops during the TX
+        self.assertTrue(until(lambda: c.lost, 2.0))
+        c.tx_state(False)
+        self.assertTrue(until(lambda: not c.keyed))
+        self.assertRaises(sc.StationError, c.key)
+        self.assertEqual(out("X", sense="CTS", sense_low=True)["sense_low"], True)
+
+    def test_sensors(self):
+        said = []
+
+        def ask(host, line, key, timeout=0):
+            said.append(line)
+            return {"ok": True, "mac": "AA", "mv": [750, 1200]}
+        s = sc.Sensors({"f": ("AA", 34.0), "r": ("AA", 35.0), "x": ("BB", 1.0)}, {"AA": {"host": "h", "key": "k"}}, ask=ask, find=lambda: [])
+        self.assertTrue(until(lambda: s.fresh()))
+        self.assertEqual((s.fresh(), said[0]), ({"f": 750.0, "r": 1200.0}, "ADC 34,35"))
+        s.close()
+
     def test_board(self):
         b = FakeBoard()
         cfg = {"AA": {"name": "S", "host": "10.0.0.1", "key": b.key, "chip": "ESP32", "n": 4}}
@@ -240,7 +469,8 @@ class StationTest(unittest.TestCase):
     def test_file(self):
         with tempfile.TemporaryDirectory() as t:
             p = os.path.join(t, "x", "station.json")
-            self.assertEqual(sc.load(p), {"enabled": False, "active": "", "setups": {}, "boards": {}, "converters": []})
+            self.assertEqual(sc.load(p), {"enabled": False, "active": "", "setups": {}, "boards": {}, "converters": [], "wirings": {},
+                                          "profiles": {}, "models": [], "profile_in_use": "", "profile_shown": ""})
             d = {"enabled": True, "active": "QO-100", "boards": {"AA": {"name": "S", "host": "h", "key": "k", "n": 4}},
                  "setups": {"QO-100": {"rf_gap_ms": 40, "outputs": [out("A"), {"kind": "esp", "invert": True, "ch": 99, "on_ms": "x"}]}}}
             sc.save(p, d)
@@ -327,6 +557,11 @@ class FirmwareTest(unittest.TestCase):
         self.assertNotIn("pass word", json.dumps(r))                                 # the password never comes out
         self.assertIn("4Z", r[22])                                                   # a GPIO no more used is released
 
+    def test_analog_inputs(self):
+        r = self.run_lines("0 N ADC 34", "0 K ADC 34,35", "0 U PINS HIGH 16", "0 K ADC 16", "0 K ADC 34,", "0 K ADC 99", "0 K ADC ", "0 U ADC 34,34,34,34,34,34,34,34,34")
+        self.assertEqual([x["ok"] for x in r], [False, True, True, False, True, False, False, False])
+        self.assertEqual(r[1]["mv"], [340, 350])
+
     def test_with_the_controller(self):
         """station_ctl.py against the real logic of the board."""
         p = subprocess.Popen([self.exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
@@ -354,6 +589,26 @@ class FirmwareTest(unittest.TestCase):
             p.stdin.close()
             p.wait(5)
             p.stdout.close()
+
+
+class TakeRelayTest(unittest.TestCase):
+    """v0.81.0: a SPINNER on the RTS line, described as a controller with commands, never moved."""
+    CFG = dict(enabled=True, port="COM7", line="RTS", invert=False, pre_ms=80, tail_ms=300)
+
+    def test_correct(self):
+        s = {"rf_gap_ms": 60, "outputs": [sc.clean_output(dict(name="LNA", port="COM5", role="rx")), sc.clean_output(dict(name="ANT 1", kind="text", port="COM7", on_cmd="ANT1\\n", off_cmd="OFF\\n", on_ok="ANT=1"))]}
+        self.assertEqual(sc.same_as_relay(s, self.CFG), [1])
+        self.assertEqual(sc.same_as_relay(s, {**self.CFG, "enabled": False}), [])
+        self.assertEqual(sc.take_relay(s, self.CFG), 1)
+        o = s["outputs"][1]
+        self.assertEqual((o["name"], o["kind"], o["port"], o["line"], o["role"], o["off_ms"], o["on_cmd"], s["rf_gap_ms"]), ("ANT 1", "serial", "COM7", "RTS", "tx", 300, "", 80))
+        self.assertEqual((sc.same_as_relay(s, self.CFG), sc.problems(s)), ([], []))
+
+    def test_add(self):
+        s = {"rf_gap_ms": 100, "outputs": [sc.clean_output(dict(name="PTT RTS", port="COM5"))]}
+        self.assertEqual(sc.take_relay(s, {**self.CFG, "line": "RTS+DTR"}), 1)
+        self.assertEqual([(o["name"], o["line"]) for o in s["outputs"]], [("PTT RTS", "RTS"), ("PTT RTS 2", "RTS"), ("PTT DTR", "DTR")])
+        self.assertEqual(s["rf_gap_ms"], 100)
 
 
 if __name__ == "__main__":

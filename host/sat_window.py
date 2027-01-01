@@ -98,13 +98,17 @@ class BackgroundPage(W.QWidget):
     def __init__(self, path, parent=None):
         super().__init__(parent)
         self.pic = QtGui.QPixmap(path) if os.path.exists(path) else QtGui.QPixmap()
+        self.fitted = None                            # v0.81.1: picture at the size of the page (a chart over it moves)
 
     def paintEvent(self, _e):
         p = QtGui.QPainter(self)
         r = self.rect()
         if self.pic.isNull():
             return
-        scaled = self.pic.scaled(r.size(), QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
+        if self.fitted is None or self.fitted[0] != r.size():
+            self.fitted = (r.size(), self.pic.scaled(r.size(), QtCore.Qt.KeepAspectRatioByExpanding,
+                                                     QtCore.Qt.SmoothTransformation))
+        scaled = self.fitted[1]
         x, y = (scaled.width() - r.width()) // 2, (scaled.height() - r.height()) // 2
         p.drawPixmap(0, 0, scaled, x, y, r.width(), r.height())
         grad = QtGui.QLinearGradient(0, 0, r.width(), 0)
@@ -1157,8 +1161,10 @@ class SatWindow(W.QWidget):
         self.rlog.setWordWrap(True)
         rows = ((T("Rotator"), self.rkind), (T("Network address"), self.raddr), (T("USB port"), self.rport),
                 ("", self.rconnect), (T("Position"), self.rpos))
+        self.rrow = {}
         for i, (t, w) in enumerate(rows):
-            g.addWidget(W.QLabel(t), i, 0)
+            self.rrow[w] = W.QLabel(t)
+            g.addWidget(self.rrow[w], i, 0)
             g.addWidget(w, i, 1, 1, 3)
         i = len(rows)
         g.addWidget(W.QLabel("GOTO AZ / EL"), i, 0)
@@ -1170,7 +1176,9 @@ class SatWindow(W.QWidget):
         g.addLayout(hb, i, 3)
         g.addWidget(W.QLabel(T("Tracking from EL")), i + 1, 0)
         g.addWidget(self.minel, i + 1, 1)
-        g.addWidget(W.QLabel(T("Move when the error is over")), i + 2, 0)
+        over = W.QLabel(T("Move when the error is over"))
+        over.setWordWrap(True)
+        g.addWidget(over, i + 2, 0)
         g.addWidget(self.rstep, i + 2, 1)
         # v0.57.0 (the user): manual travel limits + ramp near the end of travel
         lim = RLIM.Limits.from_settings(self.setting)
@@ -1215,13 +1223,46 @@ class SatWindow(W.QWidget):
         g.addWidget(W.QLabel(T("Ramp")), i + 4, 0)
         g.addLayout(rrow, i + 4, 1, 1, 3)
         g.addWidget(self.rlog, i + 5, 0, 1, 4)
+        # v0.81.1 (the user): speed and movements of the rotator also here, in the free part of the panel
+        mbox = W.QWidget()
+        ml = W.QVBoxLayout(mbox)
+        ml.setContentsMargins(0, 10, 0, 6)
+        mh = W.QHBoxLayout()
+        mtitle = big(W.QLabel(T("ROTATOR MOTION")), 20)
+        mtitle.setStyleSheet(f"color:{RV.C['cyan']}")
+        self.ralarms = RV.AlarmBox(self.setting, self.save_setting)
+        mh.addWidget(mtitle)
+        mh.addStretch(1)
+        mh.addWidget(self.ralarms)
+        ml.addLayout(mh)
+        self.rmotion = RV.MotionPanel(stacked=True)
+        self.rmotion.setMinimumHeight(240)
+        ml.addWidget(self.rmotion, 1)
+        g.addWidget(mbox, i + 7, 0, 1, 4)
         g.setRowStretch(i + 7, 1)
         rnote = W.QLabel(T("The rotator moves only with GOTO or TRACKING. Combi-Track: elevation 0-90°, "
                            "no flip; Prosistel D: azimuth only."))
         rnote.setWordWrap(True)
         g.addWidget(rnote, i + 8, 0, 1, 4)
         self.rkind.currentIndexChanged.connect(lambda _i: self.save_setting("rotor_kind", self.rkind.currentData()))
+        self.rkind.currentIndexChanged.connect(lambda _i: self.rotor_fields())
+        self.rotor_fields()
         return page
+
+    def show_motion(self):
+        """ROTATOR SETTINGS on screen: the motion measured now (called by the ROTATOR window, 4 times a second)."""
+        self.ralarms.sync()
+        self.rmotion.set_data(self.motion, self.rot, self.ralarms.currentData())
+
+    def rotor_fields(self):
+        """v0.78.1 (the user, 31/12): a rotator on the network shows its address only, one on a cable its port only;
+        nothing of the connection changes while it is connected."""
+        kind = self.rkind.currentData()
+        for w, on in ((self.raddr, kind in R.NETWORK_KINDS), (self.rport, kind not in R.NETWORK_KINDS + ("none",))):
+            w.setVisible(on)
+            self.rrow[w].setVisible(on)
+        for w in (self.rkind, self.raddr, self.rport):
+            w.setEnabled(self.rot is None)
 
     def fill_ports(self):
         try:
@@ -1238,15 +1279,21 @@ class SatWindow(W.QWidget):
             self.rport.setCurrentText(last)
 
     def toggle_rotor(self, on):
+        self.switch_rotor(on)
+        self.rotor_fields()
+
+    def switch_rotor(self, on):
         if self.rot is not None:
             self.rot.close()
             self.rot = None
         if on:
             kind = self.rkind.currentData()
             self.save_setting("rotor_address", self.raddr.text().strip())
-            self.save_setting("rotor_port", self.rport.currentText().strip())
+            port = "" if kind in R.NETWORK_KINDS else self.rport.currentText().strip()
+            if port:
+                self.save_setting("rotor_port", port)
             try:
-                self.rot = R.open_rotor(kind, self.raddr.text().strip(), self.rport.currentText().strip(),
+                self.rot = R.open_rotor(kind, self.raddr.text().strip(), port,
                                          background=True)
                 if self.rot is not None and hasattr(self, "rtools"):     # v0.57.1: offset / calibration
                     import rotor_tools as RT

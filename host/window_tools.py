@@ -6,11 +6,13 @@
   the panel in it. Released elsewhere = a free window, as before. Qt's own blue preview is off while dragging.
 - Layouts: the factory layout (from the program itself: it cannot be deleted or changed) and the user's named
   layouts (position of the panels, size of the main window and of the module windows), the last one at closing.
-- WindowBar: a small bar over the bottom of the main window with one icon per open window (main window, free
-  panels, module windows): a click brings that window to the front. Auto = only with one monitor; always; off.
+- WindowBar (v0.81.0): a column on the right edge of the main window with one key per open window (main window, free
+  panels, module windows): a click brings that window to the front. Half transparent, solid under the mouse; 3 s later
+  it slides out of the window and leaves a small handle. Auto = only with one monitor; always; off.
 """
 import base64
 import json
+import re
 import sys
 
 from qt import QtCore, QtGui
@@ -363,75 +365,83 @@ class Layouts:
 
 
 # --- window bar -----------------------------------------------------------------------------------------------
-KNOWN = {  # class or object name: (short label, colour)
-    "MainWindow": ("MAIN", "#f2c428"), "SatWindow": ("SAT", "#3fa7ff"), "SstvWindow": ("SSTV", "#c86bff"),
-    "MissionControlWindow": ("TLM", "#32ff6e"), "RotatorView": ("ROT", "#ff9f40"), "CwWindow": ("CW TX", "#ff3426"),
-    "CwRxWindow": ("CW RX", "#32ff6e"), "FeedbackWindow": ("FB", "#f2c428"), "SatImageWindow": ("IMG", "#9cc8ff"),
-    "RxMonitorWindow": ("RX TV", "#32ff6e"), "HsmodemWindow": ("HS", "#c86bff"), "IpCamWindow": ("CAM", "#9cc8ff"),
-    "logDock": ("LOG", "#9aa4b5"), "programDock": ("TX/RX", "#ff3426"), "sdrDock": ("SDR", "#32ff6e"),
-    "modeDock": ("MODE", "#f2c428"), "feedbackWindow": ("FB", "#f2c428"),
+KNOWN = {  # class or object name: (label, colour)
+    "MainWindow": ("MAIN", "#f2c428"), "SatWindow": ("SATELLITES", "#3fa7ff"), "SstvWindow": ("SSTV", "#c86bff"),
+    "MissionControlWindow": ("MISSION CONTROL", "#32ff6e"), "RotatorView": ("ROTATOR", "#ff9f40"), "CwWindow": ("CW TX", "#ff3426"),
+    "CwRxWindow": ("CW RX", "#32ff6e"), "FeedbackWindow": ("FEEDBACK", "#f2c428"), "SatImageWindow": ("SAT IMAGES", "#9cc8ff"),
+    "RxMonitorWindow": ("RX MONITOR", "#32ff6e"), "HsmodemWindow": ("HSMODEM", "#c86bff"), "IpCamWindow": ("IP CAM", "#9cc8ff"),
+    "logDock": ("LOG", "#9aa4b5"), "programDock": ("TX PROGRAM", "#ff3426"), "sdrDock": ("RX DSP MONITOR", "#32ff6e"),
+    "modeDock": ("MODE", "#f2c428"), "feedbackWindow": ("FEEDBACK", "#f2c428"), "ChainWindow": ("STATION", "#ff9f40"),
 }
 
 
 def label_of(w):
     for k in (w.objectName(), type(w).__name__):
         if k in KNOWN:
-            return KNOWN[k]
-    words = [x for x in (w.windowTitle() or "?").replace("Pd4Pdx Desktop", "").replace("—", " ").replace("·", " ")
-             .split() if x]
-    return ((words[0] if words else "?")[:5].upper(), "#9aa4b5")
+            return T(KNOWN[k][0]), KNOWN[k][1]
+    parts = [x.strip() for x in re.split(r"[—·|]", (w.windowTitle() or "?").replace("Pd4Pdx Desktop", "")) if x.strip()]
+    return (parts[0] if parts else "?").upper(), "#9aa4b5"
 
 
 class WinIcon(W.QToolButton):
-    def __init__(self, win, parent=None):
-        super().__init__(parent)
-        self.win = win
-        self.setFixedSize(66, 40)
+    """One window: its colour and its name, written whole."""
+    PX, H = 13, 34
+
+    def __init__(self, win, bar):
+        super().__init__(bar)
+        self.win, self.bar = win, bar
         self.setCursor(QtCore.Qt.PointingHandCursor)
         self.setToolTip(win.windowTitle() or window_key(win))
+
+    def text_font(self):
+        f = QtGui.QFont(self.font())
+        f.setPixelSize(self.PX)
+        f.setBold(True)
+        return f
+
+    def wanted_width(self):
+        return QtGui.QFontMetrics(self.text_font()).horizontalAdvance(label_of(self.win)[0]) + 36
 
     def paintEvent(self, _e):
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setOpacity(self.bar.opacity())
         label, col = label_of(self.win)
-        col = QtGui.QColor(col)
         active = self.win.isActiveWindow() or (isinstance(self.win, W.QDockWidget) and not self.win.isFloating()
                                                and self.win.isVisible() and not self.win.visibleRegion().isEmpty())
         mini = self.win.isMinimized() or not self.win.isVisible()
         r = QtCore.QRectF(self.rect()).adjusted(2, 2, -2, -2)
-        p.setPen(QtGui.QPen(QtGui.QColor(242, 196, 40) if active else QtGui.QColor(60, 70, 86),
-                            2 if active else 1))
-        p.setBrush(QtGui.QColor(16, 22, 32, 235))
+        p.setPen(QtGui.QPen(QtGui.QColor(242, 196, 40) if active else QtGui.QColor(60, 70, 86), 2 if active else 1))
+        p.setBrush(QtGui.QColor("#243044" if self.underMouse() else "#101620"))
         p.drawRoundedRect(r, 6, 6)
-        bar = QtCore.QRectF(r.x() + 5, r.y() + 5, r.width() - 10, 6)   # a little window: title bar coloured
         c = QtGui.QColor(col)
         if mini:
             c.setAlpha(110)
-        p.fillRect(bar, c)
-        p.setPen(QtGui.QColor(230, 236, 244) if not mini else QtGui.QColor(120, 130, 145))
-        f = p.font()
-        f.setPixelSize(13)
-        f.setBold(True)
-        p.setFont(f)
-        p.drawText(r.adjusted(0, 10, 0, 0), QtCore.Qt.AlignCenter, label)
-        if self.underMouse():
-            p.fillRect(r, QtGui.QColor(255, 255, 255, 25))
+        p.fillRect(QtCore.QRectF(r.x() + 6, r.y() + 7, 5, r.height() - 14), c)
+        p.setPen(QtGui.QColor(230, 236, 244) if not mini else QtGui.QColor(150, 160, 175))
+        p.setFont(self.text_font())
+        p.drawText(r.adjusted(18, 0, -6, 0), QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, label)
 
 
-class WindowBar(W.QFrame):
-    """Icons of the open windows, over the bottom of the main window."""
+class WindowBar(W.QWidget):
+    """Names of the open windows, on the right edge of the main window."""
+    HANDLE, STAY_MS, SLIDE_MS = 12, 3000, 260
 
     def __init__(self, mw):
         super().__init__(mw)
         self.mw = mw
         self.setObjectName("windowBar")
-        self.setStyleSheet("QFrame#windowBar { background: rgba(10, 14, 20, 200); border: 1px solid #3a4250;"
-                           " border-radius: 8px; }")
-        self.row = W.QHBoxLayout(self)
-        self.row.setContentsMargins(6, 4, 6, 4)
-        self.row.setSpacing(4)
+        self.setAttribute(QtCore.Qt.WA_NoSystemBackground)
+        self.col = W.QVBoxLayout(self)
+        self.col.setContentsMargins(self.HANDLE + 4, 6, 6, 6)
+        self.col.setSpacing(4)
         self.mode = "auto"
-        self.icons = []
+        self.icons, self.out = [], False                     # out = slid out of the window, only the handle is left
+        self.leave = QtCore.QTimer(self)
+        self.leave.setSingleShot(True)
+        self.leave.timeout.connect(lambda: self.slide(True))
+        self.move_ = QtCore.QPropertyAnimation(self, b"pos", self)
+        self.move_.setDuration(self.SLIDE_MS)
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(800)
         self.timer.timeout.connect(self.refresh)
@@ -445,6 +455,9 @@ class WindowBar(W.QFrame):
         if self.mode == "always":
             return True
         return len(W.QApplication.screens()) <= 1
+
+    def opacity(self):
+        return 1.0 if self.underMouse() else 0.5
 
     def windows(self):
         out = [self.mw]
@@ -465,7 +478,7 @@ class WindowBar(W.QFrame):
             return
         if [i.win for i in self.icons] != wins:
             for i in self.icons:
-                self.row.removeWidget(i)
+                self.col.removeWidget(i)
                 i.hide()
                 i.setParent(None)
                 i.deleteLater()
@@ -473,27 +486,80 @@ class WindowBar(W.QFrame):
             for w in wins:
                 b = WinIcon(w, self)
                 b.clicked.connect(lambda _c=False, w=w: self.bring(w))
-                self.row.addWidget(b)
+                self.col.addWidget(b)
                 self.icons.append(b)
-            self.adjustSize()
+                b.show()
+            self.out = False                            # a window was opened or closed: seen for 3 s
+            self.leave.start(self.STAY_MS)
+        width = max(i.wanted_width() for i in self.icons)
+        if any(i.width() != width for i in self.icons):
+            for i in self.icons:
+                i.setFixedSize(width, WinIcon.H)
         for i in self.icons:
             i.update()
         self.place()
         self.show()
         self.raise_()
 
+    def spot(self):
+        return QtCore.QPoint(self.mw.width() - (self.HANDLE if self.out else self.width()), (self.mw.height() - self.height()) // 2)
+
     def place(self):
-        sz = self.sizeHint()
-        self.resize(sz)
-        self.move((self.mw.width() - sz.width()) // 2, self.mw.height() - sz.height() - 6)
+        n = len(self.icons)                             # (the layout has not been done yet for the new keys)
+        w = max((i.width() for i in self.icons), default=0) + self.HANDLE + 10
+        self.resize(w, n * WinIcon.H + max(0, n - 1) * 4 + 12)
+        if self.move_.state() != QtCore.QAbstractAnimation.Running:
+            self.move(self.spot())
+
+    def slide(self, out):
+        if self.out != out:
+            self.out = out
+            self.move_.stop()
+            self.move_.setStartValue(self.pos())
+            self.move_.setEndValue(self.spot())
+            self.move_.start()
+            self.update()
+
+    def enterEvent(self, e):
+        super().enterEvent(e)
+        self.slide(False)
+        self.leave.start(self.STAY_MS)
+        self.repaint_all()
+
+    def leaveEvent(self, e):
+        super().leaveEvent(e)
+        self.repaint_all()
+
+    def repaint_all(self):
+        self.update()
+        for i in self.icons:
+            i.update()
+
+    def paintEvent(self, _e):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        p.setOpacity(self.opacity())
+        h = min(64.0, self.height() - 4.0)
+        grip = QtCore.QRectF(1, (self.height() - h) / 2, self.HANDLE + 8, h)
+        p.setPen(QtGui.QPen(QtGui.QColor("#f2c428"), 1.4))
+        p.setBrush(QtGui.QColor("#101620"))
+        p.drawRoundedRect(grip, 6, 6)
+        p.setPen(QtCore.Qt.NoPen)
+        if not self.out or self.move_.state() == QtCore.QAbstractAnimation.Running:
+            p.setBrush(QtGui.QColor(10, 14, 20, 200))
+            p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(self.HANDLE, 1, -1, -1), 8, 8)
+        p.setBrush(QtGui.QColor("#f2c428"))
+        x, y, d = 3.5, self.height() / 2, 1 if self.out else -1
+        p.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(x + 3 + 3 * d, y - 6), QtCore.QPointF(x + 3 + 3 * d, y + 6), QtCore.QPointF(x + 3 - 3 * d, y)]))
 
     def eventFilter(self, obj, ev):
         if obj is self.mw and ev.type() == QtCore.QEvent.Resize and self.isVisible():
+            self.move_.stop()
             self.place()
         return False
 
-    @staticmethod
-    def bring(w):
+    def bring(self, w):
+        self.leave.start(self.STAY_MS)
         if isinstance(w, W.QDockWidget) and not w.isFloating():
             w.show()
             w.raise_()

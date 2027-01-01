@@ -17,6 +17,19 @@
 - **操作模式**（MODE 行）：DATV QO-100、DATV TROPO（由网格定位对方台站、旋转器 GOTO、QSO 日志发送到 Log4OM / HRD Logbook / QARTest）、SSTV、SSDV、CW、话音：接收机、显示、频谱和 PTT 每次只属于一个模式。
 - 界面支持 **12 种语言**（设置 → 语言）。
 
+**0.79-0.81 新功能**
+
+- **STATION**: 从 SDR 到天线的动画框图，显示功率、EIRP、增益和警告；13 个现成示例，可保存自己的模型。四端口同轴继电器 A-B-C-D 和**测量仪器**（功率计、驻波表、Bird 43、假负载、带探头的频谱分析仪）。
+- **STATION CONTROL**: 串口命令天线切换器、**每个波段的天线**、双稳态继电器、每个继电器的接线图。
+- **旋转器运动**（速度、方向、报警）也显示在 ROTATOR 设置页。
+- 菜单打开时也能**截图**：F12 窗口，F10 菜单，F9 所有显示器，Shift+F12 每个窗口。HF / VHF+ 现为 Shift+F9。
+
+> ⚠ 框图中的功率、电平和驻波比是**根据模块数据的估算**，不是测量值。变频器和功率传感器尚未在真实设备上测试。
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **0.57-0.78 新功能**
 
 - **HF、MF、LF、VLF 波段**，每个波段的记忆，**FT8 · FT4 · FT2** 模式，以及 FreeDV 的 RADE **数字语音**。
@@ -33,7 +46,7 @@
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-版本 **0.78.0** · 完整文档见[英文 README](README.md)。
+版本 **0.81.1** · 完整文档见[英文 README](README.md)。
 
 ## 卫星
 

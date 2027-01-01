@@ -552,12 +552,14 @@ ALARM_WORDS = {"STALLED": "STALLED", "BLOCKED": "BLOCKED", "SLOW": "SLOW"}
 class MotionPanel(W.QWidget):
     """v0.53.0: motion of the rotator. Left: one row per axis (direction arrow, angular speed, target and time to
     arrive, alarm flashing red); right: angular speed of AZ (cyan) and EL (green) over the last CHART_S seconds,
-    signed (+ = CW / UP)."""
+    signed (+ = CW / UP). v0.81.1: stacked = the rows above and the chart below at full width (ROTATOR SETTINGS),
+    on the panel behind it."""
 
     CHART_S = 120.0
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, stacked=False):
         super().__init__(parent)
+        self.stacked = stacked
         self.motion, self.rot, self.mode = None, None, "on"
         self.setMinimumHeight(150)
 
@@ -569,9 +571,11 @@ class MotionPanel(W.QWidget):
         import time as _time
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
-        p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
         w, h = self.width(), self.height()
-        fs = max(11.0, min(20.0, h / 9))
+        stacked = self.stacked and h >= 220
+        if not self.stacked:
+            p.fillRect(self.rect(), QtGui.QColor(C["bg"]))
+        fs = max(11.0, min(20.0, h / 14, w / 32)) if stacked else max(11.0, min(20.0, h / 9))
         m, rot = self.motion, self.rot
         online = rot is not None and getattr(rot, "online", False) and rot.az is not None
         if m is None or not online:
@@ -584,8 +588,8 @@ class MotionPanel(W.QWidget):
         axes = [(m.az, rot.az, C["cyan"])]
         if getattr(rot, "has_el", False) and rot.el is not None:
             axes.append((m.el, rot.el, C["green"]))
-        lw = w * 0.42
-        rh = h / len(axes)
+        lw = w if stacked else w * 0.42
+        rh = min(h * 0.45 / len(axes), fs * 6) if stacked else h / len(axes)
         blink = int(now * 2) % 2 == 0
         for i, (ax, pos, col) in enumerate(axes):
             r = QtCore.QRectF(4, i * rh + 3, lw - 8, rh - 6)
@@ -620,17 +624,19 @@ class MotionPanel(W.QWidget):
             p.drawText(QtCore.QRectF(tx, r.top() + rh * 0.62, r.right() - tx, rh * 0.32),
                        QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, line)
         # chart
-        box = QtCore.QRectF(lw + fs * 2.6, fs * 0.6, w - lw - fs * 3.2, h - fs * 2.2)
+        cx, cy = (0, rh * len(axes) + fs * 0.4) if stacked else (lw, 0)
+        box = QtCore.QRectF(cx + fs * 2.6, cy + fs * 0.6, w - cx - fs * 3.2, h - cy - fs * 2.2)
         p.setPen(QtGui.QPen(QtGui.QColor(C["grid"]), 1))
-        p.setBrush(QtCore.Qt.NoBrush)
+        p.setBrush(QtGui.QColor(4, 8, 14, 150) if self.stacked else QtCore.Qt.NoBrush)
         p.drawRect(box)
+        p.setBrush(QtCore.Qt.NoBrush)
         peak = max([abs(v) for ax, _p, _c in axes for _t, v in ax.curve] + [1.0]) * 1.15
         y0 = box.center().y()
         p.drawLine(QtCore.QPointF(box.left(), y0), QtCore.QPointF(box.right(), y0))
         p.setFont(font(fs * 0.8))
         p.setPen(QtGui.QColor(C["muted"]))
         for v, y in ((peak, box.top()), (0, y0), (-peak, box.bottom())):
-            p.drawText(QtCore.QRectF(lw, y - fs * 0.6, fs * 2.4, fs * 1.2), QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter,
+            p.drawText(QtCore.QRectF(cx, y - fs * 0.6, fs * 2.4, fs * 1.2), QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter,
                        f"{v:+.1f}" if v else "0")
         p.drawText(QtCore.QRectF(box.left(), box.bottom() + 2, box.width(), fs * 1.3),
                    QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter, f"−{int(self.CHART_S)} s")
@@ -682,6 +688,29 @@ class MotionPanel(W.QWidget):
                     QtCore.QPointF(c.x() + s, c.y() - s * 0.7)])
             p.setBrush(col)
             p.drawPolygon(QtGui.QPolygonF(pts))
+
+
+class AlarmBox(W.QComboBox):
+    """Alarms of the rotator ON / on screen only / OFF: one setting (rot_alarms), shown in two pages (v0.81.1)."""
+
+    def __init__(self, setting, save):
+        super().__init__()
+        self.setting = setting
+        for k, t in (("on", T("ALARMS ON (sound)")), ("quiet", T("ALARMS ON screen only")), ("off", T("ALARMS OFF"))):
+            self.addItem(t, k)
+        self.sync()
+        self.currentIndexChanged.connect(lambda _i: save("rot_alarms", self.currentData()))
+        self.setToolTip(T("STALLED: a GOTO and the axis does not start within 6 s · BLOCKED: it stops before "
+                          "the target for 6 s · SLOW: under half of the speed it usually has (learned from the "
+                          "last moves). Each alarm once per GOTO, as the Pd4Pdx on the Raspberry"))
+
+    def sync(self):
+        """The choice may come from the other page."""
+        i = max(0, self.findData(str(self.setting("rot_alarms", "on")).lower()))
+        if i != self.currentIndex():
+            self.blockSignals(True)
+            self.setCurrentIndex(i)
+            self.blockSignals(False)
 
 
 class RotatorView(W.QWidget):
@@ -825,14 +854,7 @@ class RotatorView(W.QWidget):
         self.m_title = W.QLabel(T("ROTATOR MOTION"))
         self.m_title.setFont(font(20, True))
         self.m_title.setStyleSheet(f"color: {C['cyan']}")
-        self.alarms = W.QComboBox()
-        for k, t in (("on", T("ALARMS ON (sound)")), ("quiet", T("ALARMS ON screen only")), ("off", T("ALARMS OFF"))):
-            self.alarms.addItem(t, k)
-        self.alarms.setCurrentIndex(max(0, self.alarms.findData(str(self.setting("rot_alarms", "on")).lower())))
-        self.alarms.currentIndexChanged.connect(lambda _i: self.save_setting("rot_alarms", self.alarms.currentData()))
-        self.alarms.setToolTip(T("STALLED: a GOTO and the axis does not start within 6 s · BLOCKED: it stops before "
-                                 "the target for 6 s · SLOW: under half of the speed it usually has (learned from the "
-                                 "last moves). Each alarm once per GOTO, as the Pd4Pdx on the Raspberry"))
+        self.alarms = AlarmBox(self.setting, self.save_setting)
         mh.addWidget(self.m_title)
         mh.addStretch(1)
         mh.addWidget(self.alarms)
@@ -1086,10 +1108,12 @@ class RotatorView(W.QWidget):
             return
         if self.on_settings():
             self.h_title.setText(T("ROTATOR"))
+            self.sw.show_motion()
             return
         self.t_label.setText((("SIM " + fmt_offset(self.offset) + "  ") if sim else "LIVE  ") +
                              t.strftime("%d/%m %H:%M:%S"))
         self.t_label.setStyleSheet(f"color: {C['yellow'] if sim else C['green']}")
+        self.alarms.sync()
         self.motion_panel.set_data(getattr(self.sw, "motion", None), self.sw.rot, self.alarms.currentData())
         if self.body is None or not getattr(self.sw, "obs_ok", False):
             self.map.sat = None

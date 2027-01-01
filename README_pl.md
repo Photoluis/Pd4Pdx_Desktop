@@ -17,6 +17,19 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 - **Tryb pracy** (wiersz MODE): DATV QO-100, DATV TROPO (korespondent z lokatora, GOTO rotora, dziennik QSO wysyłany do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fonia: tylko jeden tryb naraz ma odbiornik, wyświetlacze, widmo i PTT.
 - Interfejs w **12 językach** (Ustawienia → Język).
 
+**Nowości 0.79-0.81**
+
+- **STATION**: animowany schemat blokowy od SDR do anteny z mocami, EIRP, wzmocnieniem i ostrzeżeniami; 13 gotowych przykładów i własne modele. Przekaźniki koncentryczne A-B-C-D i **przyrządy pomiarowe** (watomierze, mierniki SWR, Bird 43, sztuczne obciążenia, analizator widma z sondami).
+- **STATION CONTROL**: przełączniki antenowe z komendami szeregowymi, **antena dla każdego pasma**, przekaźniki bistabilne, schemat połączeń każdego przekaźnika.
+- **Ruch rotora** (prędkość, kierunek, alarmy) także w ustawieniach ROTATOR.
+- **Zrzuty ekranu** także z otwartymi menu: F12 okno, F10 menu, F9 wszystkie monitory, Shift+F12 każde okno. HF / VHF+ to teraz Shift+F9.
+
+> ⚠ Moce, poziomy i SWR na schemacie to **szacunki z danych bloków**, a nie pomiary. Transwertery i czujniki mocy nie były jeszcze sprawdzone na prawdziwym sprzęcie.
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **Nowości 0.57-0.78**
 
 - **Pasma HF, MF, LF i VLF**, pamięć każdego pasma, emisja **FT8 · FT4 · FT2** oraz **cyfrowa fonia** RADE z FreeDV.
@@ -33,7 +46,7 @@ Krótkofalarska stacja DATV i wąskopasmowa na PC (**Windows 10/11 i Linux**) w 
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-Wersja **0.78.0** · Pełna dokumentacja jest w [README po angielsku](README.md).
+Wersja **0.81.1** · Pełna dokumentacja jest w [README po angielsku](README.md).
 
 ## Satelity
 

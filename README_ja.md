@@ -17,6 +17,19 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 - **運用モード**（MODE 行）：DATV QO-100、DATV TROPO（ロケーターから相手局、ローテーター GOTO、Log4OM / HRD Logbook / QARTest へ送る QSO ログ）、SSTV、SSDV、CW、音声：受信機・表示・スペクトラム・PTT は常に一つのモードだけが使います。
 - インターフェースは **12 言語**（設定 → 言語）。
 
+**0.79-0.81 の新機能**
+
+- **STATION**: SDR からアンテナまでの動くブロック図。電力、EIRP、利得、警告を表示。13 種類の例と自作モデル。4 端子同軸リレー A-B-C-D と **測定器**（電力計、SWR 計、Bird 43、ダミーロード、スペクトラムアナライザとプローブ）。
+- **STATION CONTROL**: シリアルコマンド式アンテナ切替器、**バンドごとのアンテナ**、ラッチングリレー、各リレーの配線図。
+- **ローテーターの動き**（速度、方向、アラーム）を ROTATOR の設定ページにも表示。
+- メニューを開いたままの**スクリーンショット**: F12 ウィンドウ、F10 メニュー、F9 全モニター、Shift+F12 全ウィンドウ。HF / VHF+ は Shift+F9 に変更。
+
+> ⚠ ブロック図の電力、レベル、SWR は**ブロックのデータからの推定値**で、測定値ではありません。トランスバーターと電力センサーは実機では未確認です。
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **0.57-0.78 の新機能**
 
 - **HF・MF・LF・VLF バンド**、バンドごとのメモリー、**FT8 · FT4 · FT2** モード、FreeDV の RADE による**デジタル音声**。
@@ -33,7 +46,7 @@ PC用のアマチュア無線 DATV・狭帯域ステーション（**Windows 10/
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-バージョン **0.78.0** · 完全なドキュメントは[英語の README](README.md) にあります。
+バージョン **0.81.1** · 完全なドキュメントは[英語の README](README.md) にあります。
 
 ## 衛星
 

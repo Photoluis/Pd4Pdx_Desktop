@@ -9,6 +9,7 @@
 typedef ESP8266WebServer Web;
 #define CHIP "ESP8266"
 static const int8_t PINS_OK[] = {4, 5, 12, 13, 14, 16, 0, 2, -1};      // 0 and 2: ESP-01 relay boards
+static const int8_t ADC_OK[] = {17, -1};                               // A0
 #else
 #include <Preferences.h>
 #include <Update.h>
@@ -18,9 +19,11 @@ typedef WebServer Web;
 #if CONFIG_IDF_TARGET_ESP32C3
 #define CHIP "ESP32-C3"
 static const int8_t PINS_OK[] = {0, 1, 3, 4, 5, 6, 7, 10, -1};
+static const int8_t ADC_OK[] = {0, 1, 3, 4, -1};
 #else
 #define CHIP "ESP32"
 static const int8_t PINS_OK[] = {4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, -1};
+static const int8_t ADC_OK[] = {32, 33, 34, 35, 36, 39, -1};           // ADC1: ADC2 does not work with the Wi-Fi
 #endif
 #endif
 #include <Ticker.h>
@@ -38,6 +41,17 @@ uint32_t last_try = 0;
 
 void hw_write(int pin, bool level) { digitalWrite(pin, level); pinMode(pin, OUTPUT); digitalWrite(pin, level); }
 void hw_free(int pin) { pinMode(pin, INPUT); }
+int hw_adc(int pin) {
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++)
+#if defined(ESP8266)
+    sum += (uint32_t)analogRead(A0) * 3300 / 1023;      // D1 mini / NodeMCU: divider on the board, 3.3 V full scale
+#else
+    sum += analogReadMilliVolts(pin);
+#endif
+  (void)pin;
+  return (int)(sum / 16);
+}
 
 #if defined(ESP8266)
 void load(StationConfig &k) { EEPROM.begin(sizeof k); EEPROM.get(0, k); }
@@ -106,6 +120,8 @@ void setup() {
   core.allowed = PINS_OK;
   core.hw_write = hw_write;
   core.hw_free = hw_free;
+  core.analog = ADC_OK;
+  core.hw_adc = hw_adc;
   core.save = save;
   static StationConfig k;
   load(k);

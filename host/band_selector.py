@@ -98,14 +98,14 @@ class BandKey(W.QAbstractButton):
 
 
 class EnvKey(W.QAbstractButton):
-    """v0.60.0 (phase E): quick key between the VHF / UHF / SHF bands and the HF / MF / LF / VLF ones (also F9)."""
+    """v0.60.0 (phase E): quick key between the VHF / UHF / SHF bands and the HF / MF / LF / VLF ones (also Shift+F9)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setCheckable(True)
         self.setCursor(QtCore.Qt.PointingHandCursor)
         self.setFixedSize(round(52 * K), round(50 * K))
-        self.setToolTip(T("HF · MF · LF · VLF bands (160 m … 6 m, 630 m, 2200 m, VLF) ⇄ VHF · UHF · SHF bands · F9"))
+        self.setToolTip(T("HF · MF · LF · VLF bands (160 m … 6 m, 630 m, 2200 m, VLF) ⇄ VHF · UHF · SHF bands · Shift+F9"))
 
     def paintEvent(self, _e):
         p = QtGui.QPainter(self)

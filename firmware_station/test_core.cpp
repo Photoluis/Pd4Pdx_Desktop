@@ -13,6 +13,9 @@ int main() {
   s.chip = "PC"; s.allowed = OK_PINS;
   strcpy(s.mac, "02:00:00:00:00:01");
   s.hw_write = [](int p, bool l) { writes += std::to_string(p) + (l ? "H " : "L "); };
+  static const int8_t AN[] = {16, 34, 35, -1};
+  s.analog = AN;
+  s.hw_adc = [](int p) { return p * 10; };
   s.hw_free = [](int p) { writes += std::to_string(p) + "Z "; };
   s.save = [](const StationConfig &k) { flash = k; };
   s.begin(&stored);

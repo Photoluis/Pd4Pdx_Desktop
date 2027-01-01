@@ -4,6 +4,7 @@
 //   SET ch 0|1 ttl_ms         ch from 1; ttl 0 = stays until changed (antennas), else back to rest when it expires (TX)
 //   KEEP ttl_ms               the PC is alive: renews the outputs with a ttl; "on" in the answer tells what is really on
 //   ALLOFF
+//   ADC 34,35                 mean voltage of analog inputs, answer "mv":[...] (power sensors, temperature); since 0.2.0
 //   PINS LOW|HIGH 25,26,27    GPIO of the outputs and level that switches the relay on; saved, all at rest
 //   NAME text
 //   KEY text   WIFI ssid<TAB>password        only over USB
@@ -15,7 +16,7 @@
 #include <string.h>
 
 #define PDX_FW "PDX-STATION"
-#define PDX_VER "0.1.0"
+#define PDX_VER "0.2.0"
 #define PDX_MAX_OUT 8
 #define PDX_MAX_TTL 60000UL
 
@@ -36,6 +37,8 @@ class StationCore {
   volatile uint32_t trips = 0;         // outputs dropped because the PC went silent
   const char *chip = "?";
   const int8_t *allowed = nullptr;     // GPIO that can be used on this chip, ends with -1
+  const int8_t *analog = nullptr;      // GPIO with an analog input free with the Wi-Fi on, ends with -1
+  int (*hw_adc)(int pin) = nullptr;    // mV, mean of some readings
   char mac[18] = "", ip[16] = "";
   int rssi = 0;
   bool wifi_changed = false;
@@ -155,6 +158,24 @@ class StationCore {
       return info(o, n);
     }
     if (!strcmp(b, "ALLOFF")) { all_off(); return info(o, n); }
+    if (!strcmp(b, "ADC")) {
+      int v[PDX_MAX_OUT], k = 0;
+      char *q = arg;
+      while (*q) {
+        char *e;
+        long g = strtol(q, &e, 10);
+        bool good = false;
+        for (const int8_t *a = analog; a && *a >= 0; a++) good = good || *a == g;
+        for (int i = 0; i < c.n; i++) good = good && c.pin[i] != g;        // never the GPIO of a relay
+        if (e == q || (*e && *e != ',') || k >= PDX_MAX_OUT || !good) return fail(o, n, "GPIO not analog");
+        v[k++] = (int)g;
+        q = *e ? e + 1 : e;
+      }
+      if (!k || !hw_adc) return fail(o, n, "bad ADC");
+      size_t l = (size_t)snprintf(o, n, "{\"ok\":true,\"mac\":\"%s\",\"mv\":[", mac);
+      for (int i = 0; i < k && l < n; i++) l += (size_t)snprintf(o + l, n - l, "%s%d", i ? "," : "", hw_adc(v[i]));
+      return l < n ? (int)l + snprintf(o + l, n - l, "]}") : fail(o, n, "bad ADC");
+    }
     if (!strcmp(b, "PINS")) {
       bool low = !strncmp(arg, "LOW ", 4), high = !strncmp(arg, "HIGH ", 5);
       int8_t p[PDX_MAX_OUT];

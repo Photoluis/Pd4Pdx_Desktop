@@ -16,6 +16,7 @@ import time
 import numpy as np
 
 import freq_cal
+import tx_limit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB_DIR = os.path.join(os.path.dirname(HERE), "sdr", "libiio")
@@ -457,6 +458,7 @@ class PlutoTx:
         tx = self.phy.find_channel("voltage0", True)
         _phy_attr(tx, "sampling_frequency", int(self.dac_rate))
         _phy_attr(tx, "rf_bandwidth", int(rate))
+        gain_db = tx_limit.cap(gain_db)                    # v0.79.0: limit of the station in use
         _phy_attr(tx, "hardwaregain", f"{max(-89.75, min(0.0, float(gain_db))):.2f}")
         lo = self.phy.find_channel("altvoltage1", True)
         self.ppm = freq_cal.ctx_ppm(self.ctx)
@@ -471,7 +473,7 @@ class PlutoTx:
 
     def set_gain(self, gain_db):
         """TX attenuation changed while on air (Level slider of the GUI): only the AD9361 gain, nothing else moves."""
-        gain_db = max(-89.75, min(0.0, float(gain_db)))
+        gain_db = max(-89.75, min(0.0, tx_limit.cap(gain_db)))
         if self.ctx is not None:
             _phy_attr(self.phy.find_channel("voltage0", True), "hardwaregain", f"{gain_db:.2f}")
         self.gain_db = gain_db

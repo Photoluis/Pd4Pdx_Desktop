@@ -24,6 +24,15 @@ PIN_SETS = [("ESP32 · 4 · GPIO 25 26 27 32", "ESP32", "25,26,27,32", "LOW"),
             ("ESP-01 · 1 · GPIO 0", "ESP8266", "0", "LOW")]
 
 
+def error_text(e):
+    """Message of the engine; what a controller answered stays as it is."""
+    head, mark, tail = str(e).rpartition("the controller refuses: ")
+    if mark:
+        return head + T(mark.strip(": ")) + ": " + tail
+    head, mark, tail = str(e).rpartition(": ")                    # (name of the output: what is wrong)
+    return head + mark + T(tail)
+
+
 def role_text(r):
     return {"tx": T("TX (sequence)"), "rx": T("RX only (preamplifier)"), "manual": T("By hand (antenna, power)")}[r]
 
@@ -159,9 +168,12 @@ class Sequence(W.QWidget):
                 p.drawRoundedRect(QtCore.QRectF(a, lane.top(), max(2.0, b - a), lane.height()), 4, 4)
         p.setPen(QtGui.QColor(MUTED))
         y = 10 + n * h
-        p.drawText(QtCore.QRectF(x0, y, 80, 20), QtCore.Qt.AlignLeft, "0 ms")
-        p.drawText(QtCore.QRectF(x0 + rf * k + 4, y, mid, 20), QtCore.Qt.AlignLeft, f"RF +{rf} ms")
-        p.drawText(QtCore.QRectF(full1 - 130, y, 130, 20), QtCore.Qt.AlignRight, f"{T('end')} +{tail} ms")
+        if rf * k > fm.horizontalAdvance("0 ms "):            # (no relays: the RF starts at once)
+            p.drawText(QtCore.QRectF(x0, y, 80, 20), QtCore.Qt.AlignLeft, "0 ms")
+        begin, end = f"RF +{rf} ms", f"{T('end')} +{tail} ms"
+        w, we = fm.horizontalAdvance(begin), fm.horizontalAdvance(end)
+        p.drawText(QtCore.QRectF(min(x0 + rf * k + 4, full1 - we - 14 - w), y, w + 2, 20), QtCore.Qt.AlignLeft, begin)
+        p.drawText(QtCore.QRectF(full1 - we - 2, y, we + 2, 20), QtCore.Qt.AlignRight, end)
 
 
 class StationWindow(W.QDialog):
@@ -215,12 +227,24 @@ class StationWindow(W.QDialog):
         self.add_key = W.QPushButton("+ " + T("ADD AN OUTPUT"))
         self.add_key.clicked.connect(partial(self.call, self.add))
         keys.addWidget(self.add_key)
+        self.switch_key = W.QPushButton(T("ANTENNA SWITCH") + "…")
+        self.switch_key.clicked.connect(partial(self.call, self.add_switch))
+        keys.addWidget(self.switch_key)
         self.boards_key = W.QPushButton(T("ESP32 / ESP8266 BOARDS") + "…")
         self.boards_key.clicked.connect(partial(self.call, self.open_boards))
         keys.addWidget(self.boards_key)
         self.conv_key = W.QPushButton(T("CONVERTERS · LO / IF") + "…")          # v0.76.0
         self.conv_key.clicked.connect(partial(self.call, self.open_converters))
         left.addWidget(self.conv_key)
+        chain = W.QPushButton(T("STATION DIAGRAM: blocks, profiles, sensors") + "…")      # v0.79.0
+        chain.clicked.connect(partial(self.call, lambda: self.main.open_chain()))
+        left.addWidget(chain)
+        self.auto_key = W.QPushButton(T("ANTENNA OF EACH BAND") + "…")            # v0.80.0
+        self.auto_key.clicked.connect(partial(self.call, self.open_auto))
+        left.addWidget(self.auto_key)
+        self.relay_key = W.QPushButton()                                          # v0.81.0
+        self.relay_key.clicked.connect(partial(self.call, self.take_relay))
+        left.addWidget(self.relay_key)
         left.addLayout(keys)
         body.addLayout(left, 5)
         right = W.QVBoxLayout()
@@ -251,6 +275,49 @@ class StationWindow(W.QDialog):
         f.addRow(T("Line / relay"), self.pin)
         self.invert = W.QCheckBox(T("Inverted (line low = on)"))
         f.addRow("", self.invert)
+        latch = W.QHBoxLayout()                               # v0.79.0: SPINNER and other relays with two coils
+        self.latch = W.QCheckBox(T("Bistable relay: pulses"))
+        self.pulse = W.QSpinBox()
+        self.pulse.setRange(10, 1000)
+        self.pulse.setSingleStep(10)
+        self.pulse.setSuffix(" ms")
+        self.pin2 = W.QComboBox()
+        for w in (self.latch, self.pulse, self.pin2):
+            latch.addWidget(w)
+        latch.addStretch(1)
+        f.addRow("", latch)
+        sense = W.QHBoxLayout()
+        self.sense = W.QComboBox()
+        for s in sc.SENSES:
+            self.sense.addItem(s or T("no"), s)
+        self.sense_low = W.QCheckBox(T("line low = switched"))
+        for w in (self.sense, self.sense_low):
+            sense.addWidget(w)
+        sense.addStretch(1)
+        f.addRow(T("Position contacts"), sense)
+        self.serial_rows = (self.pin, self.invert, latch, sense)
+        self.baud = W.QComboBox()                             # v0.79.0: an Arduino switch, a relay board with commands
+        for b in (1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400):
+            self.baud.addItem(f"{b} baud", b)
+        self.cmd = {}
+        cmds = []
+        for a, b, text in (("on_cmd", "on_ok", T("Command: switch")), ("off_cmd", "off_ok", T("Command: back"))):
+            row = W.QHBoxLayout()
+            for k, hint in ((a, "ANT 1\\n"), (b, T("answer, e.g.") + " ANT=1")):
+                w = self.cmd[k] = W.QLineEdit()
+                w.setMaxLength(80)
+                w.setPlaceholderText(hint)
+                row.addWidget(w)
+            cmds.append((text, row))
+        self.heard = W.QLabel()
+        self.heard.setStyleSheet(f"color:{CYAN}")
+        self.heard.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Preferred)
+        f.addRow(T("Speed"), self.baud)
+        for text, row in cmds:
+            f.addRow(text, row)
+        f.addRow(T("It writes"), self.heard)
+        self.text_rows = (self.baud, cmds[0][1], cmds[1][1], self.heard)
+        self.form = f
         self.group = W.QLineEdit()
         self.group.setMaxLength(16)
         self.group.setPlaceholderText(T("e.g. ANT: only one on at a time"))
@@ -265,6 +332,9 @@ class StationWindow(W.QDialog):
         self.remove_key = W.QPushButton(T("REMOVE THIS OUTPUT"))
         self.remove_key.clicked.connect(partial(self.call, self.remove))
         f.addRow("", self.remove_key)
+        self.wiring_key = W.QPushButton(T("WIRING DIAGRAM") + "…")
+        self.wiring_key.clicked.connect(partial(self.call, self.open_wiring))
+        f.addRow("", self.wiring_key)
         right.addWidget(self.form_box)
         body.addLayout(right, 6)
         v.addLayout(body, 1)
@@ -276,6 +346,14 @@ class StationWindow(W.QDialog):
         self.name.textEdited.connect(self.edited)
         self.group.textEdited.connect(self.edited)
         self.invert.toggled.connect(self.edited)
+        self.latch.toggled.connect(self.edited)
+        self.sense_low.toggled.connect(self.edited)
+        self.pulse.valueChanged.connect(self.edited)
+        self.pin2.activated.connect(self.edited)
+        self.sense.activated.connect(self.edited)
+        self.baud.activated.connect(self.edited)
+        for w in self.cmd.values():
+            w.textEdited.connect(self.edited)
         self.role.activated.connect(self.edited)
         self.wire_box.activated.connect(self.wire_chosen)
         self.pin.activated.connect(self.edited)
@@ -323,9 +401,11 @@ class StationWindow(W.QDialog):
 
     def wire(self, o):
         if o["kind"] == "serial":
-            return f"{o['port'] or '—'} · {o['line']}" + (" · " + T("inverted") if o["invert"] else "")
+            return f"{o['port'] or '—'} · {o['line']}" + (" · " + T("bistable") if o["latch"] else "") + (" · " + T("inverted") if o["invert"] else "")
+        if o["kind"] == "text":
+            return f"{o['port'] or '—'} · {o['on_cmd'].split(chr(92) + 'n')[0] or T('no command')}"
         b = self.d["boards"].get(o["board"])
-        return f"{b['name'] if b else '—'} · {T('relay')} {o['ch']}"
+        return f"{b['name'] if b else '—'} · {T('relay')} {o['ch']}" + (f" / {o['ch2']} · {T('bistable')}" if o["latch"] else "")
 
     def on_air(self):
         c = ptt_relay.station
@@ -362,9 +442,11 @@ class StationWindow(W.QDialog):
             ports = []
         for dev, text in ports:
             self.wire_box.addItem(text, ("serial", dev))
+        for dev, _text in ports:
+            self.wire_box.addItem(f"{dev} · " + T("controller with commands (Arduino…)"), ("text", dev))
         for mac, b in self.d["boards"].items():
             self.wire_box.addItem(f"{b['name']} · {b['chip']} · {b['host']}", ("esp", mac))
-        want = (o["kind"], o["port"] if o["kind"] == "serial" else o["board"])
+        want = (o["kind"], o["board"] if o["kind"] == "esp" else o["port"])
         idx = next((i for i in range(self.wire_box.count()) if tuple(self.wire_box.itemData(i)) == want), -1)
         if idx < 0:
             text = want[1] + " · " + T("not connected") if want[1] else T("choose…")
@@ -373,6 +455,15 @@ class StationWindow(W.QDialog):
         self.wire_box.setCurrentIndex(idx)
         self.fill_pins(o)
         self.invert.setChecked(o["invert"])
+        self.latch.setChecked(o["latch"])
+        self.pulse.setValue(o["pulse_ms"])
+        self.sense.setCurrentIndex(self.sense.findData(o["sense"]))
+        self.sense_low.setChecked(o["sense_low"])
+        if self.baud.findData(o["baud"]) < 0:
+            self.baud.addItem(f"{o['baud']} baud", o["baud"])
+        self.baud.setCurrentIndex(self.baud.findData(o["baud"]))
+        for k, w in self.cmd.items():
+            w.setText(o[k])
         self.group.setText(o["group"])
         self.on_ms.setValue(o["on_ms"])
         self.off_ms.setValue(o["off_ms"])
@@ -385,34 +476,66 @@ class StationWindow(W.QDialog):
             for ln in ("RTS", "DTR"):
                 self.pin.addItem(ln, ln)
             self.pin.setCurrentIndex(self.pin.findData(o["line"]))
-        else:
+            self.pin2.clear()
+            self.pin2.addItem(f"{T('back with')} {sc.other(o['line'])}", 0)
+        elif o["kind"] == "esp":
             n = (self.d["boards"].get(o["board"]) or {}).get("n") or 8
-            for ch in range(1, max(n, o["ch"]) + 1):
+            self.pin2.clear()
+            for ch in range(1, max(n, o["ch"], o["ch2"]) + 1):
                 self.pin.addItem(f"{T('relay')} {ch}", ch)
+                self.pin2.addItem(f"{T('back with')} {T('relay')} {ch}", ch)
             self.pin.setCurrentIndex(self.pin.findData(o["ch"]))
+            self.pin2.setCurrentIndex(self.pin2.findData(o["ch2"]))
 
     def show_fields(self, o):
+        for rows, on in ((self.serial_rows, o["kind"] != "text"), (self.text_rows, o["kind"] == "text")):
+            for x in rows:
+                self.form.setRowVisible(x, on)
         self.invert.setEnabled(o["kind"] == "serial")
+        self.pulse.setEnabled(o["latch"])
+        self.pin2.setEnabled(o["latch"] and o["kind"] == "esp")
+        if o["kind"] == "serial":
+            self.pin2.setItemText(0, f"{T('back with')} {sc.other(o['line'])}")
+        self.sense.setEnabled(o["kind"] == "serial")
+        self.sense_low.setEnabled(bool(o["sense"]))
         self.group.setEnabled(o["role"] == "manual")
         self.on_ms.setEnabled(o["role"] != "manual")
         self.off_ms.setEnabled(o["role"] != "manual")
 
     def refresh(self):
+        o, c = (self.outs()[self.current] if self.outs() else None), ptt_relay.station
+        t = c.texts.get(o["port"]) if o and o["kind"] == "text" and c is not None else None
+        self.heard.setText(t.error or (t.lines[-1] if t.lines else "—") if t else "—")
         if not self.isVisible() and self.status.text():
             return
         c, air, s = self.controller(), self.on_air(), self.setup()
         if c is None:
             text, col = T("OFF: the relays are not driven") if s else T("Make the first setup: NEW"), MUTED
         elif c.lost or any(c.errors):
-            text, col = c.lost or " · ".join(f"{o['name']}: {T(e)}" for o, e in zip(c.outs, c.errors) if e), RED
+            text, col = c.lost or " · ".join(f"{o['name']}: {error_text(e)}" for o, e in zip(c.outs, c.errors) if e), RED
         elif c.keyed:
             text, col = T("TX: relays switched"), RED
         elif any(x is None for x in c.on):
             text, col = T("connecting…"), AMBER
         else:
             text, col = T("RECEPTION: relays at rest"), GREEN
+        cut = sc.cut_by_tx(s)
+        auto = self.main.antenna_text() if c is not None else ""
+        cfg = self.main.relay_settings()
+        wrong = sc.same_as_relay(s, cfg)
+        mine = any(o["kind"] == "serial" and o["port"] == cfg["port"] for o in self.outs())
+        self.relay_key.setVisible(bool(s) and cfg["enabled"] and bool(cfg["port"]) and not mine)
+        self.relay_key.setText((T("CORRECT: USE THE PTT RELAY OF SETTINGS") if wrong else T("ADD THE PTT RELAY OF SETTINGS")) + f"  ({cfg['port']} · {cfg['line']})")
+        self.relay_key.setStyleSheet(f"background:#4a3a08; color:{AMBER}; font-weight:bold" if wrong else "")
+        self.relay_key.setEnabled(not air and not self.busy)
         if self.message:
             text += " · " + self.message
+        elif wrong:
+            text, col = f"{self.outs()[wrong[0]]['name']}: " + T("{p} is the PTT relay of SETTINGS, moved by {ln}: it does not understand commands").format(p=cfg["port"], ln=cfg["line"]), AMBER
+        elif cut and col != RED:
+            text, col = f"{cut[0]}: " + T("the PTT opens the antenna switch: set its use to BY HAND"), AMBER
+        elif auto:
+            text += " · " + auto
         self.status.setText(text)
         self.status.setStyleSheet(f"color:{col}; font-size:15px; font-weight:bold")
         self.on_key.setChecked(self.d["enabled"])
@@ -424,7 +547,9 @@ class StationWindow(W.QDialog):
             b.setEnabled(free and (i == 0 or bool(s)))
         self.combo.setEnabled(free)
         self.add_key.setEnabled(free and bool(s) and len(self.outs()) < 16)
+        self.switch_key.setEnabled(free and len(self.outs()) < 16)
         self.boards_key.setEnabled(free)
+        self.auto_key.setEnabled(free and bool(sc.groups(s)))
         self.form_box.setEnabled(free and bool(self.outs()))
         self.gap.setEnabled(free and bool(s))
         self.test_key.setEnabled(free and c is not None)
@@ -432,7 +557,16 @@ class StationWindow(W.QDialog):
         self.seq.update()
 
     # --- edits
+    def reload(self):
+        """The STATION window has chosen another setup or other converters."""
+        self.d = sc.load(self.path)
+        self.current = 0
+        self.fill()
+
     def save(self):
+        disk = sc.load(self.path)                             # the diagrams belong to the STATION window
+        for k in ("profiles", "models", "profile_in_use", "profile_shown"):
+            self.d[k] = disk[k]
         self.d = sc.clean(self.d)
         try:
             sc.save(self.path, self.d)
@@ -445,15 +579,54 @@ class StationWindow(W.QDialog):
         self.setup()["rf_gap_ms"] = self.gap.value()
         if self.outs():
             o = self.outs()[self.current]
+            was = o["name"], o["group"]
             o.update(name=self.name.text().strip() or o["name"], role=self.role.currentData(), invert=self.invert.isChecked(),
-                     group=self.group.text().strip(), on_ms=self.on_ms.value(), off_ms=self.off_ms.value())
-            if self.pin.currentIndex() >= 0:
+                     group=self.group.text().strip(), on_ms=self.on_ms.value(), off_ms=self.off_ms.value(), latch=self.latch.isChecked(),
+                     pulse_ms=self.pulse.value(), sense=self.sense.currentData(), sense_low=self.sense_low.isChecked())
+            if o["kind"] == "esp" and self.pin2.currentData():
+                o["ch2"] = self.pin2.currentData()
+            if o["kind"] == "text":
+                o.update(baud=self.baud.currentData(), **{k: w.text() for k, w in self.cmd.items()})
+                for x in self.outs():                         # one port, one speed
+                    if x["kind"] == "text" and x["port"] == o["port"]:
+                        x["baud"] = o["baud"]
+            elif self.pin.currentIndex() >= 0:
                 o["line" if o["kind"] == "serial" else "ch"] = self.pin.currentData()
+            self.follow_names(*was, o)
             self.show_fields(o)
         self.save()
         self.rows.update()
         self.seq.update()
         self.apply_timer.start(700)                           # (not at every key: the relays go back to rest)
+
+    def follow_names(self, name, group, o):
+        """The table of the bands follows an antenna or a group that changes its name."""
+        bands = self.setup()["auto"]["bands"]
+        for row in bands.values():
+            if row.get(group) == name:
+                row[group] = o["name"]
+            if group != o["group"] and o["group"] and group in row and not any(x["group"] == group for x in self.outs()):
+                row[o["group"]] = row.pop(group)
+
+    def open_wiring(self):
+        if self.outs():
+            import wiring_window
+            wiring_window.WiringWindow(self, self.outs()[self.current]).exec_()
+
+    def put_wiring(self, o, w):
+        """(the window of the diagram is modal: the output is still the one chosen)"""
+        o["wiring"] = self.outs()[self.current]["wiring"] = w
+        self.save()
+
+    def keep_wiring(self, name, w):
+        self.d["wirings"] = {k: x for k, x in self.d["wirings"].items() if k != name}
+        if w is not None:
+            self.d["wirings"][name] = w
+        self.save()
+
+    def open_auto(self):
+        if self.setup() and sc.groups(self.setup()):
+            BandsDialog(self).exec_()
 
     def wire_chosen(self, *_a):
         if self.filling or not self.outs():
@@ -461,7 +634,7 @@ class StationWindow(W.QDialog):
         o = self.outs()[self.current]
         kind, where = self.wire_box.currentData()
         o["kind"] = kind
-        o["port" if kind == "serial" else "board"] = where
+        o["board" if kind == "esp" else "port"] = where
         if kind == "esp":
             self.invert.setChecked(False)
         self.filling = True
@@ -556,6 +729,26 @@ class StationWindow(W.QDialog):
         self.d["enabled"] = False                             # (it has no wire yet)
         self.changed()
 
+    def add_switch(self):
+        """v0.79.0: all the outputs of an antenna switch at once."""
+        q = SwitchDialog(self)
+        if not q.exec_():
+            return
+        new = q.outputs()
+        if not self.setup():
+            self.d["setups"][T("ANTENNAS")] = {"rf_gap_ms": 60, "outputs": []}
+            self.d["active"] = T("ANTENNAS")
+        mine = {o["on_cmd"] for o in new}
+        keep = [o for o in self.outs() if not (o["kind"] == "text" and o["port"] == new[0]["port"] and o["on_cmd"] in mine)]
+        self.setup()["outputs"] = (keep + new)[:16]
+        self.current = min(len(keep), 15)
+        self.changed()
+
+    def take_relay(self):
+        """v0.81.0: the relay that already works from SETTINGS (port, line, times) becomes an output of this setup."""
+        self.current = sc.take_relay(self.setup(), self.main.relay_settings())
+        self.changed()
+
     def remove(self):
         if self.outs():
             self.outs().pop(self.current)
@@ -570,7 +763,7 @@ class StationWindow(W.QDialog):
                 fn()
                 self.message = ""
             except Exception as e:
-                self.message = T(str(e))
+                self.message = error_text(e)
             self.busy = False
         self.busy = True
         threading.Thread(target=work, daemon=True).start()
@@ -600,6 +793,153 @@ class StationWindow(W.QDialog):
 
 
 _server = None
+
+
+class BandsDialog(W.QDialog):
+    """v0.80.0: for each band of the program, the antenna of each group of outputs switched by hand."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        import band_views
+        self.win = win
+        a = win.setup()["auto"]
+        groups = sc.groups(win.setup())
+        self.setWindowTitle("Pd4Pdx Desktop · " + T("ANTENNA OF EACH BAND"))
+        v = W.QVBoxLayout(self)
+        self.on = W.QCheckBox(T("Switch the antenna when the band changes"))
+        self.need = W.QCheckBox(T("TX only if the antenna of the band is confirmed"))
+        for w, k in ((self.on, "on"), (self.need, "need")):
+            w.setChecked(a[k])
+            w.toggled.connect(self.save)
+            v.addWidget(w)
+        self.news = W.QLabel()
+        self.news.setWordWrap(True)
+        v.addWidget(self.news)
+        views = [*band_views.HF_ORDER, *band_views.BAND_ORDER]
+        t = self.table = W.QTableWidget(len(views), 1 + len(groups))
+        t.setHorizontalHeaderLabels([T("Band"), *groups])
+        t.verticalHeader().hide()
+        t.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        t.setSelectionMode(W.QAbstractItemView.NoSelection)
+        names = {**band_views.HF_KEYS, **band_views.BAND_KEYS}
+        self.picks = []
+        for r, view in enumerate(views):
+            it = W.QTableWidgetItem(names.get(view, view))
+            if view == win.main.spectrum_view:
+                it.setForeground(QtGui.QColor(YELLOW))
+                it.setText("● " + it.text())
+            t.setItem(r, 0, it)
+            for c, (g, outs) in enumerate(groups.items(), 1):
+                x = W.QComboBox()
+                x.addItem(T("leave as it is"), "")
+                for name in dict.fromkeys(outs):
+                    x.addItem(name, name)
+                x.addItem(T("none (all off)"), "-")
+                x.setCurrentIndex(max(0, x.findData(a["bands"].get(view, {}).get(g, ""))))
+                x.activated.connect(self.save)
+                x.setFocusPolicy(QtCore.Qt.StrongFocus)
+                x.installEventFilter(self)
+                t.setCellWidget(r, c, x)
+                self.picks.append((view, g, x))
+            t.setRowHeight(r, 40)
+        t.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
+        t.horizontalHeader().setSectionResizeMode(0, W.QHeaderView.ResizeToContents)
+        v.addWidget(t, 1)
+        b = W.QPushButton(T("CLOSE"))
+        b.clicked.connect(lambda *_a: self.accept())
+        v.addWidget(b)
+        note = T("An antenna chosen by hand stays until the next change of band. Nothing is switched during a TX.")
+        self.note = note
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(300)
+        self.refresh()
+        self.resize(520 + 120 * len(groups), 760)
+        t.scrollToItem(t.item(max(0, views.index(win.main.spectrum_view) if win.main.spectrum_view in views else 0), 0), W.QAbstractItemView.PositionAtCenter)
+
+    def eventFilter(self, o, e):
+        if e.type() == QtCore.QEvent.Wheel:
+            e.ignore()
+            return True
+        return super().eventFilter(o, e)
+
+    def refresh(self):
+        text = self.win.main.antenna_text()
+        self.news.setText((text + "\n" if text else "") + self.note)
+
+    def save(self, *_a):
+        bands = {}
+        for view, g, x in self.picks:
+            if x.currentData():
+                bands.setdefault(view, {})[g] = x.currentData()
+        self.win.setup()["auto"] = {"on": self.on.isChecked(), "need": self.need.isChecked(), "bands": bands}
+        self.win.save()
+        self.win.main.relay_apply()                            # (same outputs: no relay goes back to rest)
+
+
+class SwitchDialog(W.QDialog):
+    """An antenna switch that takes commands on a serial port (Arduino, commercial): one manual output for each antenna."""
+    KINDS = (("HF Antenna Control (ANT1 … ANT6)", 115200, "ANT{n}\\nSTATUS\\n", "ANT={n}", "OFF\\nSTATUS\\n", "ANT=0"),
+             ("", 9600, "", "", "", ""))
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.setWindowTitle("Pd4Pdx Desktop · " + T("ANTENNA SWITCH"))
+        f = W.QFormLayout(self)
+        self.kind = W.QComboBox()
+        for k in self.KINDS:
+            self.kind.addItem(k[0] or T("Other: my own commands"))
+        f.addRow(T("Type"), self.kind)
+        self.port = W.QComboBox()
+        try:
+            from serial.tools import list_ports
+            for p in sorted(list_ports.comports(), key=lambda p: p.device):
+                self.port.addItem(f"{p.device} · {p.description}", p.device)
+                if "CH340" in (p.description or ""):          # (most Nano boards)
+                    self.port.setCurrentIndex(self.port.count() - 1)
+        except Exception:
+            pass
+        f.addRow(T("Serial port"), self.port)
+        self.baud = W.QComboBox()
+        for b in (1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400):
+            self.baud.addItem(f"{b} baud", b)
+        f.addRow(T("Speed"), self.baud)
+        self.names = W.QPlainTextEdit("\n".join(f"ANT {i}" for i in range(1, 6)))
+        f.addRow(T("Antennas, one for each line"), self.names)
+        self.cmd = [W.QLineEdit() for _ in range(4)]
+        for text, w in zip((T("Command: switch"), T("answer, e.g.") + " ANT={n}", T("Command: back"), T("answer, e.g.") + " ANT=0"), self.cmd):
+            f.addRow(text, w)
+            w.textEdited.connect(self.check)
+        note = W.QLabel(T("{n} = number of the antenna, \\n = end of the line. Nothing is sent until an antenna is chosen: the one in use stays."))
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{AMBER}")
+        f.addRow(note)
+        self.keys = W.QDialogButtonBox(W.QDialogButtonBox.Ok | W.QDialogButtonBox.Cancel)
+        self.keys.button(W.QDialogButtonBox.Ok).setText(T("ADD"))
+        self.keys.button(W.QDialogButtonBox.Cancel).setText(T("CANCEL"))
+        self.keys.accepted.connect(self.accept)
+        self.keys.rejected.connect(self.reject)
+        f.addRow(self.keys)
+        self.names.textChanged.connect(self.check)
+        self.kind.activated.connect(self.choose)
+        self.choose()
+        self.resize(560, 480)
+
+    def choose(self, *_a):
+        k = self.KINDS[self.kind.currentIndex()]
+        self.baud.setCurrentIndex(self.baud.findData(k[1]))
+        for w, s in zip(self.cmd, k[2:]):
+            w.setText(s)
+        self.check()
+
+    def lines(self):
+        return [" ".join(x.split())[:24] for x in self.names.toPlainText().splitlines() if x.strip()][:16]
+
+    def check(self, *_a):
+        self.keys.button(W.QDialogButtonBox.Ok).setEnabled(bool(self.port.currentData() and self.lines() and self.cmd[0].text().strip()))
+
+    def outputs(self):
+        return sc.switch_outputs(self.port.currentData(), self.baud.currentData(), self.lines(), *[w.text() for w in self.cmd], "ANT")
 
 
 def local_installer():

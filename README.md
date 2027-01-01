@@ -26,6 +26,23 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 - The interface is in **12 languages** (Settings → Language): English, Italiano, Deutsch, Français, Español,
   Português, Nederlands, Polski, Čeština, Русский, 日本語, 中文.
 
+**New in 0.79-0.81**
+
+- **STATION**: animated block diagram from the SDR to the antenna, with power, EIRP, gain and warnings; 13 ready examples, blocks
+  that flip, a library of parts and your own models. Coax relays with four connectors (A-B-C-D) and **measuring instruments**:
+  wattmeters and SWR meters, Bird 43 with its elements, dummy loads, spectrum analyzer and probes.
+- **STATION CONTROL**: antenna switches with serial commands, **antenna of each band**, bistable relays, wiring diagram of every relay.
+- **Rotator motion** (speed, direction, alarms) also in ROTATOR SETTINGS.
+- **Screenshots** with the menus open: F12 window, F10 menu, F9 all the monitors, Shift+F12 every window. HF / VHF+ is now Shift+F9.
+- The program opens on the main monitor; the window bar is on the right edge.
+
+> ⚠ The powers, levels and SWR of the STATION diagram are **estimates from the data of the blocks**, not measurements. Library values are
+> typical: check them with your own manuals. Transverters and power sensors not tried yet on real hardware.
+
+![STATION: relay A-B-C-D](docs/img/station_relay.png)
+
+![STATION: measuring bench](docs/img/station_bench.png)
+
 **New in 0.57-0.78**
 
 - **HF, MF, LF and VLF bands**, a memory for each band, **FT8 · FT4 · FT2** mode and FreeDV RADE **digital voice**.
@@ -46,7 +63,7 @@ Amateur DATV and narrow-band station for the PC (**Windows 10/11 and Linux**) in
 
 Every change is in the [CHANGELOG](CHANGELOG.md).
 
-Version **0.78.0**.
+Version **0.81.1**.
 
 ## Main window
 
@@ -161,6 +178,8 @@ screen on any monitor. TX through a sound card (external radio), the Pluto, the 
 - **STATION CONTROL** (Tools): named setups of relays on the RTS / DTR lines of several serial ports, or on **PDX STATION** boards
   (ESP32, ESP32-C3, ESP8266; Wi-Fi or USB; [web installer](https://photoluis.github.io/Pd4Pdx_Desktop/install/station.html)). TX
   sequence with a drawing and a try without RF. If a relay does not answer, the RF does not start; if it is lost, the TX stops.
+- **STATION** (Tools): block diagram from the SDR to the antenna with named profiles; drag from a connector to another for a cable, right
+  click to flip a block. USE THIS PROFILE sets converters, relays and the highest safe TX level (not of the ESP32 boards).
 - **Converters**: LO and IF of transverters, upconverters and downconverters, for TX and RX apart; the displays keep the frequency
   at the antenna.
 - **Frequency alignment**, **my own signal** (level of your downlink against the beacon), **pass alerts** (ntfy or WhatsApp),

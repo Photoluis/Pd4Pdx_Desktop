@@ -65,7 +65,7 @@ ZOOM_CHOICES = (70, 80, 90, 100, 110,   # v0.47.5: 70-90 % for screens narrower 
 PLATFORM_NAME = "Windows" if os.name == "nt" else "Linux"
 APP_TITLE = "Pd4Pdx Desktop"
 EDITION = "by IZ7PDX"
-EDITION_VERSION = "0.78.0"
+EDITION_VERSION = "0.81.1"
 BASED_ON = "based on ESP32-DATV v0.1.1 by SP8ESA"
 
 
@@ -530,6 +530,7 @@ class MainWindow(W.QMainWindow):
         tools.addAction("📱 " + T("Pass alerts on the phone") + "…", self.open_pass_alerts)     # v0.68.0
         tools.addAction("🎈 " + T("Radiosondes (SondeHub, RS41 decoder)") + "…", self.open_sondes)   # v0.61.0
         tools.addAction("🔀 STATION CONTROL…", self.open_station)     # v0.73.0
+        tools.addAction("🧩 " + T("STATION: block diagram, profiles, power") + "…", self.open_chain)     # v0.79.0
         tools.addAction("📡 " + T("My own signal (while I transmit)") + "…", self.open_own_signal)   # v0.69.0
         tools.addAction("🎯 " + T("Frequency alignment") + "…", self.open_freq_cal)               # v0.65.0
         tools.addAction(T("QO-100 NB SDR receiver (SSB · CW)") + "…", lambda: self.listen_nb(10489.750))
@@ -624,11 +625,11 @@ class MainWindow(W.QMainWindow):
         self.main_menu.addAction("📷 " + T("Screenshot of the window") + "\tF12", lambda: self.screenshot())
         self.main_menu.addAction("📷 " + T("Screenshot of every open window") + "\tShift+F12",
                                  lambda: self.screenshot(every=True))
+        for text, key, what in (("Screenshot of all the monitors", "F9", "monitors"), ("Screenshot of the monitor under the mouse", "Ctrl+F9", "monitor")):
+            self.main_menu.addAction("🖥 " + T(text) + "\t" + key, lambda w=what: QtCore.QTimer.singleShot(300, lambda: self.screenshot(what=w)))   # (menu gone)
         self.main_menu.addAction("📂 " + T("Open the screenshot folder"), self.open_shot_dir)
-        for key, every in (("F12", False), ("Shift+F12", True)):
-            sc = QtGui.QShortcut(QtGui.QKeySequence(key), self)
-            sc.setContext(QtCore.Qt.ApplicationShortcut)          # also from the detached windows
-            sc.activated.connect(lambda e=every: self.screenshot(every=e))
+        self.shot_keys = screenshots.Keys(lambda what: self.screenshot(every=what == "every", what=what), self)      # v0.81.0
+        W.QApplication.instance().installEventFilter(self.shot_keys)
         self.theme_button.setMenu(self.main_menu)
         self.menuBar().setVisible(False)
         heading.addWidget(self.theme_button)
@@ -689,7 +690,7 @@ class MainWindow(W.QMainWindow):
         self.band_selector.band_chosen.connect(self.choose_band)
         self.band_selector.env_changed.connect(self.band_env_changed)          # v0.60.0: HF / VHF+ quick key
         band_row.addWidget(self.band_selector)
-        sc = QtGui.QShortcut(QtGui.QKeySequence("F9"), self)
+        sc = QtGui.QShortcut(QtGui.QKeySequence("Shift+F9"), self)        # v0.81.0: F9 = picture of the monitors
         sc.setContext(QtCore.Qt.ApplicationShortcut)
         sc.activated.connect(self.band_selector.toggle_env)
         band_row.addSpacing(12)
@@ -3167,7 +3168,7 @@ class MainWindow(W.QMainWindow):
         P["general"].addRow("", splash_on)
         shot_row = W.QHBoxLayout()                       # v0.57.0: screenshots archive
         shot = W.QLineEdit(str(screenshots.shot_dir(self.store)))
-        shot.setToolTip(T("F12 = screenshot of the active window, Shift+F12 = of every open window"))
+        shot.setToolTip(T("F12 = window in use with its menus · F10 = only the open menu or window · F9 = all the monitors · Ctrl+F9 = this monitor · Shift+F12 = every window, one file each"))
         shot.editingFinished.connect(lambda: self.store.setValue("shot_dir", shot.text().strip()) if self.store else None)
         shot_browse = W.QPushButton(T("Browse"))
 
@@ -3183,7 +3184,7 @@ class MainWindow(W.QMainWindow):
         shot_row.addWidget(shot, 1)
         shot_row.addWidget(shot_browse)
         shot_row.addWidget(shot_open)
-        P["general"].addRow(T("Screenshots (F12)"), shot_row)
+        P["general"].addRow(T("Screenshots (F9 · F10 · F12)"), shot_row)
         wheel_row = W.QHBoxLayout()                      # v0.57.0: wheel fine tuning step
         wheel = W.QComboBox()
         for hz in sstv_widgets.WHEEL_STEPS:
@@ -3854,10 +3855,10 @@ class MainWindow(W.QMainWindow):
         d.layout().insertWidget(d.layout().count() - 1, never)
         self._voice_dialog = d
 
-    def screenshot(self, every=False):
-        """v0.57.0: PNG of the active window (or of all of them) in Pictures\\Pd4Pdx_Desktop\\Screenshots."""
+    def screenshot(self, every=False, what="window"):
+        """v0.57.0: PNG of the active window (or of all of them, or of the monitors) in Pictures\\Pd4Pdx_Desktop\\Screenshots."""
         try:
-            paths = screenshots.take(self, every=every, store=self.store)
+            paths = screenshots.take(self, every=every, store=self.store, what=what)
         except OSError as e:
             self.log_line(T("Screenshot not saved") + f": {e}")
             return []
@@ -5548,14 +5549,19 @@ class MainWindow(W.QMainWindow):
         """The relays of the active setup; False = STATION CONTROL is off. Unchanged = nothing moves."""
         import ptt_relay
         import station_ctl
+        import station_window
         d = station_ctl.load(station_ctl.file_path(self.store))
         self.converters_apply(d["converters"])
+        self.chain_apply(d)
         setup = d["setups"].get(d["active"]) if d["enabled"] else None
         sign = station_ctl.signature(setup, d["boards"]) if setup else None
+        self._antennas = (setup or {}).get("auto") or {"on": False, "need": False, "bands": {}}
+        self._ant_done = None                            # v0.80.0: the table may have changed
         if ptt_relay.station is not None:
             if sign is not None and sign == getattr(self, "_station_sign", None):
                 for o, new in zip(ptt_relay.station.outs, setup["outputs"]):
                     o["name"] = new["name"]
+                self.antennas_arm(ptt_relay.station)
                 return True
             ptt_relay.station.close()
             ptt_relay.station = None
@@ -5563,8 +5569,9 @@ class MainWindow(W.QMainWindow):
         if setup is None:
             return False
         ptt_relay.configure(False)
-        ptt_relay.on_blocked = lambda why: self.log_line("STATION CONTROL: " + T("the TX does not start") + f" · {why}")
+        ptt_relay.on_blocked = lambda why: self.log_line("STATION CONTROL: " + T("the TX does not start") + f" · {station_window.error_text(why)}")
         ctl = ptt_relay.station = station_ctl.Controller(setup, d["boards"])
+        self.antennas_arm(ctl)
         name = d["active"]
 
         def work():                                      # a board that is off must not stop the window
@@ -5572,13 +5579,116 @@ class MainWindow(W.QMainWindow):
         threading.Thread(target=work, daemon=True).start()
         return True
 
+    station_sensors = None
+
+    # v0.80.0: the antenna of each band (table of the setup, STATION CONTROL > ANTENNA OF EACH BAND)
+    def antennas_arm(self, ctl):
+        on = self._antennas["on"] and bool(self._antennas["bands"])
+        ctl.plan = self.antennas_of_tx if on else None
+        ctl.need = on and self._antennas["need"]
+
+    def antennas_of_tx(self):
+        """{group: antenna} for the frequency about to be transmitted, which can be on another band than the spectrum."""
+        import band_views
+        view = self.spectrum_view
+        try:
+            view = band_views.view_for_frequency(float(self.tx_display.text), view) or view
+        except (TypeError, ValueError):
+            pass
+        want = self._antennas["bands"].get(view, {})
+        if want != self._antennas["bands"].get(self.spectrum_view, {}):
+            self._ant_done = None                        # back to the antenna of the RX when the TX is over
+        return want
+
+    def antenna_text(self):
+        import band_views
+        import station_window
+        a = getattr(self, "_antennas", None)
+        if not a or not a["on"]:
+            return ""
+        name = {**band_views.HF_KEYS, **band_views.BAND_KEYS}.get(self.spectrum_view, self.spectrum_view)
+        want = a["bands"].get(self.spectrum_view, {})
+        what = ", ".join(T("none (all off)") if n == "-" else n for n in want.values()) or T("leave as it is")
+        return f"AUTO · {name} → {what}" + (f" · {station_window.error_text(self._ant_error)}" if getattr(self, "_ant_error", "") else "")
+
+    def antennas_tick(self, st):
+        """Band changed: 0.7 s later (going through the bands moves nothing) its antenna, never with something on the air."""
+        if st is None or st.plan is None or getattr(self, "_ant_busy", False):
+            return
+        want = self._antennas["bands"].get(self.spectrum_view, {})
+        key, now = (id(st), self.spectrum_view, repr(want)), time.monotonic()
+        if key != getattr(self, "_ant_key", None):
+            if getattr(self, "_ant_key", None) is not None:
+                st.by_hand.clear()
+            self._ant_key, self._ant_t, self._ant_done, self._ant_error = key, now, None, ""
+        if self._ant_done == key or now - self._ant_t < 0.7 or st.keyed or self.tx_on_air():
+            return
+        want = {g: n for g, n in want.items() if g not in st.by_hand}
+        self._ant_busy = True
+
+        def work():
+            try:
+                st.arrange(want)
+                self._ant_done, self._ant_error = key, ""
+            except Exception as e:
+                self._ant_t, self._ant_error = time.monotonic() + 5.0, str(e)        # once more later
+            self._ant_busy = False
+        threading.Thread(target=work, daemon=True).start()
+
+    def chain_apply(self, d):
+        """v0.79.0: the profile in use of the STATION window: highest level of the SDR, sensors with their alarms."""
+        import ptt_relay
+        import station_chain
+        import station_ctl
+        import tx_limit
+        top = station_chain.level_limit(d)
+        if top != tx_limit.limit():
+            tx_limit.set_limit(top)
+            self.log_line(T("STATION") + ": " + (T("highest level of the SDR") + f" {top:g} dB" if top is not None else T("no limit to the level of the SDR")))
+        p = self._chain_profile = d["profiles"].get(d["profile_in_use"])
+        wanted = {b["id"]: (b["p"]["board"], b["p"]["gpio"]) for b in (p or {}).get("blocks", []) if b["type"] == "sensor" and b["p"]["board"] in d["boards"]}
+        sign = repr((wanted, {m: d["boards"][m] for m, _g in wanted.values()}))
+        if sign == getattr(self, "_sensor_sign", None) and (self.station_sensors is not None or not wanted):
+            return
+        self._sensor_sign = sign
+        if self.station_sensors is not None:
+            self.station_sensors.close()
+            self.station_sensors = None
+        if wanted:
+            self.station_sensors = station_ctl.Sensors(wanted, d["boards"], lambda: ptt_relay.station)
+
+    def chain_tick(self):
+        """Sensors above their alarm: told once; the TX stops if the block says so."""
+        import station_chain
+        s, p = self.station_sensors, getattr(self, "_chain_profile", None)
+        found = station_chain.alarms(p, s.fresh(), bool(self.tx_on_air())) if s is not None and p else []
+        names = {t.split(":")[0] for t, _stop in found}
+        for text, stop in found:
+            if text.split(":")[0] not in getattr(self, "_alarms", set()):
+                self.log_line("⚠ " + T("STATION") + f" · {text}")
+            if stop and self.tx_on_air():
+                self.log_line(T("STATION") + ": " + T("alarm, TX stopped") + f" · {text}")
+                self.stop_all_tx()
+                break
+        self._alarms = names
+
+    def open_chain(self):
+        import chain_window
+        if getattr(self, "chain_win", None) is None:
+            self.chain_win = chain_window.ChainWindow(self)
+        self.chain_win.show()
+        self.chain_win.raise_()
+        self.chain_win.activateWindow()
+
     def station_tick(self):
         import ptt_relay
+        self.chain_tick()
         news, self._station_news = getattr(self, "_station_news", None), None
         if news is not None and news[0] is ptt_relay.station:
             bad = [f"{o['name']}: {e}" for o, e in zip(news[0].outs, news[0].errors) if e]
             self.log_line(f"STATION CONTROL · {news[1]}: " + (" · ".join(bad) if bad else T("ready, relays at rest")))
         st = ptt_relay.station
+        self.antennas_tick(st)
         if st is not None and st.lost and self.tx_on_air() and getattr(self, "_station_lost", None) != st.lost:
             self._station_lost = st.lost
             self.log_line("STATION CONTROL: " + T("relay lost, TX stopped") + f" · {st.lost}")
@@ -6166,6 +6276,7 @@ class MainWindow(W.QMainWindow):
         start = str(self.store.value("layout_startup", self.WT.LAST)) if self.store else self.WT.FACTORY
         if start != self.WT.FACTORY and self.layouts.get(start):
             self.load_layout(start, quiet=True)
+            on_main_monitor(self)                         # (a saved place on another monitor)
 
     def load_layout(self, name, quiet=False):
         if self.layouts is None or not self.layouts.load(name):
@@ -6391,6 +6502,23 @@ def install_stall_watch(app, log, limit_s=1.0):
     threading.Thread(target=watch, daemon=True, name="stall-watch").start()
 
 
+def on_main_monitor(window):
+    """v0.81.0 (the user, 01/01/2027): the program opens on the main monitor of Windows; without a place of its own a window goes
+    where the mouse is."""
+    scr = QtGui.QGuiApplication.primaryScreen()
+    full, now = window.isMaximized(), window.screen()
+    if window.isVisible() and now is scr:
+        return
+    if full:
+        window.showNormal()
+    a = scr.availableGeometry()
+    w, h = min(window.width(), a.width() - 80), min(window.height(), a.height() - 80)
+    window.setScreen(scr)
+    window.setGeometry(a.x() + (a.width() - w) // 2, a.y() + (a.height() - h) // 2, w, h)
+    if full:
+        window.showMaximized()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-adopt", action="store_true", help="open without attaching to an existing transmitter")
@@ -6459,6 +6587,7 @@ def main():
     if initial is not None:
         window.populate(initial)
 
+    on_main_monitor(window)
     if str(store.value("start_maximized", "true")).lower() == "true":
         window.showMaximized()                       # full screen work area (10/12)
     else:

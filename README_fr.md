@@ -17,6 +17,19 @@ Station radioamateur DATV et bande étroite pour PC (**Windows 10/11 et Linux**)
 - **Mode opératoire** (ligne MODE) : DATV QO-100, DATV TROPO (correspondant d'après le locator, GOTO du rotator, journal des QSO envoyé à Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, phonie : un seul mode à la fois possède récepteur, afficheurs, spectre et PTT.
 - Interface en **12 langues** (Paramètres → Langue).
 
+**Nouveautés 0.79-0.81**
+
+- **STATION**: schéma-bloc animé du SDR à l'antenne, avec puissances, PIRE, gain et avertissements ; 13 exemples prêts et vos propres modèles. Relais coaxiaux A-B-C-D et **instruments de mesure** (wattmètres, ROS-mètres, Bird 43, charges fictives, analyseur de spectre avec sondes).
+- **STATION CONTROL**: commutateurs d'antenne à commandes série, **antenne de chaque bande**, relais bistables, schéma de câblage de chaque relais.
+- **Mouvement du rotor** (vitesse, sens, alarmes) aussi dans les réglages du ROTATOR.
+- **Captures d'écran** même avec les menus ouverts : F12 fenêtre, F10 menu, F9 tous les écrans, Maj+F12 chaque fenêtre. HF / VHF+ est maintenant Maj+F9.
+
+> ⚠ Puissances, niveaux et ROS du schéma sont des **estimations d'après les données des blocs**, pas des mesures. Transverters et capteurs de puissance pas encore essayés sur du matériel réel.
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **Nouveautés 0.57-0.78**
 
 - **Bandes HF, MF, LF et VLF**, mémoire de chaque bande, mode **FT8 · FT4 · FT2** et **voix numérique** RADE de FreeDV.
@@ -33,7 +46,7 @@ Station radioamateur DATV et bande étroite pour PC (**Windows 10/11 et Linux**)
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-Version **0.78.0** · La documentation complète est dans le [README en anglais](README.md).
+Version **0.81.1** · La documentation complète est dans le [README en anglais](README.md).
 
 ## Satellites
 

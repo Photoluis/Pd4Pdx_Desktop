@@ -17,6 +17,19 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 - **Werkmodus** (MODE-rij): DATV QO-100, DATV TROPO (tegenstation uit de locator, rotor-GOTO, QSO-log naar Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, telefonie: steeds één modus bezit ontvanger, displays, spectrum en PTT.
 - Interface in **12 talen** (Instellingen → Taal).
 
+**Nieuw in 0.79-0.81**
+
+- **STATION**: geanimeerd blokschema van de SDR tot de antenne, met vermogens, EIRP, versterking en waarschuwingen; 13 kant-en-klare voorbeelden en eigen modellen. Coaxrelais A-B-C-D en **meetinstrumenten** (wattmeters, SWR-meters, Bird 43, dummyloads, spectrumanalyser met probes).
+- **STATION CONTROL**: antenneschakelaars met seriële commando's, **antenne per band**, bistabiele relais, aansluitschema van elk relais.
+- **Rotorbeweging** (snelheid, richting, alarmen) ook in de ROTATOR-instellingen.
+- **Schermafbeeldingen** ook met open menu's: F12 venster, F10 menu, F9 alle monitoren, Shift+F12 elk venster. HF / VHF+ is nu Shift+F9.
+
+> ⚠ Vermogens, niveaus en SWR in het schema zijn **schattingen uit de gegevens van de blokken**, geen metingen. Transverters en vermogenssensoren nog niet op echte apparatuur getest.
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **Nieuw in 0.57-0.78**
 
 - **HF-, MF-, LF- en VLF-banden**, geheugen per band, mode **FT8 · FT4 · FT2** en **digitale spraak** (RADE van FreeDV).
@@ -33,7 +46,7 @@ Zendamateurstation voor DATV en smalband op de pc (**Windows 10/11 en Linux**) i
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-Versie **0.78.0** · De volledige documentatie staat in de [Engelse README](README.md).
+Versie **0.81.1** · De volledige documentatie staat in de [Engelse README](README.md).
 
 ## Satellieten
 

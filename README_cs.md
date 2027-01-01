@@ -17,6 +17,19 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 - **Provozní režim** (řádek MODE): DATV QO-100, DATV TROPO (protistanice z lokátoru, GOTO rotátoru, deník QSO odesílaný do Log4OM / HRD Logbook / QARTest), SSTV, SSDV, CW, fone: vždy jen jeden režim vlastní přijímač, displeje, spektrum a PTT.
 - Rozhraní ve **12 jazycích** (Nastavení → Jazyk).
 
+**Novinky 0.79-0.81**
+
+- **STATION**: animované blokové schéma od SDR k anténě s výkony, EIRP, ziskem a varováními; 13 hotových příkladů a vlastní modely. Koaxiální relé A-B-C-D a **měřicí přístroje** (wattmetry, měřiče PSV, Bird 43, umělé zátěže, spektrální analyzátor se sondami).
+- **STATION CONTROL**: anténní přepínače se sériovými příkazy, **anténa pro každé pásmo**, bistabilní relé, schéma zapojení každého relé.
+- **Pohyb rotátoru** (rychlost, směr, alarmy) také v nastavení ROTATOR.
+- **Snímky obrazovky** i s otevřenými nabídkami: F12 okno, F10 nabídka, F9 všechny monitory, Shift+F12 každé okno. HF / VHF+ je nyní Shift+F9.
+
+> ⚠ Výkony, úrovně a PSV ve schématu jsou **odhady z údajů bloků**, ne měření. Transvertory a snímače výkonu zatím nebyly vyzkoušeny na skutečných zařízeních.
+
+![STATION](docs/img/station_relay.png)
+
+![STATION](docs/img/station_bench.png)
+
 **Novinky 0.57-0.78**
 
 - **Pásma HF, MF, LF a VLF**, paměť každého pásma, provoz **FT8 · FT4 · FT2** a **digitální hlas** RADE z FreeDV.
@@ -33,7 +46,7 @@ Radioamatérská stanice DATV a úzkopásmových provozů pro PC (**Windows 10/1
 |---|---|---|
 | ![Ground station](docs/img/ground_station.png) | ![FTx](docs/img/ftx.png) | ![Station control](docs/img/station_control.png) |
 
-Verze **0.78.0** · Úplná dokumentace je v [anglickém README](README.md).
+Verze **0.81.1** · Úplná dokumentace je v [anglickém README](README.md).
 
 ## Družice
 

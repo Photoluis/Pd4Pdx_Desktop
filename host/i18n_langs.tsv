@@ -713,3 +713,68 @@ Parking	Parken	Parking	Aparcar	Parque	Parkeren	Parking	Parkování	Парков�
 Auto park	Autom. parken	Parking auto	Aparcar auto	Parque auto	Auto parkeren	Auto parking	Auto parkování	Автопарковка	自動パーク	自动停放
 = position now	= aktuelle Pos.	= position actuelle	= posición actual	= posição atual	= huidige positie	= obecna pozycja	= nynější poloha	= текущая позиция	= 現在位置	= 当前位置
 Click = GOTO · right click = store the position now, type AZ/EL, rename, clear	Klick = GOTO · Rechtsklick = Position speichern, AZ/EL eingeben, umbenennen, löschen	Clic = GOTO · clic droit = mémoriser la position, saisir AZ/EL, renommer, effacer	Clic = GOTO · clic derecho = guardar la posición, escribir AZ/EL, renombrar, borrar	Clique = GOTO · botão direito = guardar a posição, escrever AZ/EL, renomear, apagar	Klik = GOTO · rechtsklik = positie opslaan, AZ/EL invoeren, hernoemen, wissen	Klik = GOTO · prawy klik = zapisz pozycję, wpisz AZ/EL, zmień nazwę, usuń	Klik = GOTO · pravý klik = uložit polohu, zadat AZ/EL, přejmenovat, smazat	Клик = GOTO · правый клик = запомнить позицию, ввести AZ/EL, переименовать, очистить	クリック = GOTO · 右クリック = 現在位置を保存、AZ/EL 入力、名前変更、消去	单击 = GOTO · 右键 = 保存当前位置、输入 AZ/EL、重命名、清除
+STATION	STATION	STATION	ESTACIÓN	ESTAÇÃO	STATION	STACJA	STANICE	СТАНЦИЯ	局	电台
+STATION: block diagram, profiles, power	STATION: Blockschaltbild, Profile, Leistung	STATION : schéma, profils, puissance	ESTACIÓN: esquema, perfiles, potencia	ESTAÇÃO: esquema, perfis, potência	STATION: blokschema, profielen, vermogen	STACJA: schemat, profile, moc	STANICE: schéma, profily, výkon	СТАНЦИЯ: схема, профили, мощность	局: 構成図・プロファイル・電力	电台：框图、配置、功率
+STATION DIAGRAM: blocks, profiles, sensors	BLOCKSCHALTBILD: Blöcke, Profile, Sensoren	SCHÉMA : blocs, profils, capteurs	ESQUEMA: bloques, perfiles, sensores	ESQUEMA: blocos, perfis, sensores	SCHEMA: blokken, profielen, sensoren	SCHEMAT: bloki, profile, czujniki	SCHÉMA: bloky, profily, čidla	СХЕМА: блоки, профили, датчики	構成図: ブロック・プロファイル・センサー	框图：模块、配置、传感器
+NEW PROFILE	NEUES PROFIL	NOUVEAU PROFIL	NUEVO PERFIL	NOVO PERFIL	NIEUW PROFIEL	NOWY PROFIL	NOVÝ PROFIL	НОВЫЙ ПРОФИЛЬ	新規プロファイル	新建配置
+USE THIS PROFILE	PROFIL VERWENDEN	UTILISER CE PROFIL	USAR ESTE PERFIL	USAR ESTE PERFIL	DIT PROFIEL GEBRUIKEN	UŻYJ PROFILU	POUŽÍT PROFIL	ИСПОЛЬЗОВАТЬ	このプロファイルを使う	使用此配置
+IN USE	AKTIV	ACTIF	EN USO	EM USO	IN GEBRUIK	W UŻYCIU	POUŽÍVÁ SE	ИСПОЛЬЗУЕТСЯ	使用中	使用中
+EXPORT	EXPORT	EXPORTER	EXPORTAR	EXPORTAR	EXPORT	EKSPORT	EXPORT	ЭКСПОРТ	書き出し	导出
+IMPORT	IMPORT	IMPORTER	IMPORTAR	IMPORTAR	IMPORT	IMPORT	IMPORT	ИМПОРТ	読み込み	导入
+ADD A BLOCK	BLOCK HINZUFÜGEN	AJOUTER UN BLOC	AÑADIR BLOQUE	ADICIONAR BLOCO	BLOK TOEVOEGEN	DODAJ BLOK	PŘIDAT BLOK	ДОБАВИТЬ БЛОК	ブロックを追加	添加模块
+VIEW	ANSICHT	VUE	VISTA	VISTA	WEERGAVE	WIDOK	POHLED	ВИД	表示	视图
+ON THE AIR	AUF SENDUNG	EN ÉMISSION	EN EL AIRE	NO AR	IN DE LUCHT	NADAWANIE	VYSÍLÁNÍ	ПЕРЕДАЧА	送信中	发射中
+RECEPTION	EMPFANG	RÉCEPTION	RECEPCIÓN	RECEPÇÃO	ONTVANGST	ODBIÓR	PŘÍJEM	ПРИЁМ	受信	接收
+RELAYS	RELAIS	RELAIS	RELÉS	RELÉS	RELAIS	PRZEKAŹNIKI	RELÉ	РЕЛЕ	リレー	继电器
+PROFILE	PROFIL	PROFIL	PERFIL	PERFIL	PROFIEL	PROFIL	PROFIL	ПРОФИЛЬ	プロファイル	配置
+CABLE	KABEL	CÂBLE	CABLE	CABO	KABEL	KABEL	KABEL	КАБЕЛЬ	ケーブル	电缆
+Notes	Notizen	Notes	Notas	Notas	Notities	Uwagi	Poznámky	Заметки	メモ	备注
+Loss	Dämpfung	Perte	Pérdida	Perda	Verlies	Tłumienie	Ztráta	Потери	損失	损耗
+Noise figure	Rauschzahl	Facteur de bruit	Figura de ruido	Figura de ruído	Ruisgetal	Współczynnik szumów	Šumové číslo	Коэфф. шума	雑音指数	噪声系数
+DUPLICATE	DUPLIZIEREN	DUPLIQUER	DUPLICAR	DUPLICAR	DUPLICEREN	DUPLIKUJ	DUPLIKOVAT	КОПИРОВАТЬ	複製	复制
+REMOVE	ENTFERNEN	RETIRER	QUITAR	REMOVER	VERWIJDEREN	USUŃ	ODEBRAT	УДАЛИТЬ	削除	移除
+SAVE AS MY MODEL	ALS MEIN MODELL	ENREGISTRER LE MODÈLE	GUARDAR MODELO	SALVAR MODELO	ALS MIJN MODEL	ZAPISZ MODEL	ULOŽIT MODEL	СОХРАНИТЬ МОДЕЛЬ	モデルとして保存	存为我的型号
+ANTENNA SWITCH	ANTENNENSCHALTER	COMMUTATEUR D'ANTENNES	CONMUTADOR DE ANTENAS	COMUTADOR DE ANTENAS	ANTENNESCHAKELAAR	PRZEŁĄCZNIK ANTEN	PŘEPÍNAČ ANTÉN	КОММУТАТОР АНТЕНН	アンテナ切替器	天线切换器
+ANTENNAS	ANTENNEN	ANTENNES	ANTENAS	ANTENAS	ANTENNES	ANTENY	ANTÉNY	АНТЕННЫ	アンテナ	天线
+Antennas, one for each line	Antennen, eine pro Zeile	Antennes, une par ligne	Antenas, una por línea	Antenas, uma por linha	Antennes, één per regel	Anteny, jedna w wierszu	Antény, jedna na řádek	Антенны, по одной в строке	アンテナ (1行に1つ)	天线，每行一个
+Speed	Geschwindigkeit	Vitesse	Velocidad	Velocidade	Snelheid	Prędkość	Rychlost	Скорость	速度	速率
+ADD	HINZUFÜGEN	AJOUTER	AÑADIR	ADICIONAR	TOEVOEGEN	DODAJ	PŘIDAT	ДОБАВИТЬ	追加	添加
+CANCEL	ABBRECHEN	ANNULER	CANCELAR	CANCELAR	ANNULEREN	ANULUJ	ZRUŠIT	ОТМЕНА	キャンセル	取消
+the controller refuses	der Controller lehnt ab	le contrôleur refuse	el controlador rechaza	o controlador recusa	de controller weigert	sterownik odmawia	řadič odmítá	контроллер отказывает	制御器が拒否	控制器拒绝
+the controller does not confirm	der Controller bestätigt nicht	le contrôleur ne confirme pas	el controlador no confirma	o controlador não confirma	de controller bevestigt niet	sterownik nie potwierdza	řadič nepotvrzuje	контроллер не подтверждает	制御器の確認なし	控制器未确认
+no problem found in the diagram	kein Problem im Schaltbild	aucun problème dans le schéma	ningún problema en el esquema	nenhum problema no esquema	geen probleem in het schema	brak problemów na schemacie	ve schématu bez problémů	проблем в схеме нет	構成図に問題なし	框图未发现问题
+in TX the signal does not reach the antenna	bei TX erreicht das Signal die Antenne nicht	en TX le signal n'atteint pas l'antenne	en TX la señal no llega a la antena	em TX o sinal não chega à antena	bij TX bereikt het signaal de antenne niet	przy TX sygnał nie dociera do anteny	při TX signál nedojde k anténě	при TX сигнал не доходит до антенны	TX時に信号がアンテナに届きません	发射时信号未到达天线
+input {a} above its limit {b}	Eingang {a} über dem Limit {b}	entrée {a} au-dessus de la limite {b}	entrada {a} sobre su límite {b}	entrada {a} acima do limite {b}	ingang {a} boven de limiet {b}	wejście {a} powyżej limitu {b}	vstup {a} nad limitem {b}	вход {a} выше предела {b}	入力 {a} が上限 {b} を超過	输入 {a} 超过上限 {b}
+no output turns this preamplifier off during the TX	kein Ausgang schaltet diesen Vorverstärker bei TX ab	aucune sortie ne coupe ce préampli en TX	ninguna salida apaga este previo en TX	nenhuma saída desliga este pré em TX	geen uitgang schakelt deze voorversterker uit bij TX	żadne wyjście nie wyłącza przedwzmacniacza przy TX	žádný výstup nevypíná předzesilovač při TX	усилитель не отключается при TX	TX中にこのプリアンプを切る出力がありません	发射时没有输出关闭此前置放大器
+ANTENNA OF EACH BAND	ANTENNE JE BAND	ANTENNE PAR BANDE	ANTENA DE CADA BANDA	ANTENA DE CADA BANDA	ANTENNE PER BAND	ANTENA DLA PASMA	ANTÉNA PRO PÁSMO	АНТЕННА ДИАПАЗОНА	バンド別アンテナ	各波段天线
+Switch the antenna when the band changes	Antenne beim Bandwechsel umschalten	Changer d'antenne avec la bande	Cambiar la antena al cambiar de banda	Trocar a antena ao mudar de banda	Antenne wisselen bij bandwissel	Przełącz antenę przy zmianie pasma	Přepnout anténu při změně pásma	Переключать антенну при смене диапазона	バンド変更時にアンテナを切替	切换波段时切换天线
+TX only if the antenna of the band is confirmed	TX nur mit bestätigter Antenne des Bandes	TX seulement si l'antenne est confirmée	TX solo si la antena está confirmada	TX só com a antena confirmada	TX alleen met bevestigde antenne	TX tylko z potwierdzoną anteną	TX jen s potvrzenou anténou	TX только с подтверждённой антенной	アンテナ確認後のみ送信	仅在天线确认后发射
+leave as it is	unverändert	ne pas changer	dejar como está	deixar como está	niet wijzigen	bez zmian	beze změny	не менять	そのまま	保持不变
+none (all off)	keine (alle aus)	aucune (tout coupé)	ninguna (todas apagadas)	nenhuma (todas desligadas)	geen (alles uit)	żadna (wszystkie wył.)	žádná (vše vyp.)	нет (все выкл.)	なし（全てオフ）	无（全部断开）
+WIRING DIAGRAM	SCHALTPLAN	SCHÉMA DE CÂBLAGE	ESQUEMA DE CONEXIONES	ESQUEMA DE LIGAÇÕES	AANSLUITSCHEMA	SCHEMAT POŁĄCZEŃ	SCHÉMA ZAPOJENÍ	СХЕМА ПОДКЛЮЧЕНИЯ	配線図	接线图
+FLIP LEFT / RIGHT	LINKS / RECHTS TAUSCHEN	INVERSER G / D	INVERTIR IZQ. / DER.	INVERTER ESQ. / DIR.	LINKS / RECHTS	LEWO / PRAWO	VLEVO / VPRAVO	ВЛЕВО / ВПРАВО	左右反転	左右翻转
+FLIP TOP / BOTTOM	OBEN / UNTEN TAUSCHEN	INVERSER H / B	INVERTIR ARR. / ABA.	INVERTER CIMA / BAIXO	BOVEN / ONDER	GÓRA / DÓŁ	NAHORU / DOLŮ	ВВЕРХ / ВНИЗ	上下反転	上下翻转
+SIMPLE EXAMPLES	EINFACHE BEISPIELE	EXEMPLES SIMPLES	EJEMPLOS SENCILLOS	EXEMPLOS SIMPLES	EENVOUDIGE VOORBEELDEN	PROSTE PRZYKŁADY	JEDNODUCHÉ PŘÍKLADY	ПРОСТЫЕ ПРИМЕРЫ	簡単な例	简单示例
+COMPLETE STATIONS	KOMPLETTE STATIONEN	STATIONS COMPLÈTES	ESTACIONES COMPLETAS	ESTAÇÕES COMPLETAS	COMPLETE STATIONS	KOMPLETNE STACJE	KOMPLETNÍ STANICE	ПОЛНЫЕ СТАНЦИИ	完全な局	完整电台
+COPY OF ONE OF MY PROFILES	KOPIE EINES MEINER PROFILE	COPIE D'UN DE MES PROFILS	COPIA DE UN PERFIL MÍO	CÓPIA DE UM PERFIL MEU	KOPIE VAN MIJN PROFIEL	KOPIA MOJEGO PROFILU	KOPIE MÉHO PROFILU	КОПИЯ МОЕГО ПРОФИЛЯ	自分のプロファイルのコピー	复制我的配置
+MAKE THE RELAY OUTPUTS OF THIS DIAGRAM	RELAIS-AUSGÄNGE ANLEGEN	CRÉER LES SORTIES RELAIS	CREAR LAS SALIDAS DE RELÉ	CRIAR AS SAÍDAS DE RELÉ	RELAISUITGANGEN MAKEN	UTWÓRZ WYJŚCIA PRZEKAŹNIKÓW	VYTVOŘIT VÝSTUPY RELÉ	СОЗДАТЬ ВЫХОДЫ РЕЛЕ	リレー出力を作成	创建继电器输出
+START FROM A RELAY	MIT RELAIS BEGINNEN	PARTIR D'UN RELAIS	PARTIR DE UN RELÉ	PARTIR DE UM RELÉ	BEGIN MET EEN RELAIS	ZACZNIJ OD PRZEKAŹNIKA	ZAČÍT OD RELÉ	НАЧАТЬ С РЕЛЕ	リレーから始める	从继电器开始
+KEEP IN THE LIBRARY	IN BIBLIOTHEK ABLEGEN	GARDER EN BIBLIOTHÈQUE	GUARDAR EN BIBLIOTECA	GUARDAR NA BIBLIOTECA	IN BIBLIOTHEEK BEWAREN	ZAPISZ W BIBLIOTECE	ULOŽIT DO KNIHOVNY	В БИБЛИОТЕКУ	ライブラリに保存	存入库
+SAVE THE PICTURE	BILD SPEICHERN	ENREGISTRER L'IMAGE	GUARDAR LA IMAGEN	GUARDAR A IMAGEM	AFBEELDING OPSLAAN	ZAPISZ OBRAZ	ULOŽIT OBRÁZEK	СОХРАНИТЬ РИСУНОК	画像を保存	保存图片
+CLOSE	SCHLIESSEN	FERMER	CERRAR	FECHAR	SLUITEN	ZAMKNIJ	ZAVŘÍT	ЗАКРЫТЬ	閉じる	关闭
+no antenna in the diagram	keine Antenne im Schaltbild	pas d'antenne dans le schéma	falta la antena en el esquema	falta a antena no esquema	geen antenne in het schema	brak anteny na schemacie	ve schématu chybí anténa	на схеме нет антенны	図にアンテナがありません	图中没有天线
+COAX RELAY A-B-C-D	KOAXRELAIS A-B-C-D	RELAIS COAXIAL A-B-C-D	RELÉ COAXIAL A-B-C-D	RELÉ COAXIAL A-B-C-D	COAXRELAIS A-B-C-D	PRZEKAŹNIK KONC. A-B-C-D	KOAX. RELÉ A-B-C-D	КОАКС. РЕЛЕ A-B-C-D	同軸リレー A-B-C-D	同轴继电器 A-B-C-D
+WATTMETER / SWR METER	WATTMETER / SWR-METER	WATTMÈTRE / ROS-MÈTRE	VATÍMETRO / MEDIDOR ROE	WATTÍMETRO / MEDIDOR ROE	WATTMETER / SWR-METER	WATOMIERZ / REFLEKTOMETR	WATTMETR / PSV METR	ВАТТМЕТР / КСВ-МЕТР	電力計 / SWR計	功率计 / 驻波表
+WATTMETER WITH PLUG-IN ELEMENTS	WATTMETER MIT MESSKÖPFEN	WATTMÈTRE À BOUCHONS	VATÍMETRO CON TAPONES	WATTÍMETRO COM ELEMENTOS	WATTMETER MET ELEMENTEN	WATOMIERZ Z WKŁADKAMI	WATTMETR S VLOŽKAMI	ВАТТМЕТР СО ВСТАВКАМИ	エレメント式電力計	插件式功率计
+MEASURING INSTRUMENT	MESSGERÄT	APPAREIL DE MESURE	INSTRUMENTO DE MEDIDA	INSTRUMENTO DE MEDIDA	MEETINSTRUMENT	PRZYRZĄD POMIAROWY	MĚŘICÍ PŘÍSTROJ	ИЗМЕРИТЕЛЬНЫЙ ПРИБОР	測定器	测量仪器
+GENERATOR	GENERATOR	GÉNÉRATEUR	GENERADOR	GERADOR	GENERATOR	GENERATOR	GENERÁTOR	ГЕНЕРАТОР	信号発生器	信号发生器
+PROBE	SONDE	SONDE	SONDA	SONDA	PROBE	SONDA	SONDA	ПРОБНИК	プローブ	探头
+WATTMETERS · SWR	WATTMETER · SWR	WATTMÈTRES · ROS	VATÍMETROS · ROE	WATTÍMETROS · ROE	WATTMETERS · SWR	WATOMIERZE · WFS	WATTMETRY · PSV	ВАТТМЕТРЫ · КСВ	電力計 · SWR	功率计 · 驻波
+INSTRUMENTS · PROBES · GENERATORS	MESSGERÄTE · SONDEN · GENERATOREN	APPAREILS · SONDES · GÉNÉRATEURS	INSTRUMENTOS · SONDAS · GENERADORES	INSTRUMENTOS · SONDAS · GERADORES	INSTRUMENTEN · PROBES · GENERATOREN	PRZYRZĄDY · SONDY · GENERATORY	PŘÍSTROJE · SONDY · GENERÁTORY	ПРИБОРЫ · ПРОБНИКИ · ГЕНЕРАТОРЫ	測定器 · プローブ · 発生器	仪器 · 探头 · 发生器
+no signal	kein Signal	pas de signal	sin señal	sem sinal	geen signaal	brak sygnału	žádný signál	нет сигнала	信号なし	无信号
+no TX power	keine TX-Leistung	pas de puissance TX	sin potencia TX	sem potência TX	geen TX-vermogen	brak mocy TX	žádný TX výkon	нет мощности TX	TX電力なし	无发射功率
+CORRECT: USE THE PTT RELAY OF SETTINGS	KORRIGIEREN: PTT-RELAIS DER EINSTELLUNGEN	CORRIGER : RELAIS PTT DES RÉGLAGES	CORREGIR: RELÉ PTT DE AJUSTES	CORRIGIR: RELÉ PTT DAS DEFINIÇÕES	CORRIGEER: PTT-RELAIS VAN INSTELLINGEN	POPRAW: PRZEKAŹNIK PTT Z USTAWIEŃ	OPRAVIT: PTT RELÉ Z NASTAVENÍ	ИСПРАВИТЬ: РЕЛЕ PTT ИЗ НАСТРОЕК	修正: 設定のPTTリレー	修正：使用设置中的PTT继电器
+ADD THE PTT RELAY OF SETTINGS	PTT-RELAIS DER EINSTELLUNGEN HINZUFÜGEN	AJOUTER LE RELAIS PTT DES RÉGLAGES	AÑADIR EL RELÉ PTT DE AJUSTES	ADICIONAR O RELÉ PTT DAS DEFINIÇÕES	PTT-RELAIS VAN INSTELLINGEN TOEVOEGEN	DODAJ PRZEKAŹNIK PTT Z USTAWIEŃ	PŘIDAT PTT RELÉ Z NASTAVENÍ	ДОБАВИТЬ РЕЛЕ PTT ИЗ НАСТРОЕК	設定のPTTリレーを追加	添加设置中的PTT继电器
+MAIN	HAUPTFENSTER	PRINCIPALE	PRINCIPAL	PRINCIPAL	HOOFDVENSTER	GŁÓWNE	HLAVNÍ	ГЛАВНОЕ	メイン	主窗口
+Screenshot of all the monitors	Bildschirmfoto aller Monitore	Capture de tous les écrans	Captura de todos los monitores	Captura de todos os monitores	Schermafdruk van alle monitoren	Zrzut wszystkich monitorów	Snímek všech monitorů	Снимок всех мониторов	全モニターの画面	所有显示器截图
+Screenshot of the monitor under the mouse	Bildschirmfoto des Monitors mit der Maus	Capture de l'écran de la souris	Captura del monitor del ratón	Captura do monitor do rato	Schermafdruk van de monitor met de muis	Zrzut monitora z myszą	Snímek monitoru s myší	Снимок монитора с мышью	マウスのあるモニターの画面	鼠标所在显示器截图

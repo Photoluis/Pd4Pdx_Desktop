@@ -25,6 +25,15 @@ PX = re.compile(r"(font-size\s*:\s*)(\d+(?:\.\d+)?)px")
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 
 
+HOLDERS = (W.QComboBox, W.QAbstractSpinBox)
+
+
+def inner(w):
+    """v0.78.1: the text field inside an editable list or a number box: it has the size of its holder, never its own
+    (scaled as a widget of its own it became twice as large)."""
+    return isinstance(w, W.QLineEdit) and isinstance(w.parentWidget(), HOLDERS)
+
+
 def px_fonts(sheet, pct):
     return PX.sub(lambda m: f"{m.group(1)}{max(6, round(float(m.group(2)) * pct / 100))}px", sheet)
 
@@ -169,6 +178,8 @@ class TextZoom(QtCore.QObject):
                 f = g
             w.setFont(f)
         self._fixed(w, b, pct)
+        for e in w.findChildren(W.QLineEdit, options=QtCore.Qt.FindDirectChildrenOnly) if isinstance(w, HOLDERS) else ():
+            e.setFont(w.font())
 
     def apply(self, target, pct=None, key=None):
         if target is None:
@@ -195,7 +206,7 @@ class TextZoom(QtCore.QObject):
     @staticmethod
     def mine(w, target):
         """Not the widgets of another window (a dialog child of a window has a size of its own)."""
-        return w.window() is target.window()
+        return w.window() is target.window() and not inner(w)
 
     def resize_window(self, target, old, new):
         """A window follows its text in proportion, inside the screen."""
@@ -243,13 +254,18 @@ class TextZoom(QtCore.QObject):
                 else 0 if k == QtCore.Qt.Key_0 else None
             if d is not None and self.zoom_here(d) is not None:       # also with the cursor in a field
                 return True
+        elif t == QtCore.QEvent.Show and isinstance(obj, W.QLineEdit) and inner(obj):
+            if obj.parentWidget() in self.bases:          # Qt makes this field again with a new style
+                obj.setFont(obj.parentWidget().font())
         elif t == QtCore.QEvent.Show and isinstance(obj, W.QWidget) and self.resolve is not None:
             hit = self.resolve(obj)
             if hit and hit[1] is obj:
                 self.refresh(*hit)
             elif hit and not self.working and obj not in self.bases and self.applied.get(hit[1], 100) != 100:
                 pct = self.applied[hit[1]]                # a widget created after the zoom
-                for w in [obj] + obj.findChildren(W.QWidget):
-                    if w not in self.bases and self.mine(w, hit[1]):
-                        self._one(w, pct)
+                new = [w for w in [obj] + obj.findChildren(W.QWidget) if w not in self.bases and self.mine(w, hit[1])]
+                for w in new:
+                    self.base(w)                          # v0.78.1: all the sizes first, as in apply (the text of an
+                for w in new:                             # editable list was scaled twice)
+                    self._one(w, pct)
         return False
